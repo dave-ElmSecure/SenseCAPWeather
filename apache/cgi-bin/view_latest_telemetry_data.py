@@ -26,4 +26,4 @@ def build_request(params, config):
 
 
 if __name__ == "__main__":
-    common.run(build_request)
+    common.run(build_request, fetch=common.fetch_sensecap_cached)

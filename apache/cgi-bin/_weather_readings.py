@@ -138,7 +138,7 @@ def fetch_current_readings(config, device_eui):
     On failure, readings is [] and error_message explains why; http_status is
     the status the caller should respond with.
     """
-    status, body = common.fetch_sensecap("view_latest_telemetry_data", {"device_eui": device_eui}, config)
+    status, body = common.fetch_sensecap_cached("view_latest_telemetry_data", {"device_eui": device_eui}, config)
     if status != 200:
         return [], f"SenseCAP returned HTTP {status}", status
 

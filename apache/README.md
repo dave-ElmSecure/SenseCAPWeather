@@ -41,7 +41,7 @@ non-2xx status if the request is invalid or the upstream call fails).
 
 | Path | SenseCAP API | Notes |
 |---|---|---|
-| `/api/view_latest_telemetry_data.py` | `view_latest_telemetry_data` | Most recent reading(s) for a device |
+| `/api/view_latest_telemetry_data.py` | `view_latest_telemetry_data` | Most recent reading(s) for a device. **Cached** — see below |
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
 | `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
@@ -59,6 +59,19 @@ curl "http://localhost/api/current_weather_txt.py"   # plain HTML table, uses co
 curl "http://localhost/api/current_weather.py"       # graphical dashboard, click a tile for its history chart
 curl "http://localhost/api/weather_history.py?measurement_id=4097&range=7d"   # what the chart fetches
 ```
+
+## Caching
+
+SenseCAP only refreshes `view_latest_telemetry_data` (the data behind
+`view_latest_telemetry_data.py`, `current_weather.py`, and
+`current_weather_txt.py`) roughly every 5 minutes — a live re-fetch sooner
+than that just returns the same reading. Those three endpoints cache the
+response under `apache/cache/` (gitignored, created automatically) and reuse
+it as long as it's still under 5 minutes old, measured from **the reading's
+own timestamp**, not from when it was fetched. `list_telemetry_data.py`,
+`aggregate_chart_points.py`, and `weather_history.py` are not cached — a
+time-ranged query has no single timestamp to judge staleness by. See
+`_cache.py` and `common.fetch_sensecap_cached()` in `_common.py`.
 
 ## Forecast (current_weather.py only)
 

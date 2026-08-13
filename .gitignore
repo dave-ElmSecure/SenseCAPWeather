@@ -1,3 +1,4 @@
 apache/config/config.ini
+apache/cache/
 __pycache__/
 *.pyc
