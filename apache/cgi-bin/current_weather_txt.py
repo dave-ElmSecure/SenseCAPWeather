@@ -55,6 +55,54 @@ def format_value(value):
     return str(value)
 
 
+def as_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def format_temperature_c(value, unit):
+    celsius = as_float(value)
+    if celsius is None:
+        return f"{format_value(value)} {unit}".rstrip()
+    fahrenheit = celsius * 9 / 5 + 32
+    return f"{format_value(round(celsius, 1))} °C / {format_value(round(fahrenheit, 1))} °F"
+
+
+def format_pressure_pa_as_mmhg(value, unit):
+    pascals = as_float(value)
+    if pascals is None:
+        return f"{format_value(value)} {unit}".rstrip()
+    mmhg = pascals / 133.322
+    return f"{format_value(round(mmhg, 1))} mmHg"
+
+
+def format_speed_ms_as_knots(value, unit):
+    meters_per_second = as_float(value)
+    if meters_per_second is None:
+        return f"{format_value(value)} {unit}".rstrip()
+    knots = meters_per_second * 1.943844
+    return f"{format_value(round(knots, 1))} kn"
+
+
+# Per-measurement display overrides: measurement_id -> (raw_value, unit) -> display string.
+# Anything not listed here falls back to "<value> <unit>".
+MEASUREMENT_FORMATTERS = {
+    "4097": format_temperature_c,  # Air Temperature: show both C and F
+    "4101": format_pressure_pa_as_mmhg,  # Barometric Pressure: Pa -> mmHg
+    "4105": format_speed_ms_as_knots,  # Wind Speed: m/s -> knots
+    "4191": format_speed_ms_as_knots,  # Peak Wind Gust: m/s -> knots
+}
+
+
+def format_reading(measurement_id, value, unit):
+    formatter = MEASUREMENT_FORMATTERS.get(measurement_id)
+    if formatter:
+        return formatter(value, unit)
+    return f"{format_value(value)} {unit}".rstrip()
+
+
 def render_page(device_eui, readings, error=None):
     title_suffix = f" &mdash; {html.escape(device_eui)}" if device_eui else ""
     parts = []
@@ -69,9 +117,8 @@ def render_page(device_eui, readings, error=None):
         parts.append("<table>")
         for r in readings:
             label = html.escape(r["label"])
-            value = html.escape(format_value(r["value"]))
-            unit = html.escape(r["unit"])
-            parts.append(f"<tr><th>{label}</th><td>{value} {unit}</td></tr>")
+            display = html.escape(r["display"])
+            parts.append(f"<tr><th>{label}</th><td>{display}</td></tr>")
         parts.append("</table>")
 
     return PAGE_TEMPLATE.format(title_suffix=title_suffix, body="\n".join(parts))
@@ -104,12 +151,12 @@ def main():
                 label, unit = MEASUREMENT_LABELS.get(
                     measurement_id, (f"Measurement {measurement_id}", "")
                 )
+                value = point.get("measurement_value")
                 readings.append(
                     {
                         "measurement_id": measurement_id,
                         "label": label,
-                        "unit": unit,
-                        "value": point.get("measurement_value"),
+                        "display": format_reading(measurement_id, value, unit),
                         "time": point.get("time"),
                     }
                 )
