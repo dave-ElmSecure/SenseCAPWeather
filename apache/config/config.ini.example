@@ -9,3 +9,8 @@ host = https://sensecap.seeed.cc/openapi
 # Optional: default device EUI, used when a request doesn't pass device_eui
 # as a query param. Leave blank/remove to require every request to specify one.
 device_eui = YOUR_DEVICE_EUI
+
+[display]
+# IANA tz name for displaying times on human-readable pages (e.g. current_weather_txt).
+# Defaults to UTC if unset.
+timezone = America/Los_Angeles

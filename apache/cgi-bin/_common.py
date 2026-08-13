@@ -57,6 +57,9 @@ def load_config():
             "api_key": section["api_key"],
             # Optional: used as a fallback when a request doesn't pass device_eui.
             "device_eui": section.get("device_eui") or None,
+            # Optional: IANA tz name (e.g. America/Los_Angeles) used to display
+            # times locally. Defaults to UTC when unset.
+            "timezone": parser.get("display", "timezone", fallback="UTC"),
         }
     except KeyError as exc:
         raise ApiError(500, f"config.ini is missing required key: {exc}") from exc

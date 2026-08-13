@@ -12,6 +12,7 @@ import html
 import json
 import os
 import sys
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
@@ -34,19 +35,23 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>Current Weather{title_suffix}</h1>
+<h1>Current Weather</h1>
 {body}
 </body>
 </html>
 """
 
 
-def format_time(iso_time):
+def format_time(iso_time, tz_name):
     try:
         dt = datetime.datetime.fromisoformat(iso_time.replace("Z", "+00:00"))
-        return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
     except (TypeError, ValueError, AttributeError):
         return iso_time or "an unknown time"
+    try:
+        local_dt = dt.astimezone(ZoneInfo(tz_name))
+    except Exception:  # unknown tz name; fall back to UTC rather than failing the page
+        local_dt = dt.astimezone(datetime.timezone.utc)
+    return local_dt.strftime("%b %-d, %Y %H:%M:%S %Z")
 
 
 def format_value(value):
@@ -103,8 +108,7 @@ def format_reading(measurement_id, value, unit):
     return f"{format_value(value)} {unit}".rstrip()
 
 
-def render_page(device_eui, readings, error=None):
-    title_suffix = f" &mdash; {html.escape(device_eui)}" if device_eui else ""
+def render_page(readings, tz_name="UTC", error=None):
     parts = []
     if error:
         parts.append(f'<p class="error">{html.escape(error)}</p>')
@@ -113,7 +117,7 @@ def render_page(device_eui, readings, error=None):
     else:
         latest_time = max((r["time"] for r in readings if r["time"]), default=None)
         if latest_time:
-            parts.append(f'<p class="updated">As of {html.escape(format_time(latest_time))}</p>')
+            parts.append(f'<p class="updated">As of {html.escape(format_time(latest_time, tz_name))}</p>')
         parts.append("<table>")
         for r in readings:
             label = html.escape(r["label"])
@@ -121,13 +125,15 @@ def render_page(device_eui, readings, error=None):
             parts.append(f"<tr><th>{label}</th><td>{display}</td></tr>")
         parts.append("</table>")
 
-    return PAGE_TEMPLATE.format(title_suffix=title_suffix, body="\n".join(parts))
+    return PAGE_TEMPLATE.format(body="\n".join(parts))
 
 
 def main():
     device_eui = ""
+    tz_name = "UTC"
     try:
         config = common.load_config()
+        tz_name = config["timezone"]
         params = common.get_query_params()
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
@@ -135,13 +141,15 @@ def main():
             "view_latest_telemetry_data", {"device_eui": device_eui}, config
         )
         if status != 200:
-            common.respond_html(status, render_page(device_eui, [], error=f"SenseCAP returned HTTP {status}"))
+            common.respond_html(
+                status, render_page([], tz_name, error=f"SenseCAP returned HTTP {status}")
+            )
             return
 
         payload = json.loads(body)
         if str(payload.get("code")) != "0":
             message = payload.get("msg") or "SenseCAP returned an error"
-            common.respond_html(200, render_page(device_eui, [], error=message))
+            common.respond_html(200, render_page([], tz_name, error=message))
             return
 
         readings = []
@@ -162,11 +170,11 @@ def main():
                 )
         readings.sort(key=lambda r: sort_key(r["measurement_id"]))
 
-        common.respond_html(200, render_page(device_eui, readings))
+        common.respond_html(200, render_page(readings, tz_name))
     except common.ApiError as exc:
-        common.respond_html(exc.status, render_page(device_eui, [], error=exc.message))
+        common.respond_html(exc.status, render_page([], tz_name, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback
-        common.respond_html(500, render_page(device_eui, [], error=f"Unexpected error: {exc}"))
+        common.respond_html(500, render_page([], tz_name, error=f"Unexpected error: {exc}"))
 
 
 if __name__ == "__main__":
