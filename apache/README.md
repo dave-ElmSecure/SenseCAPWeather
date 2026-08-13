@@ -7,7 +7,10 @@ returning its JSON responses unmodified.
 ## Layout
 
 - `cgi-bin/` — one Python 3 CGI script per SenseCAP device data endpoint, plus
-  `_common.py` (shared config loading, auth, and error handling).
+  `_common.py` (shared config loading, auth, and error handling) and
+  `_weather_readings.py` / `_measurements.py` / `_weather_icons.py` (shared
+  fetch, labels, unit conversion, and icons behind the two human-readable
+  weather pages).
 - `config/config.ini.example` — template for your SenseCAP API ID and API key.
 - `conf/weatherstation.conf` — Apache config snippet (ScriptAlias + CGI setup).
 
@@ -39,14 +42,18 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/view_latest_telemetry_data.py` | `view_latest_telemetry_data` | Most recent reading(s) for a device |
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
-| `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a human-readable HTML page (labels/units from `_measurements.py`). Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `current_weather_txt.py`. The "As of" time is shown in the `timezone` configured in `config.ini` (`[display]` section), not UTC. |
+| `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
+| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. |
 
-Optional params on all endpoints: `channel_index`, `measurement_id`. (`current_weather_txt.py` only takes `device_eui` — it always shows every measurement.)
+Both human-readable pages show the "As of" time in the `timezone` configured in `config.ini` (`[display]` section), not UTC, and only take `device_eui` as a param — they always show every measurement.
+
+Optional params on the three raw-JSON endpoints: `channel_index`, `measurement_id`.
 
 Examples:
 ```
 curl "http://localhost/api/view_latest_telemetry_data.py?device_eui=2CF7F1C0XXXXXXXX"
-curl "http://localhost/api/current_weather_txt.py"   # human-readable page, uses config.ini's device_eui
+curl "http://localhost/api/current_weather_txt.py"   # plain HTML table, uses config.ini's device_eui
+curl "http://localhost/api/current_weather.py"       # graphical dashboard, same data
 ```
 
 ## Testing without Apache
