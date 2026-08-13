@@ -125,6 +125,14 @@ def respond_json(status, payload):
     respond(status, json.dumps(payload).encode("utf-8"))
 
 
+def respond_html(status, html_str):
+    status_text = STATUS_TEXT.get(status, "")
+    header = f"Status: {status} {status_text}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
+    sys.stdout.buffer.write(header.encode("utf-8"))
+    sys.stdout.buffer.write(html_str.encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
 def run(build_request):
     """build_request(params, config) -> (endpoint_name, query_dict). Handles the rest."""
     try:

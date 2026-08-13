@@ -32,13 +32,15 @@ Three platform targets are planned, to be implemented in this order:
 
 ### Apache implementation (`apache/`)
 
-Each SenseCAP [Device Data API](https://sensecap-docs.seeed.cc/device_data.html) endpoint is a standalone Python 3 CGI script under `apache/cgi-bin/`, run directly by Apache via `mod_cgi` (`apache/conf/weatherstation.conf`) — there is no long-running app process. All three scripts share `apache/cgi-bin/_common.py`, which:
+Each SenseCAP [Device Data API](https://sensecap-docs.seeed.cc/device_data.html) endpoint is a standalone Python 3 CGI script under `apache/cgi-bin/`, run directly by Apache via `mod_cgi` (`apache/conf/weatherstation.conf`) — there is no long-running app process. The three passthrough scripts (`view_latest_telemetry_data.py`, `list_telemetry_data.py`, `aggregate_chart_points.py`) share `apache/cgi-bin/_common.py`, which:
 
-- loads the SenseCAP host/API ID/API key from `apache/config/config.ini` (gitignored; template at `apache/config/config.ini.example`),
-- builds the outbound request with HTTP Basic auth and forwards only the recognized query params (rejecting requests missing `device_eui`),
-- and passes the upstream JSON response body straight through to the client, translating network/config failures into a `{"error": ...}` JSON body with an appropriate status.
+- loads the SenseCAP host/API ID/API key/default `device_eui` from `apache/config/config.ini` (gitignored; template at `apache/config/config.ini.example`) via `load_config()`,
+- builds the outbound request with HTTP Basic auth and forwards only the recognized query params — `device_eui` falls back to config's default when the request omits it (`require_param_or_default`); missing it entirely is a 400,
+- and passes the upstream JSON response body straight through to the client (`respond`), translating network/config failures into a `{"error": ...}` JSON body with an appropriate status (`respond_json`).
 
-Adding a new device data endpoint means adding one small script that maps incoming query params to the upstream endpoint name/params, then calls `common.run(build_request)` — the auth, error handling, and response plumbing is not duplicated per-endpoint.
+`common.run(build_request)` is the shared entrypoint: each passthrough script just maps incoming query params to the upstream endpoint name/params and hands that to `run`, which loads config, calls SenseCAP, and responds — the auth/error/response plumbing lives in one place.
+
+`current_weather_txt.py` is the one endpoint that isn't a passthrough: it calls the same `view_latest_telemetry_data` upstream endpoint via `common.fetch_sensecap` directly (not `common.run`, since it needs to parse the JSON rather than relay it), maps each `measurement_id` to a label/unit via `apache/cgi-bin/_measurements.py`, and renders an HTML page (`common.respond_html`) instead of JSON. Add new measurement IDs there as new sensor types show up.
 
 ## Requirements driving the design
 

@@ -39,12 +39,14 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/view_latest_telemetry_data.py` | `view_latest_telemetry_data` | Most recent reading(s) for a device |
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
+| `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a human-readable HTML page (labels/units from `_measurements.py`) |
 
-Optional params on all endpoints: `channel_index`, `measurement_id`.
+Optional params on all endpoints: `channel_index`, `measurement_id`. (`current_weather_txt.py` only takes `device_eui` — it always shows every measurement.)
 
-Example:
+Examples:
 ```
 curl "http://localhost/api/view_latest_telemetry_data.py?device_eui=2CF7F1C0XXXXXXXX"
+curl "http://localhost/api/current_weather_txt.py"   # human-readable page, uses config.ini's device_eui
 ```
 
 ## Testing without Apache
