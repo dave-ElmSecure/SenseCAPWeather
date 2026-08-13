@@ -1,0 +1,11 @@
+[sensecap]
+# Obtain these from the SenseCAP Portal: Security -> Access API keys -> Create Access Key
+api_id = YOUR_API_ID
+api_key = YOUR_ACCESS_API_KEY
+
+# Global portal (default). Use https://sensecap.seeed.cn/openapi for the China portal.
+host = https://sensecap.seeed.cc/openapi
+
+# Optional: default device EUI, used when a request doesn't pass device_eui
+# as a query param. Leave blank/remove to require every request to specify one.
+device_eui = YOUR_DEVICE_EUI
