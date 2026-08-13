@@ -43,7 +43,8 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
 | `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
-| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. |
+| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month), backed by `weather_history.py`. |
+| `/api/weather_history.py` | `list_telemetry_data` | **Not raw JSON** — used by `current_weather.py`'s chart modal. Takes `measurement_id` (required) and `range` (required: `24h`, `7d`, or `30d`) instead of `time_start`/`time_end`; returns `{"label", "unit", "points": [[epoch_ms, converted_value], ...]}` in the same converted units as the tiles (see `HISTORY_RANGES`/`fetch_history` in `_weather_readings.py`). Not meant to be called directly, but works standalone. |
 
 Both human-readable pages show the "As of" time in the `timezone` configured in `config.ini` (`[display]` section), not UTC, and only take `device_eui` as a param — they always show every measurement.
 
@@ -53,7 +54,8 @@ Examples:
 ```
 curl "http://localhost/api/view_latest_telemetry_data.py?device_eui=2CF7F1C0XXXXXXXX"
 curl "http://localhost/api/current_weather_txt.py"   # plain HTML table, uses config.ini's device_eui
-curl "http://localhost/api/current_weather.py"       # graphical dashboard, same data
+curl "http://localhost/api/current_weather.py"       # graphical dashboard, click a tile for its history chart
+curl "http://localhost/api/weather_history.py?measurement_id=4097&range=7d"   # what the chart fetches
 ```
 
 ## Testing without Apache

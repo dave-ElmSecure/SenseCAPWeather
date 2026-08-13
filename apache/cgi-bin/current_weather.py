@@ -2,14 +2,17 @@
 """CGI endpoint: GET /current_weather
 
 Same data as current_weather_txt.py, but rendered as a graphical dashboard —
-a row of icon-led stat tiles instead of a plain table. See
-_weather_readings.py for the data fetch/formatting and _weather_icons.py for
-the icon set.
+a row of icon-led stat tiles instead of a plain table. Clicking a tile opens
+a modal with a smoothed line chart of that measurement's history (24h / 7
+days / 30 days), fetched from weather_history.py (which itself wraps
+SenseCAP's list_telemetry_data). See _weather_readings.py for the data
+fetch/formatting and _weather_icons.py for the icon set.
 
 Query params:
     device_eui (optional if set as `device_eui` in config.ini) device identifier
 """
 import html
+import json
 import os
 import sys
 
@@ -34,12 +37,15 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     --ink-secondary: #52514e;
     --ink-muted: #898781;
     --border: rgba(11,11,11,0.10);
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
     --accent: #2a78d6;
     --accent-wash: rgba(42,120,214,0.12);
     --good: #0ca30c;
     --warning: #fab219;
     --serious: #ec835a;
     --critical: #d03b3b;
+    --overlay: rgba(11,11,11,0.5);
   }}
   @media (prefers-color-scheme: dark) {{
     :root {{
@@ -50,8 +56,11 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       --ink-secondary: #c3c2b7;
       --ink-muted: #898781;
       --border: rgba(255,255,255,0.10);
+      --grid: #2c2c2a;
+      --axis: #383835;
       --accent: #3987e5;
       --accent-wash: rgba(57,135,229,0.16);
+      --overlay: rgba(0,0,0,0.6);
     }}
   }}
   * {{ box-sizing: border-box; }}
@@ -67,7 +76,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .tile {{
     background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
     padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    text-align: left; font: inherit; color: inherit; cursor: pointer;
   }}
+  .tile:hover {{ border-color: var(--accent); }}
+  .tile:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
   .tile-icon {{
     width: 40px; height: 40px; border-radius: 10px; background: var(--accent-wash);
     color: var(--accent); display: flex; align-items: center; justify-content: center;
@@ -83,6 +95,50 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .badge.warning {{ background: var(--warning); color: #1a1a19; }}
   .badge.serious {{ background: var(--serious); color: #1a1a19; }}
   .badge.critical {{ background: var(--critical); color: #fff; }}
+
+  .overlay {{
+    position: fixed; inset: 0; background: var(--overlay); display: flex;
+    align-items: center; justify-content: center; padding: 1em; z-index: 100;
+  }}
+  .overlay[hidden] {{ display: none; }}
+  .modal {{
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    width: min(720px, 100%); max-height: 90vh; overflow: auto; padding: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+  }}
+  .modal-header {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }}
+  .modal-header h2 {{ font-size: 1.15em; margin: 0; }}
+  .modal-close {{
+    background: none; border: none; color: var(--ink-secondary); font-size: 1.4em;
+    line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 8px;
+  }}
+  .modal-close:hover {{ color: var(--ink-primary); background: var(--accent-wash); }}
+  .range-row {{ display: flex; gap: 8px; margin: 14px 0 16px; }}
+  .range-btn {{
+    background: transparent; border: 1px solid var(--border); color: var(--ink-secondary);
+    padding: 6px 12px; border-radius: 999px; font-size: 0.85em; cursor: pointer; font: inherit;
+  }}
+  .range-btn:hover {{ border-color: var(--accent); }}
+  .range-btn.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  .chart-body {{ position: relative; }}
+  .chart-status {{ text-align: center; color: var(--ink-muted); padding: 48px 0; font-size: 0.9em; }}
+  .chart-status[hidden] {{ display: none; }}
+  #chartSvg {{ width: 100%; aspect-ratio: 640 / 280; display: block; transition: opacity 0.15s ease; }}
+  .axis-label {{ fill: var(--ink-muted); font-size: 11px; }}
+  .grid-line {{ stroke: var(--grid); stroke-width: 1; }}
+  .baseline {{ stroke: var(--axis); stroke-width: 1; }}
+  .chart-line {{ fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }}
+  .chart-area {{ fill: var(--accent); opacity: 0.12; stroke: none; }}
+  .crosshair-line {{ stroke: var(--ink-muted); stroke-width: 1; opacity: 0; pointer-events: none; }}
+  .hover-dot {{ fill: var(--accent); stroke: var(--surface); stroke-width: 2; opacity: 0; pointer-events: none; }}
+  .hit-area {{ fill: transparent; cursor: crosshair; }}
+  .chart-tooltip {{
+    position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 0.8em; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    transform: translate(-50%, -115%); white-space: nowrap; display: none;
+  }}
+  .chart-tooltip .tt-value {{ color: var(--ink-primary); font-weight: 600; }}
+  .chart-tooltip .tt-time {{ color: var(--ink-secondary); }}
 </style>
 </head>
 <body>
@@ -90,6 +146,280 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <h1>Current Weather</h1>
 {body}
 </div>
+
+<div class="overlay" id="chartOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="chartTitle">
+    <div class="modal-header">
+      <h2 id="chartTitle">&nbsp;</h2>
+      <button type="button" class="modal-close" id="chartClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="range-row" role="tablist" aria-label="Time range">
+      <button type="button" class="range-btn" data-range="24h" role="tab">24 Hours</button>
+      <button type="button" class="range-btn" data-range="7d" role="tab">1 Week</button>
+      <button type="button" class="range-btn" data-range="30d" role="tab">1 Month</button>
+    </div>
+    <div class="chart-body" id="chartBody">
+      <div class="chart-status" id="chartStatus">Loading&hellip;</div>
+      <svg id="chartSvg" viewBox="0 0 640 280" aria-hidden="true"></svg>
+      <div class="chart-tooltip" id="chartTooltip">
+        <div class="tt-time"></div>
+        <div class="tt-value"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {{
+  var DEVICE_EUI = {device_eui_json};
+  var TZ_NAME = {tz_name_json};
+  var CHART_W = 640, CHART_H = 280;
+  var MARGIN = {{ top: 16, right: 16, bottom: 28, left: 46 }};
+
+  var overlay = document.getElementById('chartOverlay');
+  var titleEl = document.getElementById('chartTitle');
+  var statusEl = document.getElementById('chartStatus');
+  var svg = document.getElementById('chartSvg');
+  var tooltip = document.getElementById('chartTooltip');
+  var rangeButtons = Array.prototype.slice.call(document.querySelectorAll('.range-btn'));
+
+  var currentMeasurementId = null;
+  var currentRange = '24h';
+  var requestToken = 0;
+
+  function fmtNum(v) {{
+    if (Math.abs(v) >= 100) return String(Math.round(v));
+    return String(Math.round(v * 10) / 10);
+  }}
+
+  // Format is keyed off the *selected* range, not the actual data span — a
+  // newly-provisioned device may only have a day of history yet even under
+  // "1 Week"/"1 Month", and those should still read as dates, not times.
+  function formatTick(ms, rangeKey) {{
+    var d = new Date(ms);
+    if (rangeKey === '24h') {{
+      return d.toLocaleTimeString([], {{ hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ_NAME }});
+    }}
+    if (rangeKey === '7d') {{
+      return d.toLocaleDateString([], {{ weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ_NAME }});
+    }}
+    return d.toLocaleDateString([], {{ month: 'short', day: 'numeric', timeZone: TZ_NAME }});
+  }}
+
+  function formatTooltipTime(ms) {{
+    return new Date(ms).toLocaleString([], {{
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ_NAME
+    }});
+  }}
+
+  // Catmull-Rom -> cubic Bezier, so the line passes through every point smoothly
+  // instead of the jagged straight-segment default.
+  function smoothPath(pts) {{
+    if (pts.length < 2) return '';
+    if (pts.length === 2) {{
+      return 'M' + pts[0].x + ',' + pts[0].y + ' L' + pts[1].x + ',' + pts[1].y;
+    }}
+    var d = 'M' + pts[0].x + ',' + pts[0].y;
+    for (var i = 0; i < pts.length - 1; i++) {{
+      var p0 = pts[i === 0 ? 0 : i - 1];
+      var p1 = pts[i];
+      var p2 = pts[i + 1];
+      var p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+      var c1x = p1.x + (p2.x - p0.x) / 6;
+      var c1y = p1.y + (p2.y - p0.y) / 6;
+      var c2x = p2.x - (p3.x - p1.x) / 6;
+      var c2y = p2.y - (p3.y - p1.y) / 6;
+      d += ' C' + c1x + ',' + c1y + ' ' + c2x + ',' + c2y + ' ' + p2.x + ',' + p2.y;
+    }}
+    return d;
+  }}
+
+  function nearestIndex(px, x) {{
+    var lo = 0, hi = px.length - 1;
+    while (lo < hi) {{
+      var mid = (lo + hi) >> 1;
+      if (px[mid].x < x) lo = mid + 1; else hi = mid;
+    }}
+    if (lo > 0 && Math.abs(px[lo - 1].x - x) < Math.abs(px[lo].x - x)) return lo - 1;
+    return lo;
+  }}
+
+  function renderChart(points, unit) {{
+    var innerW = CHART_W - MARGIN.left - MARGIN.right;
+    var innerH = CHART_H - MARGIN.top - MARGIN.bottom;
+    var xMin = points[0][0], xMax = points[points.length - 1][0];
+    var yMin = Infinity, yMax = -Infinity;
+    points.forEach(function (p) {{ if (p[1] < yMin) yMin = p[1]; if (p[1] > yMax) yMax = p[1]; }});
+    if (yMin === yMax) {{ yMin -= 1; yMax += 1; }}
+    var pad = (yMax - yMin) * 0.1;
+    yMin -= pad; yMax += pad;
+    var spanMs = xMax - xMin || 1;
+
+    function xScale(t) {{ return MARGIN.left + ((t - xMin) / spanMs) * innerW; }}
+    function yScale(v) {{ return MARGIN.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH; }}
+
+    var px = points.map(function (p) {{ return {{ x: xScale(p[0]), y: yScale(p[1]), t: p[0], v: p[1] }}; }});
+
+    var svgParts = [];
+    for (var i = 0; i <= 3; i++) {{
+      var frac = i / 3;
+      var y = MARGIN.top + innerH * frac;
+      var val = yMax - (yMax - yMin) * frac;
+      svgParts.push('<line class="grid-line" x1="' + MARGIN.left + '" y1="' + y + '" x2="' + (CHART_W - MARGIN.right) + '" y2="' + y + '"/>');
+      svgParts.push('<text class="axis-label" x="' + (MARGIN.left - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + fmtNum(val) + '</text>');
+    }}
+    svgParts.push('<line class="baseline" x1="' + MARGIN.left + '" y1="' + (MARGIN.top + innerH) + '" x2="' + (CHART_W - MARGIN.right) + '" y2="' + (MARGIN.top + innerH) + '"/>');
+
+    // A newly-provisioned device may have far less history than the selected
+    // range covers (e.g. one day of data under "1 Month") — skip a tick whose
+    // label repeats the previous one rather than printing the same date/time
+    // several times in a row.
+    var tickCount = Math.min(5, points.length);
+    var lastLabel = null;
+    for (var t = 0; t < tickCount; t++) {{
+      var frac2 = tickCount === 1 ? 0 : t / (tickCount - 1);
+      var tickMs = xMin + spanMs * frac2;
+      var label = formatTick(tickMs, currentRange);
+      if (label === lastLabel) continue;
+      lastLabel = label;
+      var tx = xScale(tickMs);
+      var anchor = t === 0 ? 'start' : (t === tickCount - 1 ? 'end' : 'middle');
+      svgParts.push('<text class="axis-label" x="' + tx + '" y="' + (CHART_H - 8) + '" text-anchor="' + anchor + '">' + label + '</text>');
+    }}
+
+    var linePath = smoothPath(px);
+    var last = px[px.length - 1], first = px[0];
+    var areaPath = linePath + ' L' + last.x + ',' + (MARGIN.top + innerH) + ' L' + first.x + ',' + (MARGIN.top + innerH) + ' Z';
+    svgParts.push('<path class="chart-area" d="' + areaPath + '"/>');
+    svgParts.push('<path class="chart-line" d="' + linePath + '"/>');
+    svgParts.push('<line class="crosshair-line" id="crosshair" x1="0" y1="' + MARGIN.top + '" x2="0" y2="' + (MARGIN.top + innerH) + '"/>');
+    svgParts.push('<circle class="hover-dot" id="hoverDot" r="4"/>');
+    svgParts.push('<rect class="hit-area" id="hitArea" x="' + MARGIN.left + '" y="' + MARGIN.top + '" width="' + innerW + '" height="' + innerH + '"/>');
+
+    svg.innerHTML = svgParts.join('');
+
+    var crosshair = document.getElementById('crosshair');
+    var hoverDot = document.getElementById('hoverDot');
+    var hitArea = document.getElementById('hitArea');
+
+    function onMove(evt) {{
+      var rect = svg.getBoundingClientRect();
+      var clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      var scaleX = CHART_W / rect.width;
+      var x = (clientX - rect.left) * scaleX;
+      var idx = nearestIndex(px, x);
+      var pt = px[idx];
+      crosshair.setAttribute('x1', pt.x); crosshair.setAttribute('x2', pt.x);
+      crosshair.style.opacity = 1;
+      hoverDot.setAttribute('cx', pt.x); hoverDot.setAttribute('cy', pt.y);
+      hoverDot.style.opacity = 1;
+      var scale = rect.width / CHART_W;
+      tooltip.style.left = (pt.x * scale) + 'px';
+      tooltip.style.top = (pt.y * scale) + 'px';
+      tooltip.querySelector('.tt-time').textContent = formatTooltipTime(pt.t);
+      tooltip.querySelector('.tt-value').textContent = fmtNum(pt.v) + (unit ? ' ' + unit : '');
+      tooltip.style.display = 'block';
+    }}
+    function onLeave() {{
+      crosshair.style.opacity = 0;
+      hoverDot.style.opacity = 0;
+      tooltip.style.display = 'none';
+    }}
+    hitArea.addEventListener('pointermove', onMove);
+    hitArea.addEventListener('pointerleave', onLeave);
+  }}
+
+  function updateRangeButtons() {{
+    rangeButtons.forEach(function (btn) {{
+      var active = btn.dataset.range === currentRange;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }});
+  }}
+
+  function loadChart() {{
+    var token = ++requestToken;
+    var hadData = svg.dataset.hasData === '1';
+    svg.style.opacity = hadData ? '0.35' : '0';
+    statusEl.hidden = false;
+    statusEl.textContent = 'Loading…';
+
+    var url = 'weather_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) +
+      '&measurement_id=' + encodeURIComponent(currentMeasurementId) +
+      '&range=' + encodeURIComponent(currentRange);
+
+    fetch(url).then(function (res) {{
+      return res.json().then(function (json) {{ return {{ ok: res.ok, json: json }}; }});
+    }}).then(function (result) {{
+      if (token !== requestToken) return; // a newer request superseded this one
+      if (!result.ok || result.json.error) {{
+        throw new Error(result.json.error || 'Request failed');
+      }}
+      var points = result.json.points || [];
+      if (points.length === 0) {{
+        statusEl.hidden = false;
+        statusEl.textContent = 'No data available for this range.';
+        svg.style.opacity = '0';
+        svg.dataset.hasData = '';
+        return;
+      }}
+      statusEl.hidden = true;
+      svg.dataset.hasData = '1';
+      svg.style.opacity = '1';
+      renderChart(points, result.json.unit || '');
+    }}).catch(function (err) {{
+      if (token !== requestToken) return;
+      statusEl.hidden = false;
+      statusEl.textContent = 'Could not load history: ' + err.message;
+      svg.style.opacity = '0';
+      svg.dataset.hasData = '';
+    }});
+  }}
+
+  function openChart(measurementId, label) {{
+    currentMeasurementId = measurementId;
+    currentRange = '24h';
+    titleEl.textContent = label;
+    updateRangeButtons();
+    overlay.hidden = false;
+    document.addEventListener('keydown', onKeydown);
+    loadChart();
+  }}
+
+  function closeChart() {{
+    overlay.hidden = true;
+    document.removeEventListener('keydown', onKeydown);
+  }}
+
+  function onKeydown(evt) {{
+    if (evt.key === 'Escape') closeChart();
+  }}
+
+  document.querySelectorAll('.tile').forEach(function (tile) {{
+    tile.addEventListener('click', function () {{
+      openChart(tile.dataset.measurementId, tile.dataset.label);
+    }});
+    tile.addEventListener('keydown', function (evt) {{
+      if (evt.key === 'Enter' || evt.key === ' ') {{
+        evt.preventDefault();
+        openChart(tile.dataset.measurementId, tile.dataset.label);
+      }}
+    }});
+  }});
+  document.getElementById('chartClose').addEventListener('click', closeChart);
+  overlay.addEventListener('click', function (evt) {{
+    if (evt.target === overlay) closeChart();
+  }});
+  rangeButtons.forEach(function (btn) {{
+    btn.addEventListener('click', function () {{
+      if (btn.dataset.range === currentRange) return;
+      currentRange = btn.dataset.range;
+      updateRangeButtons();
+      loadChart();
+    }});
+  }});
+}})();
+</script>
 </body>
 </html>
 """
@@ -119,7 +449,8 @@ def render_tile(r):
         extra = ""
 
     return (
-        '<div class="tile">'
+        f'<div class="tile" role="button" tabindex="0" '
+        f'data-measurement-id="{html.escape(measurement_id)}" data-label="{label}">'
         f'<div class="tile-icon">{icon}</div>'
         f'<div class="tile-label">{label}</div>'
         f'<div class="tile-value">{value}</div>'
@@ -128,7 +459,7 @@ def render_tile(r):
     )
 
 
-def render_page(readings, tz_name="UTC", error=None):
+def render_page(readings, tz_name="UTC", device_eui="", error=None):
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -143,11 +474,16 @@ def render_page(readings, tz_name="UTC", error=None):
         parts.append("</div>")
         body = "\n".join(parts)
 
-    return PAGE_TEMPLATE.format(body=body)
+    return PAGE_TEMPLATE.format(
+        body=body,
+        device_eui_json=json.dumps(device_eui),
+        tz_name_json=json.dumps(tz_name),
+    )
 
 
 def main():
     tz_name = "UTC"
+    device_eui = ""
     try:
         config = common.load_config()
         tz_name = config["timezone"]
@@ -155,11 +491,11 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
-        common.respond_html(status, render_page(readings, tz_name, error=error))
+        common.respond_html(status, render_page(readings, tz_name, device_eui, error=error))
     except common.ApiError as exc:
-        common.respond_html(exc.status, render_page([], tz_name, error=exc.message))
+        common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback
-        common.respond_html(500, render_page([], tz_name, error=f"Unexpected error: {exc}"))
+        common.respond_html(500, render_page([], tz_name, device_eui, error=f"Unexpected error: {exc}"))
 
 
 if __name__ == "__main__":
