@@ -7,11 +7,13 @@ returning its JSON responses unmodified.
 ## Layout
 
 - `cgi-bin/` — one Python 3 CGI script per SenseCAP device data endpoint, plus
-  `_common.py` (shared config loading, auth, and error handling) and
+  `_common.py` (shared config loading, auth, and error handling),
   `_weather_readings.py` / `_measurements.py` / `_weather_icons.py` (shared
   fetch, labels, unit conversion, and icons behind the two human-readable
-  weather pages).
-- `config/config.ini.example` — template for your SenseCAP API ID and API key.
+  weather pages), and `_forecast.py` (National Weather Service forecast —
+  see below).
+- `config/config.ini.example` — template for your SenseCAP API ID/API key
+  and (optionally) your station's coordinates for the forecast.
 - `conf/weatherstation.conf` — Apache config snippet (ScriptAlias + CGI setup).
 
 No third-party packages are required — everything uses the Python 3 standard
@@ -43,7 +45,7 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
 | `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
-| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month), backed by `weather_history.py`. |
+| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month), backed by `weather_history.py`. Below the tiles: a 24-hour and 7-day forecast from the National Weather Service — see below. |
 | `/api/weather_history.py` | `list_telemetry_data` | **Not raw JSON** — used by `current_weather.py`'s chart modal. Takes `measurement_id` (required) and `range` (required: `24h`, `7d`, or `30d`) instead of `time_start`/`time_end`; returns `{"label", "unit", "points": [[epoch_ms, converted_value], ...]}` in the same converted units as the tiles (see `HISTORY_RANGES`/`fetch_history` in `_weather_readings.py`). Not meant to be called directly, but works standalone. |
 
 Both human-readable pages show the "As of" time in the `timezone` configured in `config.ini` (`[display]` section), not UTC, and only take `device_eui` as a param — they always show every measurement.
@@ -57,6 +59,25 @@ curl "http://localhost/api/current_weather_txt.py"   # plain HTML table, uses co
 curl "http://localhost/api/current_weather.py"       # graphical dashboard, click a tile for its history chart
 curl "http://localhost/api/weather_history.py?measurement_id=4097&range=7d"   # what the chart fetches
 ```
+
+## Forecast (current_weather.py only)
+
+SenseCAP has no forecast API and no concept of the station's location — it
+only reports your device's own sensor readings. The 24-hour and 7-day
+forecast at the bottom of `current_weather.py` instead comes from the
+[National Weather Service API](https://api.weather.gov) (free, no API key,
+**US locations only**), using the coordinates in `config.ini`'s `[location]`
+section:
+```
+[location]
+latitude = 48.0818
+longitude = -121.9695
+```
+Leave `[location]` unset and the forecast section just shows "Forecast
+unavailable" instead of breaking the rest of the page — same if NWS is
+unreachable. `_forecast.py` maps each period's `shortForecast` text (e.g.
+"Mostly Sunny", "Chance Rain Showers") to an icon by keyword; see
+`_ICON_KEYWORDS` there to extend it.
 
 ## Testing without Apache
 

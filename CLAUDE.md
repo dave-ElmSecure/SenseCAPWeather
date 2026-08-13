@@ -44,9 +44,11 @@ Each SenseCAP [Device Data API](https://sensecap-docs.seeed.cc/device_data.html)
 
 Each tile on `current_weather.py` is clickable and opens a modal with a history chart for that measurement (24h / 7d / 30d), rendered by vanilla inline JS (hand-rolled SVG line chart with Catmull-Rom smoothing, crosshair+tooltip, no charting library/CDN — the CGI host may be offline) at the bottom of `current_weather.py`'s template. The chart's data comes from `/api/weather_history.py`, a third non-passthrough endpoint: it calls `list_telemetry_data` and reshapes/unit-converts the result into compact `{label, unit, points: [[epoch_ms, value], ...]}` JSON via `_weather_readings.fetch_history()`, reusing the same `MEASUREMENT_VALUE_CONVERTERS` conversion math as the tiles (so a chart's units always match the tile it was opened from) rather than duplicating conversion constants in JS. `HISTORY_RANGES` in `_weather_readings.py` maps each preset range to a time span and a SenseCAP `limit` cap.
 
+`current_weather.py` also renders a 24-hour/7-day forecast below the tiles, sourced from the National Weather Service (`api.weather.gov`) via `apache/cgi-bin/_forecast.py` — **the one place in this codebase that doesn't call SenseCAP**, since SenseCAP has no forecast API or location data of its own. It uses the station coordinates in `config.ini`'s `[location]` section (optional — the section rendering degrades to an inline "unavailable" message rather than failing the page if it's unset or NWS is unreachable). `_forecast.py` maps each NWS period's `shortForecast` text to an icon key by keyword (`_ICON_KEYWORDS`) and reuses the icon set in `_weather_icons.py`.
+
 ## Requirements driving the design
 
-- Raw data is pulled from the SenseCAP portal via the SenseCAP HTTP APIs.
+- Raw data is pulled from the SenseCAP portal via the SenseCAP HTTP APIs (the sole exception: `current_weather.py`'s forecast section, which by necessity comes from the National Weather Service — see above).
 - Data is displayed in JSON format.
 - All HTTP APIs documented at https://sensecap-docs.seeed.cc/device_data.html are to be implemented.
 - An application ID and API key are read from a config file (do not hardcode credentials).

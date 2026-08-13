@@ -5,7 +5,9 @@ Same data as current_weather_txt.py, but rendered as a graphical dashboard —
 a row of icon-led stat tiles instead of a plain table. Clicking a tile opens
 a modal with a smoothed line chart of that measurement's history (24h / 7
 days / 30 days), fetched from weather_history.py (which itself wraps
-SenseCAP's list_telemetry_data). See _weather_readings.py for the data
+SenseCAP's list_telemetry_data). Below the tiles, a 24-hour and 7-day
+forecast from the National Weather Service (SenseCAP has no forecast API of
+its own) — see _forecast.py. See _weather_readings.py for the data
 fetch/formatting and _weather_icons.py for the icon set.
 
 Query params:
@@ -18,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
 from _weather_readings import as_float, fetch_current_readings, format_time, latest_time
@@ -95,6 +98,30 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .badge.warning {{ background: var(--warning); color: #1a1a19; }}
   .badge.serious {{ background: var(--serious); color: #1a1a19; }}
   .badge.critical {{ background: var(--critical); color: #fff; }}
+
+  .forecast-section {{ margin-top: 28px; }}
+  .forecast-section h2 {{ font-size: 1.1em; margin: 0 0 10px; }}
+  .forecast-error {{ color: var(--ink-muted); font-size: 0.85em; }}
+  .hourly-row {{ display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 24px; }}
+  .hour-card {{
+    flex: 0 0 auto; width: 76px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 4px;
+  }}
+  .hour-card .h-time {{ color: var(--ink-secondary); font-size: 0.75em; }}
+  .hour-card .h-icon {{ color: var(--accent); margin: 2px auto; width: 24px; height: 24px; }}
+  .hour-card .h-temp {{ font-weight: 600; font-size: 0.95em; }}
+  .hour-card .h-pop {{ color: var(--accent); font-size: 0.72em; }}
+  .daily-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; }}
+  .day-card {{
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 10px; text-align: center; display: flex; flex-direction: column; gap: 6px;
+  }}
+  .day-card .d-name {{ color: var(--ink-secondary); font-size: 0.82em; font-weight: 600; }}
+  .day-card .d-icon {{ color: var(--accent); margin: 2px auto; }}
+  .day-card .d-temps {{ font-size: 0.95em; }}
+  .day-card .d-temps .hi {{ font-weight: 600; color: var(--ink-primary); }}
+  .day-card .d-temps .lo {{ color: var(--ink-muted); margin-left: 5px; }}
+  .day-card .d-desc {{ color: var(--ink-muted); font-size: 0.72em; line-height: 1.3; }}
 
   .overlay {{
     position: fixed; inset: 0; background: var(--overlay); display: flex;
@@ -459,7 +486,71 @@ def render_tile(r):
     )
 
 
-def render_page(readings, tz_name="UTC", device_eui="", error=None):
+def render_hour_card(h, tz_name):
+    time_label = html.escape(format_hour_label(h["time"], tz_name))
+    icon = render_icon(h["icon_key"], size=24)
+    temp = html.escape(f'{h["temperature"]}°{h["unit"]}') if h["temperature"] is not None else "—"
+    pop = f'<div class="h-pop">{h["pop"]}%</div>' if h["pop"] else ""
+    return (
+        '<div class="hour-card">'
+        f'<div class="h-time">{time_label}</div>'
+        f'<div class="h-icon">{icon}</div>'
+        f'<div class="h-temp">{temp}</div>'
+        f"{pop}"
+        "</div>"
+    )
+
+
+def render_day_card(d, tz_name):
+    day_label = html.escape(format_day_label(d["date"], tz_name))
+    icon = render_icon(d["icon_key"], size=30)
+    hi = f'{d["high"]}°' if d["high"] is not None else "—"
+    lo = f'{d["low"]}°' if d["low"] is not None else "—"
+    desc = html.escape(d["short_forecast"])
+    return (
+        '<div class="day-card">'
+        f'<div class="d-name">{day_label}</div>'
+        f'<div class="d-icon">{icon}</div>'
+        f'<div class="d-temps"><span class="hi">{hi}</span><span class="lo">{lo}</span></div>'
+        f'<div class="d-desc">{desc}</div>'
+        "</div>"
+    )
+
+
+def render_forecast_section(config, tz_name):
+    """Never raises — a forecast problem (unconfigured location, NWS down,
+    etc.) degrades to an inline message rather than breaking the whole page."""
+    lat, lon = config.get("latitude"), config.get("longitude")
+    if lat is None or lon is None:
+        return (
+            '<div class="forecast-section"><p class="forecast-error">'
+            "Forecast unavailable — set latitude/longitude in config.ini's [location] section."
+            "</p></div>"
+        )
+    try:
+        hourly = get_hourly_forecast(lat, lon, hours=24)
+        daily = get_daily_forecast(lat, lon, days=7)
+    except common.ApiError as exc:
+        message = exc.message
+    except Exception as exc:  # pragma: no cover - defensive fallback
+        message = f"Unexpected error: {exc}"
+    else:
+        parts = ['<div class="forecast-section">']
+        parts.append("<h2>24-Hour Forecast</h2>")
+        parts.append('<div class="hourly-row">')
+        parts.extend(render_hour_card(h, tz_name) for h in hourly)
+        parts.append("</div>")
+        parts.append("<h2>7-Day Forecast</h2>")
+        parts.append('<div class="daily-grid">')
+        parts.extend(render_day_card(d, tz_name) for d in daily)
+        parts.append("</div>")
+        parts.append("</div>")
+        return "\n".join(parts)
+
+    return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
+
+
+def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", error=None):
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -472,6 +563,7 @@ def render_page(readings, tz_name="UTC", device_eui="", error=None):
         parts.append('<div class="grid">')
         parts.extend(render_tile(r) for r in readings)
         parts.append("</div>")
+        parts.append(forecast_html)
         body = "\n".join(parts)
 
     return PAGE_TEMPLATE.format(
@@ -491,7 +583,8 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
-        common.respond_html(status, render_page(readings, tz_name, device_eui, error=error))
+        forecast_html = render_forecast_section(config, tz_name) if not error else ""
+        common.respond_html(status, render_page(readings, tz_name, device_eui, forecast_html, error=error))
     except common.ApiError as exc:
         common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback
