@@ -37,9 +37,11 @@ struct TileView: View {
                 let risk = MeasurementInfo.uvRisk(forIndex: reading.value)
                 SeverityBadge(text: risk.rawValue, severity: risk.severity)
             }
+
+            Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.height, alignment: .topLeading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

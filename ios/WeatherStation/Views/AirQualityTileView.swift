@@ -33,9 +33,11 @@ struct AirQualityTileView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+
+            Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.height, alignment: .topLeading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

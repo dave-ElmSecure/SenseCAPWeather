@@ -17,6 +17,7 @@
 		613040F0A9D7622718B973EB /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D816D603E5B09752F3DE4AD /* Severity.swift */; };
 		66D23A406B5C05D795506EB3 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991D6E9CD7BC28EF02C9E90C /* SenseCAPClient.swift */; };
 		6E03A0290023D589568CA7D6 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5BAA1EAC83DE668985D77F /* DashboardView.swift */; };
+		71C27BA70E4B5BD7ACAC6B1C /* TileMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B125E6CC093447361CB3A2B6 /* TileMetrics.swift */; };
 		843193320B1022D3C5EFC31D /* TileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F13C2E989EFD2B7B7578805C /* TileView.swift */; };
 		844A71B6AE96CA537847CC19 /* Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8743A8C31D6E536CC973F153 /* Measurement.swift */; };
 		A722D2EF41A2AD7D96D1B249 /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4927BC3A2E5F059610BAA918 /* Reading.swift */; };
@@ -45,6 +46,7 @@
 		991D6E9CD7BC28EF02C9E90C /* SenseCAPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClient.swift; sourceTree = "<group>"; };
 		9B42B30E7AB24EF63A2B740D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A27A4790B60F7987726D7D7B /* WeatherStationApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherStationApp.swift; sourceTree = "<group>"; };
+		B125E6CC093447361CB3A2B6 /* TileMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileMetrics.swift; sourceTree = "<group>"; };
 		D4776A4EA01ACB60EA659987 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
 		EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
 		EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryChartView.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */,
 				619C7D5DF4C43D54C7BE7C5E /* OnboardingView.swift */,
 				0324C7B588C065A90421F9A0 /* SeverityBadge.swift */,
+				B125E6CC093447361CB3A2B6 /* TileMetrics.swift */,
 				F13C2E989EFD2B7B7578805C /* TileView.swift */,
 			);
 			path = Views;
@@ -214,6 +217,7 @@
 				34DFF304D75802B3C6D9A645 /* SenseCAPModels.swift in Sources */,
 				613040F0A9D7622718B973EB /* Severity.swift in Sources */,
 				21DA83FE7226ACA0247FD18D /* SeverityBadge.swift in Sources */,
+				71C27BA70E4B5BD7ACAC6B1C /* TileMetrics.swift in Sources */,
 				843193320B1022D3C5EFC31D /* TileView.swift in Sources */,
 				5D7D6B7DB56A062EFF73716C /* UnitConversion.swift in Sources */,
 				C3877421388A83C0E7E225B0 /* WeatherStationApp.swift in Sources */,
