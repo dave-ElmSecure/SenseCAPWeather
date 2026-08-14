@@ -14,6 +14,7 @@ targets:
     info:
       path: WeatherStation/Info.plist
       properties:
+        CFBundleDisplayName: SenseCAP Weather
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
