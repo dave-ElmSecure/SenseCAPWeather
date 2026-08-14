@@ -186,3 +186,21 @@ UserDefaults-backed value — no custom store needed, unlike credentials.
 `AppTheme.system` maps to `colorScheme == nil`, which tells SwiftUI to defer
 to the device's own appearance setting rather than forcing one; that's also
 the default before the user ever picks anything.
+
+`WeatherStationApp.swift` also gives the whole hierarchy `.id(theme)`.
+Without it, picking a theme that fights the device's actual system setting
+(e.g. Light while the device itself is in Dark Mode) looked right immediately
+after choosing it (a fresh launch with the theme already set works fine),
+but switching *while already running* left `HomeView`'s `TabView(.page)`
+chrome — status bar, the nav bar's large-title text, the page background,
+the page-control dots — stuck on the device's real appearance, because that
+chrome is UIKit-native (`TabView(.page)` is backed by `UIPageViewController`)
+and reads the actual trait collection rather than SwiftUI's environment;
+meanwhile purely SwiftUI-drawn content (tile backgrounds) updated correctly
+right away, since it reads `colorScheme` from the environment directly. Confirmed
+with `UIWindow.overrideUserInterfaceStyle` set directly (the textbook fix for
+this class of bug) that the trait collection *was* being updated correctly
+but the already-rendered UIKit views simply weren't redrawing from it, even
+after forcing a relayout — so `.id(theme)` sidesteps the whole problem by
+having SwiftUI tear down and rebuild every hosting controller from scratch
+on a theme change, the same clean-slate path a fresh launch already took.

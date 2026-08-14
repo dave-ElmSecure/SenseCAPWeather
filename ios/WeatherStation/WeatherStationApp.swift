@@ -16,6 +16,20 @@ struct WeatherStationApp: App {
             }
             .environment(credentialsStore)
             .preferredColorScheme(theme.colorScheme)
+            // TabView(.page) (see HomeView) is backed by UIPageViewController,
+            // whose own chrome (status bar, nav bar large-title text, the
+            // page-backdrop, the page-control dots) is UIKit-native and reads
+            // the *actual* trait collection, not SwiftUI's environment — so
+            // switching themes while already running left that chrome stuck
+            // on the device's real appearance even though preferredColorScheme
+            // correctly updated pure-SwiftUI content (tile backgrounds) right
+            // away. Giving the whole hierarchy a fresh identity keyed on the
+            // theme forces SwiftUI to tear down and rebuild every hosting
+            // controller from scratch under the new environment — the same
+            // clean-slate path a fresh launch already took correctly —
+            // instead of trying (and failing) to update the existing ones
+            // in place.
+            .id(theme)
         }
     }
 }
