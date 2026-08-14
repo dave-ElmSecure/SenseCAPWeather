@@ -31,6 +31,7 @@ struct DashboardView: View {
     private let airQualityClient = AirQualityClient()
     @State private var airQualityReading: AirQualityReading?
     @State private var devicePosition: DevicePosition?
+    @State private var deviceName: String?
 
     // SenseCAP only refreshes "latest telemetry" every ~5 minutes; matches
     // the cadence the Apache backend's own cache uses (see _cache.py).
@@ -40,6 +41,13 @@ struct DashboardView: View {
 
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map(SenseCAPClient.init)
+    }
+
+    // Mirrors current_weather.py's page title: "SenseCAP Weather" plus
+    // " - <device name>" once SenseCAP's device name is known, omitted
+    // until then (or if it's never set on file).
+    private var navigationTitleText: String {
+        "SenseCAP Weather" + (deviceName.map { " - \($0)" } ?? "")
     }
 
     var body: some View {
@@ -85,7 +93,7 @@ struct DashboardView: View {
                 }
                 .padding()
             }
-            .navigationTitle("SenseCAP Weather")
+            .navigationTitle(navigationTitleText)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if isLoading {
@@ -160,9 +168,15 @@ struct DashboardView: View {
     private func refreshAirQuality() async {
         guard let client else { return }
         do {
-            let position = try await client.fetchDevicePosition()
-            let reading = try await airQualityClient.fetchCurrent(latitude: position.latitude, longitude: position.longitude)
-            devicePosition = position
+            let info = try await client.fetchDeviceInfo()
+            // Set as soon as we have it, before the Open-Meteo call below —
+            // a transient Air Quality failure shouldn't blank out a device
+            // name the title bar already has.
+            deviceName = info.name
+            let reading = try await airQualityClient.fetchCurrent(
+                latitude: info.position.latitude, longitude: info.position.longitude
+            )
+            devicePosition = info.position
             airQualityReading = reading
         } catch {
             airQualityReading = nil

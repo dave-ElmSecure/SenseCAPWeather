@@ -12,7 +12,10 @@ sourced from Open-Meteo (SenseCAP has no air-quality sensor on this device
 either) — see _air_quality.py. Both the forecast and the Air Quality tile
 need a location, which comes from the station's own registered position on
 SenseCAP (Device Management API's view_devices) — see _device_position.py —
-rather than from config.ini. See _weather_readings.py for the data
+rather than from config.ini. The page title/heading is "SenseCAP Weather"
+plus " - <device name>" when SenseCAP has a name on file for the device
+(same view_devices call, see _device_position.py's get_device_name()); the
+suffix is just omitted otherwise. See _weather_readings.py for the data
 fetch/formatting and _weather_icons.py for the icon set.
 
 Query params:
@@ -28,7 +31,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, nearest_hourly_aqi
-from _device_position import get_device_position
+from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
@@ -39,7 +42,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SenseCAP Weather</title>
+<title>{page_title}</title>
 <style>
   :root {{
     color-scheme: light;
@@ -182,7 +185,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-<h1>SenseCAP Weather</h1>
+<h1>{page_title}</h1>
 {body}
 </div>
 
@@ -642,7 +645,7 @@ def render_forecast_section(lat, lon, tz_name, position_error=None):
     return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
 
 
-def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None):
+def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None):
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -659,10 +662,17 @@ def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_qu
         parts.append(forecast_html)
         body = "\n".join(parts)
 
+    # device_name is None whenever it couldn't be resolved (no config, no
+    # position/name on file, SenseCAP unreachable, etc.) — the title just
+    # falls back to the bare "SenseCAP Weather" rather than showing an error,
+    # same degrade-gracefully approach as the forecast/Air Quality sections.
+    page_title = "SenseCAP Weather" + (f" - {device_name}" if device_name else "")
+
     return PAGE_TEMPLATE.format(
         body=body,
         device_eui_json=json.dumps(device_eui),
         tz_name_json=json.dumps(tz_name),
+        page_title=html.escape(page_title),
     )
 
 
@@ -679,6 +689,7 @@ def main():
 
         lat = lon = None
         position_error = None
+        device_name = None
         if not error:
             try:
                 lat, lon = get_device_position(device_eui, config)
@@ -686,11 +697,18 @@ def main():
                 position_error = exc.message
             except Exception as exc:  # pragma: no cover - defensive fallback
                 position_error = f"Unexpected error: {exc}"
+            try:
+                device_name = get_device_name(device_eui, config)
+            except Exception:
+                device_name = None  # page title just omits the " - <name>" suffix
 
         forecast_html = render_forecast_section(lat, lon, tz_name, position_error) if not error else ""
         air_quality_html = render_air_quality_tile(lat, lon) if not error else ""
         common.respond_html(
-            status, render_page(readings, tz_name, device_eui, forecast_html, air_quality_html, error=error)
+            status,
+            render_page(
+                readings, tz_name, device_eui, forecast_html, air_quality_html, error=error, device_name=device_name
+            ),
         )
     except common.ApiError as exc:
         common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))

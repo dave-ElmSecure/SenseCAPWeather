@@ -76,12 +76,19 @@ actor SenseCAPClient {
         return readings
     }
 
-    /// The station's own registered position (Device Management API's
-    /// view_devices — POST + JSON body, unlike the GET/query-string Device
-    /// Data API endpoints above, hence the separate postFetch()). Mirrors
-    /// apache/cgi-bin/_device_position.py: single source of truth for
-    /// "where is the station," used for the Air Quality tile.
-    func fetchDevicePosition() async throws -> DevicePosition {
+    /// The station's own registered position and display name (Device
+    /// Management API's view_devices — POST + JSON body, unlike the
+    /// GET/query-string Device Data API endpoints above, hence the separate
+    /// postFetch()). Both are fields on the same record, fetched together
+    /// in one call — mirrors apache/cgi-bin/_device_position.py, where
+    /// get_device_position() and get_device_name() likewise share one
+    /// fetch (there, one cached fetch+cache entry; this app has no on-disk
+    /// cache, but DashboardView only calls this once per refresh cycle
+    /// rather than per tile, which is the same "don't refetch per use"
+    /// intent). Position is this app's single source of truth for "where
+    /// is the station," used for the Air Quality tile; name is used for
+    /// the dashboard's title bar.
+    func fetchDeviceInfo() async throws -> DeviceInfo {
         let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
 
         guard
@@ -107,7 +114,14 @@ actor SenseCAPClient {
             throw SenseCAPError.api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal")
         }
 
-        return DevicePosition(latitude: latitude, longitude: longitude)
+        // An unset name isn't an error, unlike an unset position — the
+        // caller just omits it (e.g. the title bar's " - <name>" suffix).
+        let name = first["device_name"] as? String
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return DeviceInfo(
+            position: DevicePosition(latitude: latitude, longitude: longitude),
+            name: (trimmedName?.isEmpty ?? true) ? nil : trimmedName
+        )
     }
 
     func fetchHistory(measurementID: String, range: HistoryRange) async throws -> [HistoryPoint] {

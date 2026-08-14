@@ -4,6 +4,10 @@
 Fetches the latest telemetry from SenseCAP (like view_latest_telemetry_data)
 but renders it as a plain human-readable HTML page instead of raw JSON. For
 an icon/graphics-based dashboard of the same data, see current_weather.py.
+The page title/heading is "SenseCAP Weather" plus " - <device name>" when
+SenseCAP has a name on file for the device (Device Management API's
+view_devices — see _device_position.py's get_device_name(), 24h-cached same
+as the device position current_weather.py uses); omitted otherwise.
 
 Query params:
     device_eui (optional if set as `device_eui` in config.ini) device identifier
@@ -14,13 +18,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+from _device_position import get_device_name
 from _weather_readings import fetch_current_readings, format_time, latest_time
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SenseCAP Weather</title>
+<title>{page_title}</title>
 <style>
   body {{ font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 32em;
          margin: 2em auto; padding: 0 1em; color: #222; }}
@@ -33,14 +38,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>SenseCAP Weather</h1>
+<h1>{page_title}</h1>
 {body}
 </body>
 </html>
 """
 
 
-def render_page(readings, tz_name="UTC", error=None):
+def render_page(readings, tz_name="UTC", error=None, device_name=None):
     parts = []
     if error:
         parts.append(f'<p class="error">{html.escape(error)}</p>')
@@ -57,7 +62,8 @@ def render_page(readings, tz_name="UTC", error=None):
             parts.append(f"<tr><th>{label}</th><td>{display}</td></tr>")
         parts.append("</table>")
 
-    return PAGE_TEMPLATE.format(body="\n".join(parts))
+    page_title = "SenseCAP Weather" + (f" - {device_name}" if device_name else "")
+    return PAGE_TEMPLATE.format(body="\n".join(parts), page_title=html.escape(page_title))
 
 
 def main():
@@ -69,7 +75,15 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
-        common.respond_html(status, render_page(readings, tz_name, error=error))
+
+        device_name = None
+        if not error:
+            try:
+                device_name = get_device_name(device_eui, config)
+            except Exception:
+                device_name = None  # title just omits the " - <name>" suffix
+
+        common.respond_html(status, render_page(readings, tz_name, error=error, device_name=device_name))
     except common.ApiError as exc:
         common.respond_html(exc.status, render_page([], tz_name, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback

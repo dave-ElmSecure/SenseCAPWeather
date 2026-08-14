@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """SenseCAP Device Management API — view_devices (POST), used to look up
-the weather station's own registered position.
+the weather station's own registered position and display name.
 
 This is the single source of truth for "where is the station" across
 current_weather.py's forecast and Air Quality tile — previously a separate
 config.ini [location] section that had to be kept in sync by hand (and, in
 practice, didn't agree with what was actually set in the SenseCAP Portal).
+The device's name (shown in the page title) comes from the same API call —
+position and name are both fields on the same view_devices record, so
+get_device_position() and get_device_name() share one fetch+cache via
+_get_device_record() rather than each hitting SenseCAP separately.
 
 Unlike the Device Data API endpoints in _common.py (GET, query-string
 params), this is a POST with a JSON body, so it doesn't reuse
@@ -33,6 +37,33 @@ CACHE_MS = 24 * 60 * 60 * 1000
 def get_device_position(device_eui, config):
     """Returns (latitude, longitude). Raises ApiError if SenseCAP has no
     position on file for this device, or the request fails."""
+    record = _get_device_record(device_eui, config)
+
+    position = record.get("position") or {}
+    latitude, longitude = position.get("latitude"), position.get("longitude")
+    if latitude is None or longitude is None:
+        raise ApiError(
+            502, f"SenseCAP has no position on file for {device_eui} — set one in the SenseCAP Portal"
+        )
+
+    return latitude, longitude
+
+
+def get_device_name(device_eui, config):
+    """Returns the device's display name from SenseCAP, or None if it has
+    none set. Unlike get_device_position, an unset name isn't an error —
+    callers just fall back to not showing one (e.g. the page title's
+    " - <name>" suffix is simply omitted)."""
+    record = _get_device_record(device_eui, config)
+    return record.get("device_name") or None
+
+
+def _get_device_record(device_eui, config):
+    """Returns the raw devices[0] dict from view_devices (position, name,
+    and whatever else SenseCAP includes), cached 24h. Shared by
+    get_device_position and get_device_name — both are fields on the same
+    record, so one fetch/cache entry serves both instead of each hitting
+    SenseCAP separately."""
     query = {"device_eui": device_eui}
 
     cached = cache.read(CACHE_ENDPOINT, query)
@@ -53,14 +84,7 @@ def get_device_position(device_eui, config):
     if not devices:
         raise ApiError(502, f"SenseCAP has no device record for {device_eui}")
 
-    position = devices[0].get("position") or {}
-    latitude, longitude = position.get("latitude"), position.get("longitude")
-    if latitude is None or longitude is None:
-        raise ApiError(
-            502, f"SenseCAP has no position on file for {device_eui} — set one in the SenseCAP Portal"
-        )
-
-    return latitude, longitude
+    return devices[0]
 
 
 def _fetch_raw(device_eui, config):
