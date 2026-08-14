@@ -178,9 +178,11 @@ private struct DayForecastCard: View {
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+
+            Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.forecastDayCardHeight, alignment: .top)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
     }
