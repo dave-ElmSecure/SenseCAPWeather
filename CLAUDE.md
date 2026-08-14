@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation (see below) is the only platform with code so far. The standalone app and iOS app are not yet started.
+The Apache implementation and the iOS app (see below) have code so far. The standalone macOS/Pi app is not yet started.
 
 ## Commands (Apache implementation)
 
@@ -18,6 +18,14 @@ All commands assume the repo root as cwd. No third-party packages are required �
   ```
 - Full local Apache setup/reload steps (macOS httpd vs Raspberry Pi apache2) are in [apache/README.md](apache/README.md).
 
+## Commands (iOS implementation)
+
+No third-party dependencies (Apple frameworks only, no CocoaPods/SPM packages).
+
+- Regenerate the Xcode project after editing `ios/project.yml` (requires `brew install xcodegen` once): `cd ios && xcodegen generate`
+- Compile-check from the command line without a simulator/device destination (useful in environments with no simulator runtime installed): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -sdk iphoneos26.5 CODE_SIGNING_ALLOWED=NO build`
+- Full setup/architecture notes are in [ios/README.md](ios/README.md).
+
 ## Project purpose
 
 A multi-platform application that pulls weather data from the SenseCap Portal (https://sensecap.seeed.cc/portal/) and displays it, using the SenseCAP HTTP APIs documented at https://sensecap-docs.seeed.cc/introduction.html (device data API: https://sensecap-docs.seeed.cc/device_data.html).
@@ -28,7 +36,13 @@ Three platform targets are planned, to be implemented in this order:
 
 1. **Apache Web Server** (macOS and Raspberry Pi) — in progress, in `apache/`. See below.
 2. **Standalone application** for macOS and Raspberry Pi — later.
-3. **Swift app** for iOS (iPhone and iPad) — later.
+3. **Swift app** for iOS (iPhone and iPad) — in progress, in `ios/`. See below.
+
+Note: implementation order in this list doesn't imply the iOS app depends on
+or reuses the Apache implementation — the two are independent platform
+targets that both talk to SenseCAP directly (and, on iOS, will eventually
+both need their own forecast integration — see current_weather.py's NWS
+section below, not yet ported to iOS).
 
 ### Apache implementation (`apache/`)
 
@@ -47,6 +61,12 @@ Each SenseCAP [Device Data API](https://sensecap-docs.seeed.cc/device_data.html)
 Each tile on `current_weather.py` is clickable and opens a modal with a history chart for that measurement (24h / 7d / 30d), rendered by vanilla inline JS (hand-rolled SVG line chart with Catmull-Rom smoothing, crosshair+tooltip, no charting library/CDN — the CGI host may be offline) at the bottom of `current_weather.py`'s template. The chart's data comes from `/api/weather_history.py`, a third non-passthrough endpoint: it calls `list_telemetry_data` and reshapes/unit-converts the result into compact `{label, unit, points: [[epoch_ms, value], ...]}` JSON via `_weather_readings.fetch_history()`, reusing the same `MEASUREMENT_VALUE_CONVERTERS` conversion math as the tiles (so a chart's units always match the tile it was opened from) rather than duplicating conversion constants in JS. `HISTORY_RANGES` in `_weather_readings.py` maps each preset range to a time span and a SenseCAP `limit` cap.
 
 `current_weather.py` also renders a 24-hour/7-day forecast below the tiles, sourced from the National Weather Service (`api.weather.gov`) via `apache/cgi-bin/_forecast.py` — **the one place in this codebase that doesn't call SenseCAP**, since SenseCAP has no forecast API or location data of its own. It uses the station coordinates in `config.ini`'s `[location]` section (optional — the section rendering degrades to an inline "unavailable" message rather than failing the page if it's unset or NWS is unreachable). `_forecast.py` maps each NWS period's `shortForecast` text to an icon key by keyword (`_ICON_KEYWORDS`) and reuses the icon set in `_weather_icons.py`.
+
+### iOS implementation (`ios/`)
+
+A SwiftUI app (iOS 26.0+, iPhone + iPad), generated via [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `ios/project.yml` (the source of truth — `WeatherStation.xcodeproj` is also checked in for convenience, regenerate with `xcodegen generate` after editing the yml). Unlike the Apache implementation, it has no server in between — `Networking/SenseCAPClient.swift` (an `actor`) calls SenseCAP's `view_latest_telemetry_data` and `list_telemetry_data` directly over HTTPS with Basic auth, mirroring `apache/cgi-bin/_common.py`'s `fetch_sensecap`. It intentionally duplicates (rather than shares/calls into) the Python backend's logic — labels/units/icons (`Models/Measurement.swift`, mirrors `_measurements.py`), unit conversions (`Formatting/UnitConversion.swift`, same constants as `_weather_readings.py`), and the `list_telemetry_data` response's heterogeneous tuple-of-arrays shape (walked with `JSONSerialization` in `SenseCAPClient.swift`, same approach as the Python side, since it doesn't fit Codable cleanly).
+
+On first launch `OnboardingView` prompts for device EUI/Application ID/API Key, verifies them with a live SenseCAP call, then `CredentialsStore` persists them (EUI in `UserDefaults`, API ID/key in Keychain via `Models/KeychainStore.swift`) so onboarding never runs again. `DashboardView` mirrors `current_weather.py`'s tile grid (SF Symbols instead of the web version's hand-drawn SVGs); tapping a tile opens `HistoryChartView`, which mirrors the web's 24h/7d/30d chart modal but with native Swift Charts instead of a hand-rolled SVG chart — `interpolationMethod(.catmullRom)` for the smoothing and `chartXSelection` for the crosshair/tooltip come for free instead of being hand-built like the JS version. The NWS forecast section from `current_weather.py` has not been ported yet (see `ios/README.md`).
 
 ## Requirements driving the design
 

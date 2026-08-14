@@ -1,0 +1,149 @@
+import Charts
+import SwiftUI
+
+/// Tap-a-tile history chart — mirrors the modal on current_weather.py:
+/// a 24h/7d/30d range picker and a smoothed line+area chart with a
+/// crosshair/tooltip, except here it's native Swift Charts instead of a
+/// hand-rolled SVG (chartXSelection gives us the crosshair for free).
+struct HistoryChartView: View {
+    @Environment(CredentialsStore.self) private var credentialsStore
+    @Environment(\.dismiss) private var dismiss
+
+    let measurementID: String
+    let label: String
+
+    @State private var range: HistoryRange = .day
+    @State private var points: [HistoryPoint] = []
+    @State private var unit: String = ""
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var selectedDate: Date?
+
+    private var client: SenseCAPClient? {
+        credentialsStore.credentials.map(SenseCAPClient.init)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Picker("Range", selection: $range) {
+                    ForEach(HistoryRange.allCases) { range in
+                        Text(range.label).tag(range)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+
+                Group {
+                    if isLoading && points.isEmpty {
+                        ProgressView()
+                    } else if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                            .font(.footnote)
+                            .padding(.horizontal)
+                    } else if points.isEmpty {
+                        Text("No data available for this range.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        chart
+                            .padding(.horizontal)
+                            .opacity(isLoading ? 0.4 : 1)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .padding(.top)
+            .navigationTitle(label)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task(id: range) { await load() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var chart: some View {
+        Chart(points) { point in
+            AreaMark(x: .value("Time", point.date), y: .value("Value", point.value))
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(Color.accentColor.opacity(0.12))
+
+            LineMark(x: .value("Time", point.date), y: .value("Value", point.value))
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(Color.accentColor)
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: xAxisFormat)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading)
+        }
+        .chartXSelection(value: $selectedDate)
+        .chartOverlay { proxy in
+            if let selectedDate, let nearest = nearestPoint(to: selectedDate) {
+                GeometryReader { geometry in
+                    if let plotFrame = proxy.plotFrame,
+                       let x = proxy.position(forX: nearest.date) {
+                        let frame = geometry[plotFrame]
+                        tooltip(for: nearest)
+                            .position(x: min(max(x + frame.minX, 60), frame.maxX - 60), y: frame.minY + 24)
+                    }
+                }
+            }
+        }
+        .frame(minHeight: 260)
+    }
+
+    private func tooltip(for point: HistoryPoint) -> some View {
+        VStack(spacing: 2) {
+            Text(point.date.formatted(date: .abbreviated, time: .shortened))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text("\(ReadingFormatter.formatValue(point.value)) \(unit)")
+                .font(.caption.weight(.semibold))
+        }
+        .padding(8)
+        .background(.background, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .fixedSize()
+    }
+
+    private func nearestPoint(to date: Date) -> HistoryPoint? {
+        points.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
+    }
+
+    private var xAxisFormat: Date.FormatStyle {
+        switch range {
+        case .day: return .dateTime.hour().minute()
+        case .week: return .dateTime.weekday(.abbreviated).month(.abbreviated).day()
+        case .month: return .dateTime.month(.abbreviated).day()
+        }
+    }
+
+    private func load() async {
+        guard let client else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            points = try await client.fetchHistory(measurementID: measurementID, range: range)
+            let fallback = MeasurementInfo.info(for: measurementID).unit
+            unit = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback).unit
+            errorMessage = nil
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+#Preview {
+    HistoryChartView(measurementID: "4097", label: "Air Temperature")
+        .environment(CredentialsStore())
+}
