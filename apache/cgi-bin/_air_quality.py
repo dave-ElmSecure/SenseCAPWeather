@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from zoneinfo import ZoneInfo
 
 from _common import ApiError
 
@@ -122,3 +123,61 @@ def get_air_quality_history(lat, lon, range_key):
             points.append([point_ms, value])
 
     return {"label": "Air Quality", "unit": "AQI", "points": points}
+
+
+def get_air_quality_forecast(lat, lon, tz_name="UTC"):
+    """Returns {"hourly": {epoch_hour_ms: aqi}, "daily": {"YYYY-MM-DD": max_aqi}}
+    for use alongside the NWS forecast on current_weather.py.
+
+    Open-Meteo's AQI forecast horizon (~4-5 days) is shorter than NWS's
+    7-day forecast — days beyond it just aren't present in either dict, so
+    callers should treat a missing key as "no AQI forecast for this period"
+    and simply omit it, not as an error. `daily` buckets by calendar date in
+    `tz_name` (the station's configured timezone), matching how a person
+    thinks of "today"/"tomorrow", not by UTC date.
+    """
+    data = _fetch({
+        "latitude": lat,
+        "longitude": lon,
+        "hourly": "us_aqi",
+        "forecast_days": 7,
+        "timezone": "UTC",
+    })
+    hourly = data.get("hourly") or {}
+    times = hourly.get("time") or []
+    values = hourly.get("us_aqi") or []
+
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz = datetime.timezone.utc
+
+    hourly_by_epoch = {}
+    daily_max = {}
+    for iso_time, value in zip(times, values):
+        if value is None:
+            continue
+        try:
+            dt = datetime.datetime.fromisoformat(iso_time).replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            continue
+        hourly_by_epoch[round(dt.timestamp() * 1000)] = value
+        local_date = dt.astimezone(tz).date().isoformat()
+        daily_max[local_date] = max(daily_max.get(local_date, value), value)
+
+    return {"hourly": hourly_by_epoch, "daily": daily_max}
+
+
+def nearest_hourly_aqi(hourly_by_epoch, epoch_ms, tolerance_ms=30 * 60 * 1000):
+    """Looks up the AQI for the hour nearest `epoch_ms`, within `tolerance_ms`
+    (handles the NWS and Open-Meteo hourly grids not landing on the exact
+    same minute). Returns None if nothing is close enough."""
+    if epoch_ms in hourly_by_epoch:
+        return hourly_by_epoch[epoch_ms]
+    best = None
+    best_delta = tolerance_ms + 1
+    for candidate_ms, value in hourly_by_epoch.items():
+        delta = abs(candidate_ms - epoch_ms)
+        if delta < best_delta:
+            best, best_delta = value, delta
+    return best if best_delta <= tolerance_ms else None

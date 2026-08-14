@@ -93,6 +93,15 @@ unreachable. `_forecast.py` maps each period's `shortForecast` text (e.g.
 "Mostly Sunny", "Chance Rain Showers") to an icon by keyword; see
 `_ICON_KEYWORDS` there to extend it.
 
+Each hour/day card also shows an AQI figure (colored by risk tier, same
+palette as the Air Quality tile's badge — see below), from
+`_air_quality.get_air_quality_forecast()`. Open-Meteo's AQI forecast horizon
+(~4-5 days) is shorter than NWS's 7-day one, so the last day or two of the
+7-Day Forecast just won't have an AQI badge — that's expected, not a bug.
+This AQI-forecast fetch has its own independent failure mode from the NWS
+one: if Open-Meteo is down but NWS isn't, the weather forecast still
+renders normally, just without any AQI figures.
+
 ## Air Quality (current_weather.py only)
 
 SenseCAP also has no air-quality sensor data for this device (no CO2/PM2.5

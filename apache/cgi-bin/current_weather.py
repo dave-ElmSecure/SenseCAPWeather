@@ -15,14 +15,16 @@ fetch/formatting and _weather_icons.py for the icon set.
 Query params:
     device_eui (optional if set as `device_eui` in config.ini) device identifier
 """
+import datetime
 import html
 import json
 import os
 import sys
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
-from _air_quality import aqi_tier, get_air_quality
+from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, nearest_hourly_aqi
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
@@ -115,6 +117,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .hour-card .h-icon {{ color: var(--accent); margin: 2px auto; width: 24px; height: 24px; }}
   .hour-card .h-temp {{ font-weight: 600; font-size: 0.95em; }}
   .hour-card .h-pop {{ color: var(--accent); font-size: 0.72em; }}
+  .hour-card .h-aqi {{ font-size: 0.72em; font-weight: 600; }}
   .daily-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; }}
   .day-card {{
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -125,6 +128,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .day-card .d-temps {{ font-size: 0.95em; }}
   .day-card .d-temps .hi {{ font-weight: 600; color: var(--ink-primary); }}
   .day-card .d-temps .lo {{ color: var(--ink-muted); margin-left: 5px; }}
+  .day-card .badge {{ margin: 0 auto; }}
   .day-card .d-desc {{ color: var(--ink-muted); font-size: 0.72em; line-height: 1.3; }}
 
   .overlay {{
@@ -529,32 +533,67 @@ def render_air_quality_tile(config):
     )
 
 
-def render_hour_card(h, tz_name):
+def _nws_time_to_epoch_ms(iso_time):
+    try:
+        return round(datetime.datetime.fromisoformat(iso_time).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return None
+
+
+def _nws_time_to_local_date(iso_time, tz_name):
+    try:
+        dt = datetime.datetime.fromisoformat(iso_time)
+    except (TypeError, ValueError):
+        return None
+    try:
+        dt = dt.astimezone(ZoneInfo(tz_name))
+    except Exception:
+        pass
+    return dt.date().isoformat()
+
+
+def render_hour_card(h, tz_name, aqi_hourly):
     time_label = html.escape(format_hour_label(h["time"], tz_name))
     icon = render_icon(h["icon_key"], size=24)
     temp = html.escape(f'{h["temperature"]}°{h["unit"]}') if h["temperature"] is not None else "—"
     pop = f'<div class="h-pop">{h["pop"]}%</div>' if h["pop"] else ""
+
+    aqi = None
+    epoch_ms = _nws_time_to_epoch_ms(h["time"])
+    if epoch_ms is not None:
+        aqi = nearest_hourly_aqi(aqi_hourly, epoch_ms)
+    aqi_html = f'<div class="h-aqi" style="color: var(--{aqi_tier(aqi)[0]})">AQI {aqi}</div>' if aqi is not None else ""
+
     return (
         '<div class="hour-card">'
         f'<div class="h-time">{time_label}</div>'
         f'<div class="h-icon">{icon}</div>'
         f'<div class="h-temp">{temp}</div>'
-        f"{pop}"
+        f"{pop}{aqi_html}"
         "</div>"
     )
 
 
-def render_day_card(d, tz_name):
+def render_day_card(d, tz_name, aqi_daily):
     day_label = html.escape(format_day_label(d["date"], tz_name))
     icon = render_icon(d["icon_key"], size=30)
     hi = f'{d["high"]}°' if d["high"] is not None else "—"
     lo = f'{d["low"]}°' if d["low"] is not None else "—"
     desc = html.escape(d["short_forecast"])
+
+    aqi_html = ""
+    local_date = _nws_time_to_local_date(d["date"], tz_name)
+    aqi = aqi_daily.get(local_date) if local_date else None
+    if aqi is not None:
+        severity, _ = aqi_tier(aqi)
+        aqi_html = f'<span class="badge {severity}">AQI {aqi}</span>'
+
     return (
         '<div class="day-card">'
         f'<div class="d-name">{day_label}</div>'
         f'<div class="d-icon">{icon}</div>'
         f'<div class="d-temps"><span class="hi">{hi}</span><span class="lo">{lo}</span></div>'
+        f"{aqi_html}"
         f'<div class="d-desc">{desc}</div>'
         "</div>"
     )
@@ -578,14 +617,23 @@ def render_forecast_section(config, tz_name):
     except Exception as exc:  # pragma: no cover - defensive fallback
         message = f"Unexpected error: {exc}"
     else:
+        # AQI forecast has its own, separate failure mode (Open-Meteo down,
+        # or its shorter ~4-5 day horizon not covering every period here) —
+        # never let that take down the NWS weather forecast; just omit the
+        # AQI line/badge on whichever cards it doesn't cover.
+        try:
+            aqi_forecast = get_air_quality_forecast(lat, lon, tz_name)
+        except Exception:
+            aqi_forecast = {"hourly": {}, "daily": {}}
+
         parts = ['<div class="forecast-section">']
         parts.append("<h2>24-Hour Forecast</h2>")
         parts.append('<div class="hourly-row">')
-        parts.extend(render_hour_card(h, tz_name) for h in hourly)
+        parts.extend(render_hour_card(h, tz_name, aqi_forecast["hourly"]) for h in hourly)
         parts.append("</div>")
         parts.append("<h2>7-Day Forecast</h2>")
         parts.append('<div class="daily-grid">')
-        parts.extend(render_day_card(d, tz_name) for d in daily)
+        parts.extend(render_day_card(d, tz_name, aqi_forecast["daily"]) for d in daily)
         parts.append("</div>")
         parts.append("</div>")
         return "\n".join(parts)
