@@ -20,6 +20,7 @@ private enum SelectedTile: Identifiable {
 /// tile for its history chart. Mirrors current_weather.py.
 struct DashboardView: View {
     @Environment(CredentialsStore.self) private var credentialsStore
+    @AppStorage("appTheme") private var theme = AppTheme.system
 
     @State private var readings: [Reading] = []
     @State private var isLoading = false
@@ -91,6 +92,11 @@ struct DashboardView: View {
                         ProgressView()
                     } else {
                         Menu {
+                            Picker("Appearance", selection: $theme) {
+                                ForEach(AppTheme.allCases) { theme in
+                                    Label(theme.label, systemImage: theme.systemImage).tag(theme)
+                                }
+                            }
                             Button(role: .destructive) {
                                 showingResetConfirmation = true
                             } label: {

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct WeatherStationApp: App {
     @State private var credentialsStore = CredentialsStore()
+    @AppStorage("appTheme") private var theme = AppTheme.system
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +15,7 @@ struct WeatherStationApp: App {
                 }
             }
             .environment(credentialsStore)
+            .preferredColorScheme(theme.colorScheme)
         }
     }
 }

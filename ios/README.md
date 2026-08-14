@@ -49,7 +49,7 @@ clear saved credentials and go through onboarding again.
   badge tiers shared by UV Index and Air Quality), `AirQuality`
   (`AirQualityReading` + `AQIRisk` — mirrors `_air_quality.py`'s
   `_AQI_TIERS`), `DevicePosition` (the station's SenseCAP position — see
-  below).
+  below), `AppTheme` (Light/Dark/System — see "Display theme" below).
 - `Networking/` — `SenseCAPClient`, an `actor` that calls SenseCAP's
   `view_latest_telemetry_data`, `list_telemetry_data`, and `view_devices`
   directly over HTTPS with HTTP Basic auth (mirrors `apache/cgi-bin/_common.py`'s
@@ -98,6 +98,19 @@ No position on file for this device with SenseCAP, or an Open-Meteo error,
 both degrade the same way as the web tile: the tile just doesn't appear,
 silently, rather than showing an error (`DashboardView.refreshAirQuality()`
 never surfaces one).
+
+## Display theme
+
+Toolbar menu (⋯) → **Appearance** → Light / Dark / System. Persisted via
+`@AppStorage("appTheme")` — the same key is read in both
+`WeatherStationApp.swift` (where `.preferredColorScheme(theme.colorScheme)`
+is applied once at the window root, so it covers onboarding, the dashboard,
+and sheets alike) and `DashboardView.swift` (where it's picked), and
+`@AppStorage` keeps both in sync automatically since they share one
+UserDefaults-backed value — no custom store needed, unlike credentials.
+`AppTheme.system` maps to `colorScheme == nil`, which tells SwiftUI to defer
+to the device's own appearance setting rather than forcing one; that's also
+the default before the user ever picks anything.
 
 ## Not yet implemented
 
