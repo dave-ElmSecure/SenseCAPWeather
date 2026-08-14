@@ -7,7 +7,9 @@ a modal with a smoothed line chart of that measurement's history (24h / 7
 days / 30 days), fetched from weather_history.py (which itself wraps
 SenseCAP's list_telemetry_data). Below the tiles, a 24-hour and 7-day
 forecast from the National Weather Service (SenseCAP has no forecast API of
-its own) — see _forecast.py. See _weather_readings.py for the data
+its own) — see _forecast.py. The tile grid also includes an Air Quality tile
+sourced from Open-Meteo (SenseCAP has no air-quality sensor on this device
+either) — see _air_quality.py. See _weather_readings.py for the data
 fetch/formatting and _weather_icons.py for the icon set.
 
 Query params:
@@ -20,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+from _air_quality import aqi_tier, get_air_quality
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
@@ -79,10 +82,11 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .tile {{
     background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
     padding: 16px; display: flex; flex-direction: column; gap: 12px;
-    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    text-align: left; font: inherit; color: inherit;
   }}
-  .tile:hover {{ border-color: var(--accent); }}
-  .tile:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
+  .tile[role="button"] {{ cursor: pointer; }}
+  .tile[role="button"]:hover {{ border-color: var(--accent); }}
+  .tile[role="button"]:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
   .tile-icon {{
     width: 40px; height: 40px; border-radius: 10px; background: var(--accent-wash);
     color: var(--accent); display: flex; align-items: center; justify-content: center;
@@ -211,6 +215,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   var rangeButtons = Array.prototype.slice.call(document.querySelectorAll('.range-btn'));
 
   var currentMeasurementId = null;
+  var currentChartSource = 'weather';
   var currentRange = '24h';
   var requestToken = 0;
 
@@ -371,9 +376,11 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     statusEl.hidden = false;
     statusEl.textContent = 'Loading…';
 
-    var url = 'weather_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) +
-      '&measurement_id=' + encodeURIComponent(currentMeasurementId) +
-      '&range=' + encodeURIComponent(currentRange);
+    var url = currentChartSource === 'air-quality'
+      ? 'air_quality_history.py?range=' + encodeURIComponent(currentRange)
+      : 'weather_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) +
+        '&measurement_id=' + encodeURIComponent(currentMeasurementId) +
+        '&range=' + encodeURIComponent(currentRange);
 
     fetch(url).then(function (res) {{
       return res.json().then(function (json) {{ return {{ ok: res.ok, json: json }}; }});
@@ -403,8 +410,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     }});
   }}
 
-  function openChart(measurementId, label) {{
+  function openChart(measurementId, label, chartSource) {{
     currentMeasurementId = measurementId;
+    currentChartSource = chartSource || 'weather';
     currentRange = '24h';
     titleEl.textContent = label;
     updateRangeButtons();
@@ -422,14 +430,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     if (evt.key === 'Escape') closeChart();
   }}
 
-  document.querySelectorAll('.tile').forEach(function (tile) {{
+  document.querySelectorAll('.tile[data-measurement-id]').forEach(function (tile) {{
     tile.addEventListener('click', function () {{
-      openChart(tile.dataset.measurementId, tile.dataset.label);
+      openChart(tile.dataset.measurementId, tile.dataset.label, tile.dataset.chartSource);
     }});
     tile.addEventListener('keydown', function (evt) {{
       if (evt.key === 'Enter' || evt.key === ' ') {{
         evt.preventDefault();
-        openChart(tile.dataset.measurementId, tile.dataset.label);
+        openChart(tile.dataset.measurementId, tile.dataset.label, tile.dataset.chartSource);
       }}
     }});
   }});
@@ -482,6 +490,41 @@ def render_tile(r):
         f'<div class="tile-label">{label}</div>'
         f'<div class="tile-value">{value}</div>'
         f"{extra}{sub}"
+        "</div>"
+    )
+
+
+def render_air_quality_tile(config):
+    """Clickable like the SenseCAP tiles (opens the same history-chart modal),
+    but backed by air_quality_history.py instead of weather_history.py —
+    `data-chart-source="air-quality"` tells the JS which endpoint to use;
+    `data-measurement-id` doesn't need to be a real SenseCAP id here, it's
+    just an opaque key the JS uses to remember which tile is open. Returns
+    "" (no tile at all) if location isn't configured or Open-Meteo can't be
+    reached — a single missing tile is low-friction enough not to need its
+    own error message, especially since the forecast section below already
+    demonstrates what an external-source outage looks like on this page."""
+    lat, lon = config.get("latitude"), config.get("longitude")
+    if lat is None or lon is None:
+        return ""
+    try:
+        aq = get_air_quality(lat, lon)
+    except Exception:
+        return ""
+
+    icon = render_icon("particles")
+    value = html.escape(str(aq["aqi"]))
+    severity, label = aqi_tier(aq["aqi"])
+    badge = f'<span class="badge {severity}">{html.escape(label)}</span>'
+    sub = f'<div class="tile-sub">PM2.5 {aq["pm2_5"]:g} µg/m³</div>' if aq.get("pm2_5") is not None else ""
+
+    return (
+        '<div class="tile" role="button" tabindex="0" '
+        'data-measurement-id="air_quality" data-label="Air Quality" data-chart-source="air-quality">'
+        f'<div class="tile-icon">{icon}</div>'
+        '<div class="tile-label">Air Quality</div>'
+        f'<div class="tile-value">{value}</div>'
+        f"{badge}{sub}"
         "</div>"
     )
 
@@ -550,7 +593,7 @@ def render_forecast_section(config, tz_name):
     return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
 
 
-def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", error=None):
+def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None):
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -562,6 +605,7 @@ def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", error=
             parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
         parts.append('<div class="grid">')
         parts.extend(render_tile(r) for r in readings)
+        parts.append(air_quality_html)
         parts.append("</div>")
         parts.append(forecast_html)
         body = "\n".join(parts)
@@ -584,7 +628,10 @@ def main():
 
         readings, error, status = fetch_current_readings(config, device_eui)
         forecast_html = render_forecast_section(config, tz_name) if not error else ""
-        common.respond_html(status, render_page(readings, tz_name, device_eui, forecast_html, error=error))
+        air_quality_html = render_air_quality_tile(config) if not error else ""
+        common.respond_html(
+            status, render_page(readings, tz_name, device_eui, forecast_html, air_quality_html, error=error)
+        )
     except common.ApiError as exc:
         common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback

@@ -78,6 +78,15 @@ _ICON_BODIES = {
         '<line x1="4" y1="15" x2="16" y2="15"/>'
         '<line x1="4" y1="19" x2="12" y2="19"/>'
     ),
+    # Floating particulates, for the Air Quality tile.
+    "particles": (
+        '<circle cx="7" cy="8" r="1.6" fill="currentColor" stroke="none"/>'
+        '<circle cx="14" cy="6" r="1.1" fill="currentColor" stroke="none"/>'
+        '<circle cx="17" cy="12" r="1.8" fill="currentColor" stroke="none"/>'
+        '<circle cx="9" cy="14" r="1.3" fill="currentColor" stroke="none"/>'
+        '<circle cx="15" cy="18" r="1.5" fill="currentColor" stroke="none"/>'
+        '<circle cx="6" cy="18" r="1" fill="currentColor" stroke="none"/>'
+    ),
 }
 
 

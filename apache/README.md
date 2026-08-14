@@ -10,8 +10,8 @@ returning its JSON responses unmodified.
   `_common.py` (shared config loading, auth, and error handling),
   `_weather_readings.py` / `_measurements.py` / `_weather_icons.py` (shared
   fetch, labels, unit conversion, and icons behind the two human-readable
-  weather pages), and `_forecast.py` (National Weather Service forecast —
-  see below).
+  weather pages), `_forecast.py` (National Weather Service forecast), and
+  `_air_quality.py` (Open-Meteo air quality) — see below for both.
 - `config/config.ini.example` — template for your SenseCAP API ID/API key
   and (optionally) your station's coordinates for the forecast.
 - `conf/weatherstation.conf` — Apache config snippet (ScriptAlias + CGI setup).
@@ -45,8 +45,9 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/list_telemetry_data.py` | `list_telemetry_data` | Historical readings; supports `limit`, `time_start`, `time_end` (ms) |
 | `/api/aggregate_chart_points.py` | `aggregate_chart_points` | Averaged readings bucketed by `interval` minutes |
 | `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
-| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month), backed by `weather_history.py`. Below the tiles: a 24-hour and 7-day forecast from the National Weather Service — see below. |
-| `/api/weather_history.py` | `list_telemetry_data` | **Not raw JSON** — used by `current_weather.py`'s chart modal. Takes `measurement_id` (required) and `range` (required: `24h`, `7d`, or `30d`) instead of `time_start`/`time_end`; returns `{"label", "unit", "points": [[epoch_ms, converted_value], ...]}` in the same converted units as the tiles (see `HISTORY_RANGES`/`fetch_history` in `_weather_readings.py`). Not meant to be called directly, but works standalone. |
+| `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile — including Air Quality — to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month). Below the tiles: a 24-hour and 7-day forecast from the National Weather Service — see below. |
+| `/api/weather_history.py` | `list_telemetry_data` | **Not raw JSON** — used by `current_weather.py`'s chart modal for the SenseCAP tiles. Takes `measurement_id` (required) and `range` (required: `24h`, `7d`, or `30d`) instead of `time_start`/`time_end`; returns `{"label", "unit", "points": [[epoch_ms, converted_value], ...]}` in the same converted units as the tiles (see `HISTORY_RANGES`/`fetch_history` in `_weather_readings.py`). Not meant to be called directly, but works standalone. |
+| `/api/air_quality_history.py` | *(none — Open-Meteo)* | **Not raw JSON** — used by the chart modal for the Air Quality tile specifically. Takes only `range` (`24h`/`7d`/`30d`); returns the same `{"label", "unit", "points": [...]}` shape as `weather_history.py` so the frontend chart code doesn't need to know which source it's plotting. See "Air Quality" below. |
 
 Both human-readable pages show the "As of" time in the `timezone` configured in `config.ini` (`[display]` section), not UTC, and only take `device_eui` as a param — they always show every measurement.
 
@@ -91,6 +92,26 @@ unavailable" instead of breaking the rest of the page — same if NWS is
 unreachable. `_forecast.py` maps each period's `shortForecast` text (e.g.
 "Mostly Sunny", "Chance Rain Showers") to an icon by keyword; see
 `_ICON_KEYWORDS` there to extend it.
+
+## Air Quality (current_weather.py only)
+
+SenseCAP also has no air-quality sensor data for this device (no CO2/PM2.5
+probe attached). The Air Quality tile instead comes from the
+[Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api)
+(free, no API key, global coverage), using the same `[location]` coordinates
+as the forecast. It shows the U.S. AQI value and a risk badge (Good /
+Moderate / Unhealthy for Sensitive Groups / Unhealthy / Very Unhealthy /
+Hazardous — see `_AQI_TIERS` in `_air_quality.py`) plus the current PM2.5
+reading. Like the SenseCAP tiles, it's clickable and opens the same
+24h/7d/30d smoothed history chart — but backed by `air_quality_history.py`
+(Open-Meteo's hourly history, not `weather_history.py`/SenseCAP). The tile's
+`data-chart-source="air-quality"` attribute is what tells the shared
+frontend JS which endpoint to call; see `openChart()`/`loadChart()` in
+`current_weather.py`. Open-Meteo actually has real 30-day AQI history
+available (unlike a newly-provisioned SenseCAP device), so the "1 Month"
+range on this tile is usually far richer than on the others. Same
+graceful-degradation behavior as the forecast: missing `[location]` or an
+unreachable API just means no tile at all, not a broken page.
 
 ## Testing without Apache
 
