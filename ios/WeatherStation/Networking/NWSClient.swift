@@ -168,6 +168,11 @@ actor NWSClient {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // See SenseCAPClient.send()'s matching catch — a superseded
+            // request isn't a real failure, so rethrow Swift's own
+            // cancellation signal instead of wrapping in .network.
+            throw CancellationError()
         } catch {
             throw NWSError.network(error)
         }

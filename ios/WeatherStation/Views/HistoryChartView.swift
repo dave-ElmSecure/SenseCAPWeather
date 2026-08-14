@@ -156,6 +156,10 @@ struct HistoryChartView: View {
                 unit = "AQI"
             }
             errorMessage = nil
+        } catch is CancellationError {
+            // .task(id: range) cancels the in-flight load whenever the user
+            // switches ranges — not a real failure, the new range's load
+            // is already on its way in behind this one.
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

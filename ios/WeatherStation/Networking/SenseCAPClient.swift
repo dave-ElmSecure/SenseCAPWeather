@@ -205,6 +205,14 @@ actor SenseCAPClient {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // Rethrow as Swift's own cancellation signal rather than
+            // wrapping in .network — a cancelled request (e.g. a
+            // pull-to-refresh superseding an in-flight .task load) isn't a
+            // real failure, and callers check for CancellationError
+            // specifically to avoid showing a "Could not reach SenseCAP:
+            // cancelled" error over a non-error.
+            throw CancellationError()
         } catch {
             throw SenseCAPError.network(error)
         }

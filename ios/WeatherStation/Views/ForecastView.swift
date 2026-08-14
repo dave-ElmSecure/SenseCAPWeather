@@ -91,6 +91,11 @@ struct ForecastView: View {
             // — never let that take down the NWS forecast; just omit the
             // AQI figures that couldn't be resolved.
             aqiForecast = (try? await airQualityClient.fetchForecast(latitude: info.position.latitude, longitude: info.position.longitude)) ?? .empty
+        } catch is CancellationError {
+            // A newer refresh (e.g. pull-to-refresh racing the initial
+            // .task load) superseded this one — not a real failure, so
+            // leave whatever's already on screen alone rather than
+            // clobbering it with a spurious "cancelled" error.
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

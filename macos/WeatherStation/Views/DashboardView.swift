@@ -154,6 +154,11 @@ struct DashboardView: View {
         do {
             readings = try await client.fetchLatestReadings()
             errorMessage = nil
+        } catch is CancellationError {
+            // A newer refresh (e.g. pull-to-refresh racing the initial
+            // .task load) superseded this one — not a real failure, so
+            // leave whatever's already on screen alone rather than
+            // clobbering it with a spurious "cancelled" error.
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -177,6 +182,8 @@ struct DashboardView: View {
             )
             devicePosition = info.position
             airQualityReading = reading
+        } catch is CancellationError {
+            // Superseded by a newer refresh — leave the tile as it is.
         } catch {
             airQualityReading = nil
             devicePosition = nil
