@@ -5,10 +5,12 @@ Backs the history chart on current_weather.py's Air Quality tile. Wraps
 Open-Meteo's air-quality API for a preset range and returns compact JSON in
 the same shape as weather_history.py, so the frontend reuses the same
 chart-rendering code for both SenseCAP measurements and this non-SenseCAP
-value.
+value. The location used is the station's own registered position on
+SenseCAP (see _device_position.py), not a config.ini setting.
 
 Query params:
-    range (required) one of: 24h, 7d, 30d
+    device_eui (optional if set as `device_eui` in config.ini) device identifier
+    range      (required) one of: 24h, 7d, 30d
 """
 import os
 import sys
@@ -16,17 +18,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _air_quality import get_air_quality_history
+from _device_position import get_device_position
 
 
 def main():
     try:
         config = common.load_config()
         params = common.get_query_params()
+        device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
         range_key = common.require_param(params, "range")
 
-        lat, lon = config.get("latitude"), config.get("longitude")
-        if lat is None or lon is None:
-            raise common.ApiError(400, "Set latitude/longitude in config.ini's [location] section to enable this chart.")
+        lat, lon = get_device_position(device_eui, config)
 
         result = get_air_quality_history(lat, lon, range_key)
         common.respond_json(200, result)

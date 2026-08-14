@@ -48,16 +48,20 @@ clear saved credentials and go through onboarding again.
   `HistoryRange` presets), `Severity` (the good/warning/serious/critical
   badge tiers shared by UV Index and Air Quality), `AirQuality`
   (`AirQualityReading` + `AQIRisk` — mirrors `_air_quality.py`'s
-  `_AQI_TIERS`), `LocationProvider` (one-shot CoreLocation fix — see below).
+  `_AQI_TIERS`), `DevicePosition` (the station's SenseCAP position — see
+  below).
 - `Networking/` — `SenseCAPClient`, an `actor` that calls SenseCAP's
-  `view_latest_telemetry_data` and `list_telemetry_data` directly over
-  HTTPS with HTTP Basic auth (same as `apache/cgi-bin/_common.py`'s
-  `fetch_sensecap`). `SenseCAPModels.swift` has `Codable` structs for the
-  regularly-shaped `view_latest_telemetry_data` response;
-  `list_telemetry_data`'s response is a heterogeneous tuple-of-arrays shape
-  Codable can't express cleanly, so (like the Python backend) it's walked
-  with `JSONSerialization` instead. `AirQualityClient`, a second `actor`,
-  talks to Open-Meteo directly the same way — mirrors `_air_quality.py`.
+  `view_latest_telemetry_data`, `list_telemetry_data`, and `view_devices`
+  directly over HTTPS with HTTP Basic auth (mirrors `apache/cgi-bin/_common.py`'s
+  `fetch_sensecap`; `view_devices` is a POST + JSON body rather than
+  GET + query string, so it goes through a separate `postFetch()` helper —
+  see `fetchDevicePosition()`, mirrors `_device_position.py`).
+  `SenseCAPModels.swift` has `Codable` structs for the regularly-shaped
+  `view_latest_telemetry_data` response; `list_telemetry_data`'s response is
+  a heterogeneous tuple-of-arrays shape Codable can't express cleanly, so
+  (like the Python backend) it's walked with `JSONSerialization` instead —
+  same for `view_devices`. `AirQualityClient`, a second `actor`, talks to
+  Open-Meteo directly the same way — mirrors `_air_quality.py`.
 - `Formatting/UnitConversion.swift` — the same conversion constants as
   `apache/cgi-bin/_weather_readings.py` (°C→°F, Pa→mmHg, m/s→knots), plus
   `ReadingFormatter` for tile display strings and chart values.
@@ -77,17 +81,23 @@ Unhealthy/Hazardous), PM2.5, and — tap the tile — the same 24h/7d/30d
 smoothed history chart as the other tiles, all from
 [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) (free, no API
 key). Unlike the SenseCAP tiles, this needs a location, and Open-Meteo has
-no per-device data the way SenseCAP does — so this app uses the **device's
-current location** via CoreLocation (one-shot `requestLocation()`, not
-continuous tracking; see `Models/LocationProvider.swift`), prompting for
-"When In Use" permission on first use. That's a deliberate difference from
-the web dashboard, which uses the *station's* fixed coordinates
-(`config.ini`'s `[location]`) — arguably more correct for air quality
-specifically, since AQI genuinely varies by where the person is standing,
-unlike the SenseCAP tiles which describe the station's own sensor readings.
-Denied permission, no fix, or an Open-Meteo error all degrade the same
-way as the web tile: the tile just doesn't appear, silently, rather than
-showing an error (`DashboardView.refreshAirQuality()` never surfaces one).
+no per-device data the way SenseCAP does — this app uses the **station's
+own registered position on SenseCAP** (`SenseCAPClient.fetchDevicePosition()`,
+the Device Management API's `view_devices`), the same source of truth the
+web dashboard uses, rather than the phone's own location. No location
+permission is needed as a result.
+
+(An earlier version of this used the device's live CoreLocation position
+instead, on the reasoning that AQI genuinely varies by where a person is
+standing. In practice, having the iOS app and the web dashboard disagree on
+Air Quality numbers for the same station was confusing enough to outweigh
+that — see git history for `Models/LocationProvider.swift` if a
+device-location option is ever wanted back, e.g. as a user-chosen toggle.)
+
+No position on file for this device with SenseCAP, or an Open-Meteo error,
+both degrade the same way as the web tile: the tile just doesn't appear,
+silently, rather than showing an error (`DashboardView.refreshAirQuality()`
+never surfaces one).
 
 ## Not yet implemented
 

@@ -5,11 +5,11 @@ import SwiftUI
 /// `data-chart-source` tile attribute (see current_weather.py): SenseCAP
 /// tiles chart a `measurement_id` via weather_history.py equivalent
 /// (SenseCAPClient.fetchHistory); the Air Quality tile isn't a SenseCAP
-/// measurement, so it charts via AirQualityClient instead, using a location
-/// rather than a device.
+/// measurement, so it charts via AirQualityClient instead, using the
+/// station's position (DevicePosition) rather than a measurement ID.
 enum ChartSource {
     case sensecap(measurementID: String)
-    case airQuality(latitude: Double, longitude: Double)
+    case airQuality(DevicePosition)
 }
 
 /// Tap-a-tile history chart — mirrors the modal on current_weather.py:
@@ -151,8 +151,8 @@ struct HistoryChartView: View {
                 points = try await client.fetchHistory(measurementID: measurementID, range: range)
                 let fallback = MeasurementInfo.info(for: measurementID).unit
                 unit = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback).unit
-            case .airQuality(let latitude, let longitude):
-                points = try await airQualityClient.fetchHistory(latitude: latitude, longitude: longitude, range: range)
+            case .airQuality(let position):
+                points = try await airQualityClient.fetchHistory(latitude: position.latitude, longitude: position.longitude, range: range)
                 unit = "AQI"
             }
             errorMessage = nil

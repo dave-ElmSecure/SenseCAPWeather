@@ -14,10 +14,6 @@ targets:
     info:
       path: WeatherStation/Info.plist
       properties:
-        NSLocationWhenInUseUsageDescription: >-
-          Used to look up the current Air Quality Index for where you are —
-          SenseCAP doesn't have an air-quality sensor, so this comes from a
-          location-based weather service instead.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

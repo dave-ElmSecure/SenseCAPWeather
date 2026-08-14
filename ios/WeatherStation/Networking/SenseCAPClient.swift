@@ -76,6 +76,40 @@ actor SenseCAPClient {
         return readings
     }
 
+    /// The station's own registered position (Device Management API's
+    /// view_devices — POST + JSON body, unlike the GET/query-string Device
+    /// Data API endpoints above, hence the separate postFetch()). Mirrors
+    /// apache/cgi-bin/_device_position.py: single source of truth for
+    /// "where is the station," used for the Air Quality tile.
+    func fetchDevicePosition() async throws -> DevicePosition {
+        let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+        guard
+            let devices = root["data"] as? [[String: Any]],
+            let first = devices.first
+        else {
+            throw SenseCAPError.api("SenseCAP has no device record for \(credentials.deviceEUI)")
+        }
+        guard
+            let position = first["position"] as? [String: Any],
+            let latitude = position["latitude"] as? Double,
+            let longitude = position["longitude"] as? Double
+        else {
+            throw SenseCAPError.api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal")
+        }
+
+        return DevicePosition(latitude: latitude, longitude: longitude)
+    }
+
     func fetchHistory(measurementID: String, range: HistoryRange) async throws -> [HistoryPoint] {
         let now = Date()
         let start = now.addingTimeInterval(-range.spanSeconds)
@@ -128,15 +162,31 @@ actor SenseCAPClient {
         return points
     }
 
+    private func authorize(_ request: inout URLRequest) {
+        let credentialsString = "\(credentials.apiID):\(credentials.apiKey)"
+        let encoded = Data(credentialsString.utf8).base64EncodedString()
+        request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+    }
+
     private func fetch(endpoint: String, query: [String: String]) async throws -> Data {
         var components = URLComponents(string: "\(host)/\(endpoint)")!
         components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
 
         var request = URLRequest(url: components.url!)
-        let credentialsString = "\(credentials.apiID):\(credentials.apiKey)"
-        let encoded = Data(credentialsString.utf8).base64EncodedString()
-        request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+        authorize(&request)
+        return try await send(request)
+    }
 
+    private func postFetch(endpoint: String, jsonBody: [String: Any]) async throws -> Data {
+        var request = URLRequest(url: URL(string: "\(host)/\(endpoint)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: jsonBody)
+        authorize(&request)
+        return try await send(request)
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {

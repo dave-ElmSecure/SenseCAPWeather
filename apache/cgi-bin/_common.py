@@ -67,20 +67,9 @@ def load_config():
             # Optional: IANA tz name (e.g. America/Los_Angeles) used to display
             # times locally. Defaults to UTC when unset.
             "timezone": parser.get("display", "timezone", fallback="UTC"),
-            # Optional: station coordinates, used only for the NWS forecast
-            # (SenseCAP has no forecast API / no location data of its own).
-            "latitude": _parse_float(parser.get("location", "latitude", fallback=None)),
-            "longitude": _parse_float(parser.get("location", "longitude", fallback=None)),
         }
     except KeyError as exc:
         raise ApiError(500, f"config.ini is missing required key: {exc}") from exc
-
-
-def _parse_float(value):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def get_query_params():

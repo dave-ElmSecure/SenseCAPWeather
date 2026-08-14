@@ -9,7 +9,10 @@ SenseCAP's list_telemetry_data). Below the tiles, a 24-hour and 7-day
 forecast from the National Weather Service (SenseCAP has no forecast API of
 its own) — see _forecast.py. The tile grid also includes an Air Quality tile
 sourced from Open-Meteo (SenseCAP has no air-quality sensor on this device
-either) — see _air_quality.py. See _weather_readings.py for the data
+either) — see _air_quality.py. Both the forecast and the Air Quality tile
+need a location, which comes from the station's own registered position on
+SenseCAP (Device Management API's view_devices) — see _device_position.py —
+rather than from config.ini. See _weather_readings.py for the data
 fetch/formatting and _weather_icons.py for the icon set.
 
 Query params:
@@ -25,6 +28,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, nearest_hourly_aqi
+from _device_position import get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
@@ -381,7 +385,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     statusEl.textContent = 'Loading…';
 
     var url = currentChartSource === 'air-quality'
-      ? 'air_quality_history.py?range=' + encodeURIComponent(currentRange)
+      ? 'air_quality_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) + '&range=' + encodeURIComponent(currentRange)
       : 'weather_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) +
         '&measurement_id=' + encodeURIComponent(currentMeasurementId) +
         '&range=' + encodeURIComponent(currentRange);
@@ -498,17 +502,17 @@ def render_tile(r):
     )
 
 
-def render_air_quality_tile(config):
+def render_air_quality_tile(lat, lon):
     """Clickable like the SenseCAP tiles (opens the same history-chart modal),
     but backed by air_quality_history.py instead of weather_history.py —
     `data-chart-source="air-quality"` tells the JS which endpoint to use;
     `data-measurement-id` doesn't need to be a real SenseCAP id here, it's
     just an opaque key the JS uses to remember which tile is open. Returns
-    "" (no tile at all) if location isn't configured or Open-Meteo can't be
-    reached — a single missing tile is low-friction enough not to need its
-    own error message, especially since the forecast section below already
-    demonstrates what an external-source outage looks like on this page."""
-    lat, lon = config.get("latitude"), config.get("longitude")
+    "" (no tile at all) if the station has no position on file with SenseCAP
+    or Open-Meteo can't be reached — a single missing tile is low-friction
+    enough not to need its own error message, especially since the forecast
+    section below already demonstrates what an external-source outage looks
+    like on this page."""
     if lat is None or lon is None:
         return ""
     try:
@@ -599,16 +603,13 @@ def render_day_card(d, tz_name, aqi_daily):
     )
 
 
-def render_forecast_section(config, tz_name):
-    """Never raises — a forecast problem (unconfigured location, NWS down,
-    etc.) degrades to an inline message rather than breaking the whole page."""
-    lat, lon = config.get("latitude"), config.get("longitude")
+def render_forecast_section(lat, lon, tz_name, position_error=None):
+    """Never raises — a forecast problem (no device position on file, NWS
+    down, etc.) degrades to an inline message rather than breaking the
+    whole page."""
     if lat is None or lon is None:
-        return (
-            '<div class="forecast-section"><p class="forecast-error">'
-            "Forecast unavailable — set latitude/longitude in config.ini's [location] section."
-            "</p></div>"
-        )
+        message = position_error or "No device position available."
+        return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
     try:
         hourly = get_hourly_forecast(lat, lon, hours=24)
         daily = get_daily_forecast(lat, lon, days=7)
@@ -675,8 +676,19 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
-        forecast_html = render_forecast_section(config, tz_name) if not error else ""
-        air_quality_html = render_air_quality_tile(config) if not error else ""
+
+        lat = lon = None
+        position_error = None
+        if not error:
+            try:
+                lat, lon = get_device_position(device_eui, config)
+            except common.ApiError as exc:
+                position_error = exc.message
+            except Exception as exc:  # pragma: no cover - defensive fallback
+                position_error = f"Unexpected error: {exc}"
+
+        forecast_html = render_forecast_section(lat, lon, tz_name, position_error) if not error else ""
+        air_quality_html = render_air_quality_tile(lat, lon) if not error else ""
         common.respond_html(
             status, render_page(readings, tz_name, device_eui, forecast_html, air_quality_html, error=error)
         )

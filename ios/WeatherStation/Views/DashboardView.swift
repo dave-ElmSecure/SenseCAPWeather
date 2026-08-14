@@ -1,5 +1,4 @@
 import Combine
-import CoreLocation
 import SwiftUI
 
 /// Which tile's history chart is open in the sheet — a SenseCAP `Reading`
@@ -7,7 +6,7 @@ import SwiftUI
 /// `Reading`; see ChartSource in HistoryChartView.swift).
 private enum SelectedTile: Identifiable {
     case reading(Reading)
-    case airQuality(latitude: Double, longitude: Double)
+    case airQuality(DevicePosition)
 
     var id: String {
         switch self {
@@ -28,10 +27,9 @@ struct DashboardView: View {
     @State private var selectedTile: SelectedTile?
     @State private var showingResetConfirmation = false
 
-    @State private var locationProvider = LocationProvider()
     private let airQualityClient = AirQualityClient()
     @State private var airQualityReading: AirQualityReading?
-    @State private var airQualityCoordinate: CLLocationCoordinate2D?
+    @State private var devicePosition: DevicePosition?
 
     // SenseCAP only refreshes "latest telemetry" every ~5 minutes; matches
     // the cadence the Apache backend's own cache uses (see _cache.py).
@@ -74,9 +72,9 @@ struct DashboardView: View {
                             .buttonStyle(.plain)
                         }
 
-                        if let airQualityReading, let coordinate = airQualityCoordinate {
+                        if let airQualityReading, let devicePosition {
                             Button {
-                                selectedTile = .airQuality(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                                selectedTile = .airQuality(devicePosition)
                             } label: {
                                 AirQualityTileView(reading: airQualityReading)
                             }
@@ -114,8 +112,8 @@ struct DashboardView: View {
                 case .reading(let reading):
                     HistoryChartView(source: .sensecap(measurementID: reading.measurementID), label: reading.label)
                         .environment(credentialsStore)
-                case .airQuality(let latitude, let longitude):
-                    HistoryChartView(source: .airQuality(latitude: latitude, longitude: longitude), label: "Air Quality")
+                case .airQuality(let position):
+                    HistoryChartView(source: .airQuality(position), label: "Air Quality")
                         .environment(credentialsStore)
                 }
             }
@@ -150,17 +148,19 @@ struct DashboardView: View {
 
     /// Never surfaces an error to the UI — mirrors render_air_quality_tile()
     /// on the web (returns "" — no tile at all — on any failure, including
-    /// denied location permission). A single missing tile is low-friction
-    /// enough not to need its own error banner on top of the SenseCAP one.
+    /// no position on file for this device with SenseCAP). A single missing
+    /// tile is low-friction enough not to need its own error banner on top
+    /// of the SenseCAP one.
     private func refreshAirQuality() async {
+        guard let client else { return }
         do {
-            let coordinate = try await locationProvider.currentCoordinate()
-            let reading = try await airQualityClient.fetchCurrent(latitude: coordinate.latitude, longitude: coordinate.longitude)
-            airQualityCoordinate = coordinate
+            let position = try await client.fetchDevicePosition()
+            let reading = try await airQualityClient.fetchCurrent(latitude: position.latitude, longitude: position.longitude)
+            devicePosition = position
             airQualityReading = reading
         } catch {
             airQualityReading = nil
-            airQualityCoordinate = nil
+            devicePosition = nil
         }
     }
 }

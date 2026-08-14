@@ -15,10 +15,9 @@ device_eui = YOUR_DEVICE_EUI
 # Defaults to UTC if unset.
 timezone = America/Los_Angeles
 
-[location]
-# Station coordinates, used only for the 24-hour/7-day forecast on
-# current_weather.py (api.weather.gov — free, no API key, US locations only).
-# SenseCAP itself has no forecast API or location data. Leave unset to hide
-# the forecast section. Find yours at https://www.latlong.net or similar.
-latitude = YOUR_LATITUDE
-longitude = YOUR_LONGITUDE
+# Station coordinates for the forecast and Air Quality tile on
+# current_weather.py are no longer set here — they come from the device's
+# own registered position on SenseCAP (Device Management API's
+# view_devices). Set it in the SenseCAP Portal under the device's details
+# (Security/Access, or wherever your portal exposes device location) if
+# the forecast/Air Quality tile say no position is on file.
