@@ -1,0 +1,123 @@
+# macOS implementation
+
+A native SwiftUI app for Mac (macOS 26.0+), ported from the iOS app in
+`ios/` — the same tile dashboard and NWS forecast as
+`apache/cgi-bin/current_weather.py`, in a resizable window instead of a
+phone screen. Like the iOS app, it's its own independent platform target:
+it talks to the SenseCAP API directly, with no server in between (see the
+root [CLAUDE.md](../CLAUDE.md)'s "Planned architecture").
+
+No third-party dependencies — only Apple frameworks (SwiftUI, Charts,
+Security, Foundation), matching the rest of this repo's no-third-party-packages
+approach.
+
+## Relationship to the iOS app
+
+This isn't a from-scratch design — nearly every file here started as a copy
+of its `ios/WeatherStation/` counterpart, the same "duplicate rather than
+share" approach the iOS app itself took relative to the Apache/Python
+backend (see the root CLAUDE.md). `Models/`, `Networking/`, and
+`Formatting/` are **byte-for-byte identical** to iOS (Foundation-only, no
+UIKit/AppKit dependency, so nothing needed to change), and most of `Views/`
+is close to identical too. The handful of real differences, all forced by
+APIs that simply don't exist on macOS:
+
+- **`HomeView`**: iOS uses a swipeable `TabView(.page)` — `PageTabViewStyle`
+  doesn't exist on macOS (there's no swipe-between-screens gesture on a
+  Mac). This app uses a plain `TabView`, which renders as a native top tab
+  strip — the same pattern System Settings and many other Mac apps use for
+  "a few top-level panes in one window."
+- **`OnboardingView`**: no `.textInputAutocapitalization()` — that
+  modifier doesn't exist on macOS (typing with a physical keyboard has no
+  on-screen-keyboard shift state to control). Uses `.formStyle(.grouped)`
+  for a more native-looking Mac form.
+- **`DashboardView`/`HistoryChartView`**: `ToolbarItemPlacement.topBarTrailing`
+  doesn't exist on macOS — `.primaryAction`/`.confirmationAction` are the
+  cross-platform placements that land in the window toolbar's trailing
+  area. `HistoryChartView` also drops `.navigationBarTitleDisplayMode`
+  (iOS-only, no large-vs-inline title distinction in a sheet's title bar
+  here) and `.presentationDetents` (no visual effect on a macOS sheet,
+  which is a fixed-size modal window, not something that snaps to
+  fractions of the screen) in favor of an explicit `.frame`.
+
+Everything else — the data models, the networking layer, the unit
+conversions, the tile/badge/chart views, the theme picker, the Air Quality
+tile and its location-sourcing story, the forecast grids — is described in
+detail in [`ios/README.md`](../ios/README.md) and applies here unchanged.
+This file only covers what's different about running as a Mac app.
+
+## Setup
+
+1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you don't
+   have it (`brew install xcodegen`) — `project.yml` is the source of truth
+   for the Xcode project; regenerate after editing it:
+   ```
+   cd macos && xcodegen generate
+   ```
+   `WeatherStation.xcodeproj` is checked in too, so you can also just open it
+   directly in Xcode without installing XcodeGen, as long as you aren't
+   changing project structure/settings.
+2. Open `WeatherStation.xcodeproj` and run (⌘R) — no simulator/device
+   destination to pick, it just runs on your Mac.
+3. On first launch, the app prompts for your device's EUI, SenseCAP
+   Application ID, and API Key (same credentials as
+   `apache/config/config.ini`'s `[sensecap]` section, and the iOS app's
+   onboarding — from the SenseCAP Portal: *Security → Access API keys*). It
+   verifies them with a live request before saving, then never asks again.
+
+Compile-check from the command line (no simulator destination needed, this
+runs on the host Mac's own architecture):
+```
+xcodebuild -project macos/WeatherStation.xcodeproj -target WeatherStation -sdk macosx CODE_SIGNING_ALLOWED=NO build
+```
+
+## Where credentials live
+
+Same as iOS: device EUI in `UserDefaults` (not a secret), Application
+ID/API Key in the Keychain via `Models/KeychainStore.swift`. This app's
+Keychain items are entirely separate from the iOS app's — even though both
+happen to share the same bundle identifier (`org.davemercer.sensecapweather`,
+intentional — see "Bundle identifier" below), they're different signed
+binaries on different platforms, so the Mac app and a phone/simulator
+install each hold onto (and prompt for) their own copy of your credentials
+independently.
+
+Use the toolbar menu (⋯) → "Change Device / Credentials" on the dashboard to
+clear saved credentials and go through onboarding again.
+
+## Bundle identifier
+
+Deliberately the same as the iOS app's (`org.davemercer.sensecapweather`)
+rather than a Mac-specific suffix — this is Apple's own recommended
+approach for "the same app, offered on more than one of your platforms"
+(as opposed to a Mac Catalyst build, which is a *literal* recompile of the
+iOS target for macOS and would live inside `ios/`, not here). Since this
+project has no App Store Connect record tying the two together, sharing an
+identifier is cosmetic — mainly so a future look at either `project.yml`
+makes it obvious they're the same app — but it costs nothing: they're
+independently signed, independently built, and (per above) keep entirely
+separate credentials.
+
+## Window sizing
+
+`WeatherStationApp.swift` gives the root view `.frame(minWidth: 640,
+minHeight: 560)` so the window can't be resized down to something the tile
+grid can't lay out sensibly in, but otherwise leaves it freely resizable —
+unlike a phone screen, there's no fixed viewport to design around, and the
+tile grid's `.adaptive` columns (same `LazyVGrid` as iOS) just add more
+columns per row as the window grows. `HistoryChartView`'s sheet gets its
+own `.frame(minWidth: 480, minHeight: 420)` for the same reason iOS's
+`.presentationDetents` doesn't carry over: a macOS sheet has no
+built-in "medium/large" snapping to give it a sensible default size.
+
+## Display theme
+
+Same `AppTheme`/`@AppStorage("appTheme")`/`.id(theme)` mechanism as iOS
+(see [`ios/README.md`](../ios/README.md)'s "Display theme" section for the
+full story on why `.id(theme)` is there) — copied over as cheap insurance
+against the same class of bug, even though this app's plain `TabView` has
+no known equivalent of iOS's `TabView(.page)`/`UIPageViewController` issue
+that made `.id(theme)` necessary there. `.navigationSubtitle` (used for the
+device name under the dashboard's title) is native to macOS — it shows up
+right in the window's own title bar as "SenseCAP Weather – \<device
+name\>", no extra work needed.

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation and the iOS app (see below) have code so far. The standalone macOS/Pi app is not yet started.
+The Apache implementation, the iOS app, and the macOS app (see below) have code so far. Raspberry Pi standalone support is not yet started.
 
 ## Commands (Apache implementation)
 
@@ -26,6 +26,14 @@ No third-party dependencies (Apple frameworks only, no CocoaPods/SPM packages).
 - Compile-check from the command line without a simulator/device destination (useful in environments with no simulator runtime installed): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -sdk iphoneos26.5 CODE_SIGNING_ALLOWED=NO build`
 - Full setup/architecture notes are in [ios/README.md](ios/README.md).
 
+## Commands (macOS implementation)
+
+Also no third-party dependencies. A native port of the iOS app (see below) — most commands mirror it exactly, just with `macos/` in place of `ios/` and no simulator/device destination to pick (it just builds for the host Mac):
+
+- Regenerate the Xcode project after editing `macos/project.yml`: `cd macos && xcodegen generate`
+- Compile-check from the command line: `xcodebuild -project macos/WeatherStation.xcodeproj -target WeatherStation -sdk macosx CODE_SIGNING_ALLOWED=NO build`
+- Full setup/architecture notes, and what's different from iOS, are in [macos/README.md](macos/README.md).
+
 ## Project purpose
 
 A multi-platform application that pulls weather data from the SenseCap Portal (https://sensecap.seeed.cc/portal/) and displays it, using the SenseCAP HTTP APIs documented at https://sensecap-docs.seeed.cc/introduction.html (device data API: https://sensecap-docs.seeed.cc/device_data.html).
@@ -35,14 +43,18 @@ A multi-platform application that pulls weather data from the SenseCap Portal (h
 Three platform targets are planned, to be implemented in this order:
 
 1. **Apache Web Server** (macOS and Raspberry Pi) — in progress, in `apache/`. See below.
-2. **Standalone application** for macOS and Raspberry Pi — later.
+2. **Standalone application** for macOS (in progress, in `macos/`. See below) and Raspberry Pi (later).
 3. **Swift app** for iOS (iPhone and iPad) — in progress, in `ios/`. See below.
 
-Note: implementation order in this list doesn't imply the iOS app depends on
-or reuses the Apache implementation — the two are independent platform
-targets that both talk to SenseCAP directly (and, on iOS, will eventually
-both need their own forecast integration — see current_weather.py's NWS
-section below, not yet ported to iOS).
+Note: implementation order in this list doesn't imply a runtime dependency
+chain — Apache, iOS, and macOS are three independent platform targets that
+each talk to SenseCAP (and NWS/Open-Meteo) directly, no shared server or
+process. macOS is an exception at the *source* level, though: rather than
+being designed independently, it started as a file-by-file copy of the iOS
+app (see `macos/README.md`'s "Relationship to the iOS app"), continuing the
+same duplicate-rather-than-share approach iOS itself took relative to
+Apache's Python — so most of `macos/`'s code is intentionally identical to
+`ios/`'s, differing only where an iOS-only API forced it to.
 
 ### Apache implementation (`apache/`)
 
@@ -85,6 +97,14 @@ On first launch `OnboardingView` prompts for device EUI/Application ID/API Key, 
 The toolbar menu (⋯) also has an **Appearance** picker (`AppTheme`: Light/Dark/System — `Models/AppTheme.swift`), persisted via `@AppStorage("appTheme")`. The same key is read in `WeatherStationApp.swift` (`.preferredColorScheme(theme.colorScheme)`, applied once at the `WindowGroup` root so it covers onboarding and any sheet, not just `DashboardView`) and in `DashboardView.swift` (where the `Picker` lives) — `@AppStorage` keeps both in sync for free since they share one UserDefaults-backed value, no custom observable store needed the way `CredentialsStore` needed one for Keychain-backed values. `.system` maps to `colorScheme == nil` (defer to the device setting) and is the default.
 
 `WeatherStationApp.swift` also applies `.id(theme)` to that same root view. Without it, switching themes *while the app is already running* left `HomeView`'s `TabView(.page)` chrome (status bar, nav bar large-title text, page background, page-control dots — all UIKit-native, reading the actual trait collection rather than SwiftUI's environment, since `TabView(.page)` is backed by `UIPageViewController`) stuck showing the device's real appearance, even though `.preferredColorScheme` correctly and immediately updated pure-SwiftUI content like tile backgrounds — a fresh launch with the theme already set had no such problem, since everything was built fresh under the right environment from the start. Directly setting `UIWindow.overrideUserInterfaceStyle` (the standard fix for this class of bug) confirmed the trait collection itself *was* updating correctly, but didn't get the already-rendered UIKit views to redraw. `.id(theme)` sidesteps that by forcing SwiftUI to tear down and rebuild the entire hierarchy from scratch on every theme change, taking the same clean-slate path a fresh launch already took correctly.
+
+### macOS implementation (`macos/`)
+
+A native SwiftUI app (macOS 26.0+), generated via XcodeGen from `macos/project.yml` the same way `ios/` is. Ported from the iOS app rather than designed independently — `Models/`, `Networking/`, and `Formatting/` are byte-for-byte identical to their `ios/` counterparts (pure Foundation, no UIKit dependency, so nothing needed to change), and most of `Views/` is too. The differences are narrowly scoped to APIs that don't exist on macOS: `HomeView` uses a plain `TabView` (a native top tab strip) instead of iOS's swipeable `TabView(.page)`, since `PageTabViewStyle` doesn't exist on macOS; `OnboardingView` drops `.textInputAutocapitalization()` (no on-screen keyboard to control) and uses `.formStyle(.grouped)`; `DashboardView`/`HistoryChartView` use `.primaryAction`/`.confirmationAction` toolbar placements instead of iOS-only `.topBarTrailing`, and `HistoryChartView` drops `.navigationBarTitleDisplayMode` and `.presentationDetents` (neither does anything meaningful on a macOS sheet) in favor of an explicit `.frame` for sizing. Full details are in [macos/README.md](macos/README.md)'s "Relationship to the iOS app".
+
+Because of that shared lineage, everything documented above in the iOS section — the data flow, the caching/error-handling philosophy, the Air Quality tile's location story, the forecast grids, the device-name subtitle, the theme picker's `.id(theme)` fix — applies to the macOS app too, without restating it here. The one structural difference worth calling out: the iOS section's "swiping left off `DashboardView`" framing becomes "clicking the Forecast tab" on macOS, and there's no phone-screen space constraint driving that split — `ForecastView` is a separate tab mostly to keep the two platforms' navigation structure (and this file) identical, not because a Mac window couldn't fit a tile grid and a forecast section on one screen.
+
+Deliberately kept the **same bundle identifier** as iOS (`org.davemercer.sensecapweather`) — Apple's own recommended approach for one app offered on multiple platforms — even though the two are independently signed, independently built, and (per the Keychain/UserDefaults scoping Apple enforces per-binary) keep entirely separate credentials; a user onboards each platform's install separately.
 
 ## Requirements driving the design
 

@@ -3,3 +3,5 @@ apache/cache/
 __pycache__/
 *.pyc
 ios/.DS_Store
+build/
+macos/.DS_Store
