@@ -15,9 +15,16 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
+import _cache as cache
 from _common import ApiError
 
 API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+CACHE_ENDPOINT = "open_meteo_current_air_quality"
+# Open-Meteo's "current" AQI is bucketed to the hour (its own reported
+# `time` only changes once an hour) — a live re-fetch inside that same hour
+# would just return identical data, so cache it exactly like SenseCAP's
+# view_latest_telemetry_data (see fetch_sensecap_cached() in _common.py).
+CURRENT_CACHE_MS = 60 * 60 * 1000
 
 # (max AQI for this tier, severity, label) — U.S. EPA Air Quality Index
 # categories. Severities beyond "critical" don't exist in the shared status
@@ -40,11 +47,12 @@ def aqi_tier(aqi):
     return "critical", "Hazardous"
 
 
-def _fetch(query):
+def _fetch_raw(query):
+    """GETs `query` from Open-Meteo, returning (status, body_bytes)."""
     request = urllib.request.Request(f"{API_URL}?{urllib.parse.urlencode(query)}", headers={"Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
-            return json.loads(response.read())
+            return response.status, response.read()
     except urllib.error.HTTPError as exc:
         raise ApiError(exc.code, f"Open-Meteo returned HTTP {exc.code}") from exc
     except TimeoutError as exc:
@@ -53,9 +61,45 @@ def _fetch(query):
         raise ApiError(502, f"Could not reach Open-Meteo: {exc.reason}") from exc
 
 
+def _fetch(query):
+    _, body = _fetch_raw(query)
+    return json.loads(body)
+
+
+def _current_freshness_ms(data):
+    """The timestamp the "current" response's own hour-bucket represents —
+    mirrors _common.py's _latest_reading_time_ms(): freshness is judged from
+    *the data's own timestamp*, not from when we happened to fetch it."""
+    iso_time = (data.get("current") or {}).get("time")
+    if not iso_time:
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(iso_time).replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+    return round(dt.timestamp() * 1000)
+
+
 def get_air_quality(lat, lon):
-    """Returns {"aqi", "pm2_5", "pm10", "time"}. Raises ApiError on failure."""
-    data = _fetch({"latitude": lat, "longitude": lon, "current": "us_aqi,pm2_5,pm10"})
+    """Returns {"aqi", "pm2_5", "pm10", "time"}. Raises ApiError on failure.
+
+    Cached (see CACHE_ENDPOINT/CURRENT_CACHE_MS above) — the forecast and
+    history functions below deliberately aren't: like SenseCAP's
+    list_telemetry_data/aggregate_chart_points, they're multi-point time
+    series with no single "the data" timestamp to judge staleness by the
+    same way (and the NWS forecast this sits alongside on the page was
+    never cached either).
+    """
+    query = {"latitude": lat, "longitude": lon, "current": "us_aqi,pm2_5,pm10"}
+
+    cached = cache.read(CACHE_ENDPOINT, query)
+    if cached is not None:
+        _, body = cached
+        data = json.loads(body)
+    else:
+        status, body = _fetch_raw(query)
+        data = json.loads(body)
+        cache.write(CACHE_ENDPOINT, query, status, body, _current_freshness_ms(data), CURRENT_CACHE_MS)
 
     current = data.get("current") or {}
     aqi = current.get("us_aqi")

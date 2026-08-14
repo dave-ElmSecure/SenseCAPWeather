@@ -74,6 +74,18 @@ own timestamp**, not from when it was fetched. `list_telemetry_data.py`,
 time-ranged query has no single timestamp to judge staleness by. See
 `_cache.py` and `common.fetch_sensecap_cached()` in `_common.py`.
 
+The Air Quality tile's *current* reading is cached the same way: Open-Meteo
+buckets its "current" AQI to the hour (its own reported `time` only advances
+once an hour), so `_air_quality.get_air_quality()` reuses `_cache.py` and
+caches it for up to 60 minutes, keyed off that same reported hour rather
+than fetch time — the same principle as SenseCAP's cache, just a different
+duration to match Open-Meteo's coarser update cadence. The Air Quality
+forecast and history calls are **not** cached, for the identical reason
+`list_telemetry_data`/`aggregate_chart_points` aren't: both return
+multi-point time series with no single "the data" timestamp to judge
+staleness by (and the NWS weather forecast this sits next to on the page
+was never cached either, for the same reason).
+
 ## Forecast (current_weather.py only)
 
 SenseCAP has no forecast API and no concept of the station's location — it
