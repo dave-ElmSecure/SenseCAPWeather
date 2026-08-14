@@ -110,8 +110,8 @@ struct DashboardView: View {
                     }
                 }
             }
-            .refreshable { await refreshAll() }
-            .task { await refreshAll() }
+            .refreshable { await refreshAllDetached() }
+            .task { await refreshAllDetached() }
             .onReceive(autoRefreshTimer) { _ in
                 Task { await refreshAll() }
             }
@@ -136,10 +136,32 @@ struct DashboardView: View {
         }
     }
 
+    /// `.task`/`.refreshable` both await this indirectly via `refreshAllDetached()`
+    /// below rather than calling this directly — see its doc comment for why.
     private func refreshAll() async {
         async let weather: () = refreshReadings()
         async let air: () = refreshAirQuality()
         _ = await (weather, air)
+    }
+
+    /// `refreshReadings()` sets `isLoading = true` before its first `await`,
+    /// which changes this view's toolbar (spinner vs. menu) mid-refresh. If
+    /// that state mutation happens *inside* a task SwiftUI itself owns —
+    /// `.task`/`.refreshable`'s own tasks are tied to the view's redraw
+    /// cycle — the resulting redraw can invalidate and cancel that very
+    /// task before the fetch finishes: pull-to-refresh would show its
+    /// spinner, then quietly do nothing (the underlying URLSession call
+    /// having been cancelled), since neither `.task` nor `.refreshable`
+    /// is meant to be cancelled by the *own* work it's running. Wrapping
+    /// the real work in a plain, unstructured `Task` sidesteps this: that
+    /// inner task isn't tied to the view's redraw-driven task lifecycle
+    /// the way `.task`/`.refreshable`'s own tasks are, so it keeps running
+    /// to completion regardless of how many times the body redraws while
+    /// it's in flight. (This is a documented SwiftUI behavior, not a bug
+    /// in this app's code — see e.g.
+    /// https://antongubarenko.substack.com/p/swiftui-refreshable-task-cancellation.)
+    private func refreshAllDetached() async {
+        await Task { await refreshAll() }.value
     }
 
     private func refreshReadings() async {

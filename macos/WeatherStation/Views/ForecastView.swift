@@ -45,8 +45,8 @@ struct ForecastView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("Forecast")
-            .refreshable { await load() }
-            .task { await load() }
+            .refreshable { await loadDetached() }
+            .task { await loadDetached() }
         }
     }
 
@@ -72,6 +72,17 @@ struct ForecastView: View {
                 }
             }
         }
+    }
+
+    /// `.task`/`.refreshable` await this instead of `load()` directly — see
+    /// DashboardView's matching `refreshAllDetached()` doc comment: `load()`
+    /// sets `isLoading = true` before its first `await`, and a state
+    /// mutation inside a task SwiftUI itself owns can invalidate and cancel
+    /// that very task on the resulting redraw. Wrapping in a plain,
+    /// unstructured `Task` keeps the real work running to completion
+    /// regardless.
+    private func loadDetached() async {
+        await Task { await load() }.value
     }
 
     private func load() async {
