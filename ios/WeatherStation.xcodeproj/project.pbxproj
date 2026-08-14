@@ -141,6 +141,7 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					8058B518744C1E176DC309C9 = {
+						DevelopmentTeam = 439DFSB44F;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -206,6 +207,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WeatherStation/Info.plist;
@@ -215,7 +217,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.weatherstation.app;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.weatherstation;
 				PRODUCT_NAME = WeatherStation;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
@@ -350,6 +352,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WeatherStation/Info.plist;
@@ -359,7 +362,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.weatherstation.app;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.weatherstation;
 				PRODUCT_NAME = WeatherStation;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
