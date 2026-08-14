@@ -33,6 +33,25 @@ library, so no virtualenv or `pip install` is needed on the Pi/macOS host.
 3. Confirm `mod_cgi` is enabled — Raspberry Pi OS: `sudo a2enmod cgi`; macOS
    httpd: uncomment the `cgi_module` line in `httpd.conf`.
 
+On a Raspberry Pi 4 running Ubuntu + Apache2, `apache/scripts/install_pi.sh`
+automates all of the above (packages, CGI module, `weatherstation.conf`,
+permissions, firewall) — see the comment header in that script for usage. It
+deploys a copy of `apache/` to `/opt/weatherstation` by default rather than
+serving directly from your clone, so file permissions stay predictable
+regardless of where/how you checked the repo out; re-run it after `git pull`
+to sync code changes (it leaves `config.ini` and `cache/` alone). The first
+time it creates `config.ini`, it interactively prompts for your Device EUI,
+Application ID, and API Key and writes them straight in (or take them from
+`--device-eui`/`--api-id`/`--api-key` for a non-interactive install) — no
+manual editing needed unless you leave a field blank.
+
+`apache/scripts/uninstall_pi.sh` reverses it: disables/deletes the Apache
+site config and the deployed install directory (confirming first, unless
+`-y`), optionally backing up `config.ini` first (`--keep-config PATH`).
+Apache itself, mod_cgi/mod_cgid, and any `ufw` rule are left in place by
+default since other sites on the host may depend on them — see its comment
+header for the flags that also remove those.
+
 ## Endpoints
 
 All endpoints require `device_eui` — either as a query param, or as a
