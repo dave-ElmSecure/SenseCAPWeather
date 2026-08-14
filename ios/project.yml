@@ -29,7 +29,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.weatherstation
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather
         PRODUCT_NAME: WeatherStation
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1,2"
