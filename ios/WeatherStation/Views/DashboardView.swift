@@ -43,13 +43,6 @@ struct DashboardView: View {
         credentialsStore.credentials.map(SenseCAPClient.init)
     }
 
-    // Mirrors current_weather.py's page title: "SenseCAP Weather" plus
-    // " - <device name>" once SenseCAP's device name is known, omitted
-    // until then (or if it's never set on file).
-    private var navigationTitleText: String {
-        "SenseCAP Weather" + (deviceName.map { " - \($0)" } ?? "")
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -93,7 +86,8 @@ struct DashboardView: View {
                 }
                 .padding()
             }
-            .navigationTitle(navigationTitleText)
+            .navigationTitle("SenseCAP Weather")
+            .navigationSubtitle(deviceName ?? "")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if isLoading {
