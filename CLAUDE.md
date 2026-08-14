@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation, the iOS app, and the macOS app (see below) have code so far. Raspberry Pi standalone support is not yet started.
+The Apache implementation, the iOS app, the macOS app, and the watchOS app (see below) have code so far. Raspberry Pi standalone support is not yet started.
 
 ## Commands (Apache implementation)
 
@@ -22,8 +22,8 @@ All commands assume the repo root as cwd. No third-party packages are required �
 
 No third-party dependencies (Apple frameworks only, no CocoaPods/SPM packages).
 
-- Regenerate the Xcode project after editing `ios/project.yml` (requires `brew install xcodegen` once): `cd ios && xcodegen generate`
-- Compile-check from the command line without a simulator/device destination (useful in environments with no simulator runtime installed): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -sdk iphoneos26.5 CODE_SIGNING_ALLOWED=NO build`
+- Regenerate the Xcode project after editing `ios/project.yml` (requires `brew install xcodegen` once): `cd ios && xcodegen generate` — this project now also defines the embedded watchOS companion target (see "Commands (watchOS implementation)" below), so this is the one `xcodegen generate` for both.
+- Compile-check from the command line: `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`. Use `-destination`, not a plain `-sdk` override — since the `WeatherStation` target now embeds a watchOS dependency, a bare `-sdk` forces both targets to resolve into the same platform's build directory and fails with a "Multiple commands produce ... WeatherStation.app" error.
 - Full setup/architecture notes are in [ios/README.md](ios/README.md).
 
 ## Commands (macOS implementation)
@@ -33,6 +33,15 @@ Also no third-party dependencies. A native port of the iOS app (see below) — m
 - Regenerate the Xcode project after editing `macos/project.yml`: `cd macos && xcodegen generate`
 - Compile-check from the command line: `xcodebuild -project macos/WeatherStation.xcodeproj -target WeatherStation -sdk macosx CODE_SIGNING_ALLOWED=NO build`
 - Full setup/architecture notes, and what's different from iOS, are in [macos/README.md](macos/README.md).
+
+## Commands (watchOS implementation)
+
+Also no third-party dependencies. Compliments (doesn't replace) the iOS app — and unlike macOS, it isn't a separate Xcode project: its code lives in `watchos/`, but it's built as an **embedded target inside `ios/WeatherStation.xcodeproj`** (`ios/project.yml` defines both targets — see [watchos/README.md](watchos/README.md)'s "Embedded target" — so that installing the iOS app on a device also installs the paired watch app automatically, the way Apple's own watch-app template works). There's no `watchos/project.yml`/`.xcodeproj`.
+
+- Regenerate the Xcode project after editing `ios/project.yml` (which now includes the `WeatherStation Watch App` target): `cd ios && xcodegen generate` — same command as the iOS section above, since it's the same project.
+- Compile-check the watch target from the command line: `xcodebuild -project ios/WeatherStation.xcodeproj -target "WeatherStation Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build`. Use `-destination` here, not a plain `-sdk` override — an explicit `-sdk` on a target with cross-platform dependencies forces *every* target in the graph (including this one) to resolve into the same platform's build directory, which fails with "Multiple commands produce ... WeatherStation.app", and separately makes the watch target's asset catalog require a watchOS Simulator runtime installed locally just to compile a device build. `-destination` avoids both problems.
+- Compile-check the iOS target (which pulls in the watch target as an embedded dependency): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` (same `-destination`-not-`-sdk` reasoning as above).
+- Full architecture notes, what's different from iOS, and the WatchConnectivity pairing story are in [watchos/README.md](watchos/README.md).
 
 ## Project purpose
 
@@ -44,17 +53,26 @@ Three platform targets are planned, to be implemented in this order:
 
 1. **Apache Web Server** (macOS and Raspberry Pi) — in progress, in `apache/`. See below.
 2. **Standalone application** for macOS (in progress, in `macos/`. See below) and Raspberry Pi (later).
-3. **Swift app** for iOS (iPhone and iPad) — in progress, in `ios/`. See below.
+3. **Swift app** for iOS (iPhone and iPad) — in progress, in `ios/`. See below. Complimented by a **watchOS app** (in progress, in `watchos/`. See below) — not a fourth independent target so much as a satellite of this one; see the note below.
 
 Note: implementation order in this list doesn't imply a runtime dependency
-chain — Apache, iOS, and macOS are three independent platform targets that
-each talk to SenseCAP (and NWS/Open-Meteo) directly, no shared server or
+chain — Apache, iOS, and macOS are independent platform targets that each
+talk to SenseCAP (and NWS/Open-Meteo) directly, no shared server or
 process. macOS is an exception at the *source* level, though: rather than
 being designed independently, it started as a file-by-file copy of the iOS
 app (see `macos/README.md`'s "Relationship to the iOS app"), continuing the
 same duplicate-rather-than-share approach iOS itself took relative to
 Apache's Python — so most of `macos/`'s code is intentionally identical to
-`ios/`'s, differing only where an iOS-only API forced it to.
+`ios/`'s, differing only where an iOS-only API forced it to. watchOS is an
+exception at both the *build* and *runtime* level, unlike either of those:
+its code lives in `watchos/`, but it's built as an embedded target inside
+`ios/WeatherStation.xcodeproj` rather than its own project (see
+`watchos/README.md`'s "Embedded target"), and it has no onboarding UI of
+its own — it depends on the already-onboarded iOS app to push it SenseCAP
+credentials over WatchConnectivity the first time (see `watchos/README.md`'s
+"Pairing"), even though — once paired — it talks to SenseCAP/Open-Meteo
+directly, same as the others, with no server or the phone app itself in the
+request path.
 
 ### Apache implementation (`apache/`)
 
@@ -105,6 +123,16 @@ A native SwiftUI app (macOS 26.0+), generated via XcodeGen from `macos/project.y
 Because of that shared lineage, everything documented above in the iOS section — the data flow, the caching/error-handling philosophy, the Air Quality tile's location story, the forecast grids, the device-name subtitle, the theme picker's `.id(theme)` fix — applies to the macOS app too, without restating it here. The one structural difference worth calling out: the iOS section's "swiping left off `DashboardView`" framing becomes "clicking the Forecast tab" on macOS, and there's no phone-screen space constraint driving that split — `ForecastView` is a separate tab mostly to keep the two platforms' navigation structure (and this file) identical, not because a Mac window couldn't fit a tile grid and a forecast section on one screen.
 
 Deliberately kept the **same bundle identifier** as iOS (`org.davemercer.sensecapweather`) — Apple's own recommended approach for one app offered on multiple platforms — even though the two are independently signed, independently built, and (per the Keychain/UserDefaults scoping Apple enforces per-binary) keep entirely separate credentials; a user onboards each platform's install separately.
+
+### watchOS implementation (`watchos/`)
+
+A native SwiftUI Apple Watch app (watchOS 10.0+ — deliberately much lower than the watchOS/iOS/macOS 26.0 floor every other Swift target in this repo uses, since this app exists to run on watches people already own; see `watchos/README.md`'s "Minimum OS"), source code in `watchos/WeatherStation/` — but unlike `macos/`, there's no `watchos/project.yml`/`.xcodeproj` of its own. It's built as an **embedded target inside `ios/WeatherStation.xcodeproj`**: `ios/project.yml` defines a second target, `WeatherStation Watch App` (`platform: watchOS`, `sources: ../watchos/WeatherStation`), and the `WeatherStation` (iOS) target declares it as a dependency with `embed: true`, which is what makes Xcode add the standard "Embed Watch Content" build phase — installing the iOS app on a device installs the paired watch app with it automatically, the way Apple's own "Add Target → Watch App for existing iOS App" wizard sets things up. This was a deliberate change from an earlier, fully standalone `watchos/project.yml`/`.xcodeproj` (paired only via `WKCompanionAppBundleIdentifier`, no auto-install) — see git history if that arrangement is ever wanted back; `watchos/README.md`'s "Embedded target" has the full story, including a build gotcha worth knowing: compiling either target from the command line needs `-destination`, not a plain `-sdk` override (see "Commands (watchOS implementation)" above for why).
+
+Both `ios/`'s and this app's `Assets.xcassets/AppIcon.appiconset` carry a real (placeholder, unbranded) 1024×1024 PNG, not just an empty icon slot — an iconless watchOS app compiles and even runs fine via Xcode's own device "Run," but fails to install through the Watch app's auto-install path on a paired iPhone ("This app could not be installed at this time"), which validates more like a real App Store install. See `watchos/README.md`'s "App icon" for that story and a second, non-obvious gotcha it also covers: the single-size icon's `idiom` needs to be `"universal"` (matching `ios/`'s), not `"watch"` — the latter compiles with only a warning but still fails the same real-device install.
+
+Like macOS, most of `Models/`/`Networking/`/`Formatting/` started as copies of `ios/`'s; unlike macOS, this isn't a full port — it's deliberately one screen's worth of the iOS app, not all of it (no history charts, no NWS forecast screen; see `watchos/README.md`'s "Scope" for the reasoning behind each omission).
+
+The one real architectural difference from every other platform target: this app has **no onboarding UI**. Typing a SenseCAP API key on a watch keyboard is painful enough that instead, the already-onboarded iOS app pushes its credentials to the watch over **WatchConnectivity** — `ios/WeatherStation/Connectivity/WatchConnectivityManager.swift` (new, iOS-only, not part of the "byte-for-byte identical" set shared with `macos/`) syncs `CredentialsStore`'s credentials to the paired watch via `WCSession.updateApplicationContext` whenever they change; `watchos/WeatherStation/Connectivity/WatchConnectivityManager.swift` receives that context and saves it into the watch's own `CredentialsStore` (same Keychain/UserDefaults split as `ios/`, but — per Apple's per-binary storage scoping — an entirely separate copy). Until credentials arrive at least once, the watch app shows a "open the iPhone app to connect" placeholder instead of the dashboard. See `watchos/README.md`'s "Pairing" for the full mechanism, including why the `WKCompanionAppBundleIdentifier` Info.plist key still matters even with Xcode-level embedding (it's what `WCSession` itself uses to match the watch app to its iPhone companion at runtime — embedding handles *installation*, not *pairing*).
 
 ## Requirements driving the design
 

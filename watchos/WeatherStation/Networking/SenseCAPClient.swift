@@ -1,0 +1,169 @@
+import Foundation
+
+enum SenseCAPError: LocalizedError {
+    case http(Int, String?)
+    case network(Error)
+    case decoding(Error)
+    case api(String)
+    case malformedResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .http(let code, let message):
+            return message ?? "SenseCAP returned HTTP \(code)."
+        case .network(let error):
+            return "Could not reach SenseCAP: \(error.localizedDescription)"
+        case .decoding(let error):
+            return "Could not parse SenseCAP's response: \(error.localizedDescription)"
+        case .api(let message):
+            return message
+        case .malformedResponse:
+            return "SenseCAP returned an unexpected response shape."
+        }
+    }
+}
+
+/// Talks to the SenseCAP Device Data API directly (no server, and no
+/// dependency on the iPhone app being reachable, in between) — mirrors
+/// ios/'s SenseCAPClient. Trimmed of fetchHistory(): this app has no
+/// history-chart screen, so list_telemetry_data is never called here (see
+/// watchos/README.md for why).
+actor SenseCAPClient {
+    private let host = "https://sensecap.seeed.cc/openapi"
+    private let credentials: Credentials
+    private let isoFormatter: ISO8601DateFormatter
+
+    init(credentials: Credentials) {
+        self.credentials = credentials
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        self.isoFormatter = formatter
+    }
+
+    func fetchLatestReadings() async throws -> [Reading] {
+        let data = try await fetch(endpoint: "view_latest_telemetry_data", query: [
+            "device_eui": credentials.deviceEUI,
+        ])
+
+        let decoded: LatestTelemetryResponse
+        do {
+            decoded = try JSONDecoder().decode(LatestTelemetryResponse.self, from: data)
+        } catch {
+            throw SenseCAPError.decoding(error)
+        }
+        guard decoded.code == "0" else {
+            throw SenseCAPError.api(decoded.msg ?? "SenseCAP returned an error")
+        }
+
+        var readings: [Reading] = []
+        for channel in decoded.data ?? [] {
+            for point in channel.points ?? [] {
+                guard let value = point.measurementValue else { continue }
+                let info = MeasurementInfo.info(for: point.measurementId)
+                readings.append(
+                    Reading(
+                        measurementID: point.measurementId,
+                        label: info.label,
+                        unit: info.unit,
+                        value: value,
+                        display: ReadingFormatter.displayString(measurementID: point.measurementId, value: value, unit: info.unit),
+                        time: isoFormatter.date(from: point.time) ?? .distantPast
+                    )
+                )
+            }
+        }
+        readings.sort { MeasurementInfo.sortKey($0.measurementID) < MeasurementInfo.sortKey($1.measurementID) }
+        return readings
+    }
+
+    /// The station's own registered position and display name — mirrors
+    /// ios/'s fetchDeviceInfo() exactly (see its doc comment for why
+    /// position/name are fetched together). Position feeds the Air Quality
+    /// row's Open-Meteo lookup; name feeds the dashboard's header line.
+    func fetchDeviceInfo() async throws -> DeviceInfo {
+        let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+        guard
+            let devices = root["data"] as? [[String: Any]],
+            let first = devices.first
+        else {
+            throw SenseCAPError.api("SenseCAP has no device record for \(credentials.deviceEUI)")
+        }
+        guard
+            let position = first["position"] as? [String: Any],
+            let latitude = position["latitude"] as? Double,
+            let longitude = position["longitude"] as? Double
+        else {
+            throw SenseCAPError.api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal")
+        }
+
+        // An unset name isn't an error, unlike an unset position — the
+        // caller just omits it (e.g. the header line).
+        let name = first["device_name"] as? String
+        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return DeviceInfo(
+            position: DevicePosition(latitude: latitude, longitude: longitude),
+            name: (trimmedName?.isEmpty ?? true) ? nil : trimmedName
+        )
+    }
+
+    private func authorize(_ request: inout URLRequest) {
+        let credentialsString = "\(credentials.apiID):\(credentials.apiKey)"
+        let encoded = Data(credentialsString.utf8).base64EncodedString()
+        request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+    }
+
+    private func fetch(endpoint: String, query: [String: String]) async throws -> Data {
+        var components = URLComponents(string: "\(host)/\(endpoint)")!
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+
+        var request = URLRequest(url: components.url!)
+        authorize(&request)
+        return try await send(request)
+    }
+
+    private func postFetch(endpoint: String, jsonBody: [String: Any]) async throws -> Data {
+        var request = URLRequest(url: URL(string: "\(host)/\(endpoint)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: jsonBody)
+        authorize(&request)
+        return try await send(request)
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // Rethrow as Swift's own cancellation signal rather than
+            // wrapping in .network — a cancelled request (e.g. a
+            // pull-to-refresh superseding an in-flight .task load) isn't a
+            // real failure, and callers check for CancellationError
+            // specifically to avoid showing a "Could not reach SenseCAP:
+            // cancelled" error over a non-error.
+            throw CancellationError()
+        } catch {
+            throw SenseCAPError.network(error)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard http.statusCode == 200 else {
+            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["msg"] as? String
+            throw SenseCAPError.http(http.statusCode, message)
+        }
+        return data
+    }
+}

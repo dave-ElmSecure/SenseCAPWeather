@@ -1,0 +1,41 @@
+import SwiftUI
+
+/// Mirrors render_air_quality_tile() in apache/cgi-bin/current_weather.py —
+/// same content as ios/'s AirQualityTileView, laid out as a List row like
+/// ReadingRowView instead of a grid tile.
+struct AirQualityRowView: View {
+    let reading: AirQualityReading
+
+    private var risk: AQIRisk { AQIRisk.tier(forAQI: reading.aqi) }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "aqi.medium")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Air Quality")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                Text("\(reading.aqi)")
+                    .font(.body.weight(.semibold))
+
+                SeverityBadge(text: risk.rawValue, severity: risk.severity)
+
+                if let pm25 = reading.pm2_5 {
+                    Text("PM2.5 \(pm25, specifier: "%.1f") µg/m³")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    List {
+        AirQualityRowView(reading: AirQualityReading(aqi: 62, pm2_5: 14.7, pm10: 15.3, time: .now))
+    }
+}

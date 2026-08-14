@@ -16,7 +16,9 @@ approach.
 
 1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you don't
    have it (`brew install xcodegen`) — `project.yml` is the source of truth
-   for the Xcode project; regenerate after editing it:
+   for the Xcode project (it now defines both this app's target and the
+   embedded Apple Watch companion's — see "Apple Watch companion" below);
+   regenerate after editing it:
    ```
    cd ios && xcodegen generate
    ```
@@ -71,6 +73,9 @@ clear saved credentials and go through onboarding again.
 - `Formatting/UnitConversion.swift` — the same conversion constants as
   `apache/cgi-bin/_weather_readings.py` (°C→°F, Pa→mmHg, m/s→knots), plus
   `ReadingFormatter` for tile display strings and chart values.
+- `Connectivity/WatchConnectivityManager.swift` — pushes this app's saved
+  credentials to the paired Apple Watch app over `WatchConnectivity`
+  whenever they change (see "Apple Watch companion" below).
 - `Views/` — `OnboardingView`, `HomeView` (the swipeable two-page pager —
   see "Forecast" below), `DashboardView` (tile grid, pull-to-refresh,
   5-minute auto-refresh matching SenseCAP's own update cadence),
@@ -204,3 +209,19 @@ but the already-rendered UIKit views simply weren't redrawing from it, even
 after forcing a relayout — so `.id(theme)` sidesteps the whole problem by
 having SwiftUI tear down and rebuild every hosting controller from scratch
 on a theme change, the same clean-slate path a fresh launch already took.
+
+## Apple Watch companion
+
+`project.yml` also defines a second target, `WeatherStation Watch App`
+(`platform: watchOS`), embedded in this app (`dependencies: [{ target:
+WeatherStation Watch App, embed: true }]`) so installing this app on a
+device installs the paired watch app with it. Its source lives in
+`watchos/WeatherStation/`, not here — see [watchos/README.md](../watchos/README.md)
+for its own architecture, and that file's "Embedded target" section for why
+the project/target definitions live in this app's `project.yml` even though
+the code doesn't. The one piece of this app that exists specifically for
+that companion: `Connectivity/WatchConnectivityManager.swift` (above) pushes
+this app's saved credentials to the watch over `WatchConnectivity` whenever
+`CredentialsStore`'s credentials change, since the watch app has no
+onboarding UI of its own — see `watchos/README.md`'s "Pairing" for the full
+mechanism.

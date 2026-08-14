@@ -5,3 +5,4 @@ __pycache__/
 ios/.DS_Store
 build/
 macos/.DS_Store
+watchos/.DS_Store

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct WeatherStationApp: App {
     @State private var credentialsStore = CredentialsStore()
+    @State private var watchConnectivity = WatchConnectivityManager()
     @AppStorage("appTheme") private var theme = AppTheme.system
 
     var body: some Scene {
@@ -16,6 +17,17 @@ struct WeatherStationApp: App {
             }
             .environment(credentialsStore)
             .preferredColorScheme(theme.colorScheme)
+            // Keeps the paired Apple Watch app's credentials in sync with
+            // this app's own — fires on save() (onboarding) and clear()
+            // (reset), and once more at launch in case the watch app
+            // requests a resync (see WatchConnectivityManager). The watch
+            // app has no onboarding UI of its own; see watchos/README.md.
+            .onChange(of: credentialsStore.credentials) { _, newValue in
+                watchConnectivity.sync(newValue)
+            }
+            .task {
+                watchConnectivity.sync(credentialsStore.credentials)
+            }
             // TabView(.page) (see HomeView) is backed by UIPageViewController,
             // whose own chrome (status bar, nav bar large-title text, the
             // page-backdrop, the page-control dots) is UIKit-native and reads
