@@ -9,7 +9,7 @@ struct WeatherStationApp: App {
         WindowGroup {
             Group {
                 if credentialsStore.hasCredentials {
-                    DashboardView()
+                    HomeView()
                 } else {
                     OnboardingView()
                 }

@@ -2,7 +2,8 @@
 
 A native SwiftUI app for iPhone and iPad (iOS 26.0+) that implements the same
 functionality as the Apache implementation's `current_weather.py` dashboard —
-latest-reading tiles you tap for a smoothed history chart. Unlike the Apache
+latest-reading tiles you tap for a smoothed history chart, and (swipe left)
+the same NWS forecast that page shows below its tiles. Unlike the Apache
 implementation, this app is its own independent platform target: it talks to
 the SenseCAP API directly, with no server in between (see the root
 [CLAUDE.md](../CLAUDE.md)'s "Planned architecture").
@@ -47,31 +48,38 @@ clear saved credentials and go through onboarding again.
   `apache/cgi-bin/_measurements.py`), `Reading` (tile + chart-point models,
   `HistoryRange` presets), `Severity` (the good/warning/serious/critical
   badge tiers shared by UV Index and Air Quality), `AirQuality`
-  (`AirQualityReading` + `AQIRisk` — mirrors `_air_quality.py`'s
-  `_AQI_TIERS`), `DevicePosition` (the station's SenseCAP position — see
-  below), `AppTheme` (Light/Dark/System — see "Display theme" below).
+  (`AirQualityReading` + `AQIRisk` + `AQIForecast` — mirrors `_air_quality.py`'s
+  `_AQI_TIERS`/`get_air_quality_forecast()`/`nearest_hourly_aqi()`),
+  `DevicePosition` (the station's SenseCAP position — see below), `Forecast`
+  (`HourlyForecastPeriod`/`DailyForecastPeriod`/`WeatherIconKey` — mirrors
+  `_forecast.py`, see "Forecast" below), `AppTheme` (Light/Dark/System — see
+  "Display theme" below).
 - `Networking/` — `SenseCAPClient`, an `actor` that calls SenseCAP's
   `view_latest_telemetry_data`, `list_telemetry_data`, and `view_devices`
   directly over HTTPS with HTTP Basic auth (mirrors `apache/cgi-bin/_common.py`'s
   `fetch_sensecap`; `view_devices` is a POST + JSON body rather than
   GET + query string, so it goes through a separate `postFetch()` helper —
-  see `fetchDevicePosition()`, mirrors `_device_position.py`).
+  see `fetchDeviceInfo()`, mirrors `_device_position.py`).
   `SenseCAPModels.swift` has `Codable` structs for the regularly-shaped
   `view_latest_telemetry_data` response; `list_telemetry_data`'s response is
   a heterogeneous tuple-of-arrays shape Codable can't express cleanly, so
   (like the Python backend) it's walked with `JSONSerialization` instead —
   same for `view_devices`. `AirQualityClient`, a second `actor`, talks to
-  Open-Meteo directly the same way — mirrors `_air_quality.py`.
+  Open-Meteo directly the same way — mirrors `_air_quality.py`. `NWSClient`,
+  a third `actor`, talks to `api.weather.gov` the same way — mirrors
+  `_forecast.py`.
 - `Formatting/UnitConversion.swift` — the same conversion constants as
   `apache/cgi-bin/_weather_readings.py` (°C→°F, Pa→mmHg, m/s→knots), plus
   `ReadingFormatter` for tile display strings and chart values.
-- `Views/` — `OnboardingView`, `DashboardView` (tile grid, pull-to-refresh,
+- `Views/` — `OnboardingView`, `HomeView` (the swipeable two-page pager —
+  see "Forecast" below), `DashboardView` (tile grid, pull-to-refresh,
   5-minute auto-refresh matching SenseCAP's own update cadence),
   `TileView`, `AirQualityTileView`, `SeverityBadge` (shared risk-tier pill),
   `HistoryChartView` (range picker + native Swift Charts line chart with
   Catmull-Rom smoothing and a built-in crosshair/tooltip via
   `chartXSelection` — takes a `ChartSource` so it can plot either a
-  SenseCAP measurement or the Air Quality tile with the same chart code).
+  SenseCAP measurement or the Air Quality tile with the same chart code),
+  `ForecastView` (24h/7d NWS forecast — see below).
 
 ## Air Quality tile
 
@@ -122,6 +130,47 @@ on file just leaves the subtitle empty, same as a missing Air Quality tile
 unrelated Open-Meteo failure doesn't blank out a subtitle the app already
 has.
 
+## Forecast
+
+`WeatherStationApp` shows `HomeView` once onboarding is done — a
+horizontally swipeable two-page `TabView(.page)` pager: the tile dashboard
+first, then (swipe left) `ForecastView`. On `current_weather.py` the
+forecast is a section below the tiles on the same page; there's no room
+for both on an iPhone screen, so here it's a swipe away instead of a
+section — each page keeps its own `NavigationStack`/title, the same way
+`DashboardView` was already structured before `HomeView` wrapped it in a
+pager.
+
+`ForecastView` mirrors `render_forecast_section()`: a 24-hour row of hourly
+cards (time, icon, temperature, precipitation chance) and a 7-day grid of
+daily cards (day name, icon, high/low, short description), each fetched
+from the National Weather Service via `NWSClient` — free, no API key,
+US-only, same as the Python side. `NWSClient.fetchHourly()`/`fetchDaily()`
+mirror `get_hourly_forecast()`/`get_daily_forecast()` exactly, including
+the day/night period-pairing logic for daily highs/lows and the
+`shortForecast`-keyword-to-icon mapping (`WeatherIconKey.forCondition()`
+mirrors `_condition_icon()`, mapped onto SF Symbols instead of the web's
+hand-drawn SVGs). Both calls need the station's position, resolved via
+`SenseCAPClient.fetchDeviceInfo()` the same way `DashboardView`'s Air
+Quality tile does — `ForecastView` fetches its own copy independently
+rather than sharing `DashboardView`'s, since the two are sibling pages, not
+parent/child.
+
+Each card also shows an AQI figure where Open-Meteo's forecast covers that
+period, from `AirQualityClient.fetchForecast()` (mirrors
+`get_air_quality_forecast()`) — fetched in its own `try?` alongside the NWS
+calls so an Open-Meteo failure degrades to "no AQI figures" rather than
+taking down the whole forecast screen, matching `render_forecast_section()`'s
+same isolation on the web. `AQIForecast.nearestHourlyAQI()`/`dailyAQI()`
+(`Models/AirQuality.swift`) mirror `nearest_hourly_aqi()`'s tolerance-based
+lookup for the hourly cards and the local-calendar-date bucketing for the
+daily cards — using the device's current timezone (`TimeZone.current`)
+rather than a configured `tz_name`, since this app has no equivalent of
+`config.ini`'s `[display]` timezone setting. Open-Meteo's shorter forecast
+horizon (~4-5 days) than NWS's 7-day one means the last day or two
+legitimately has no AQI badge — the cards just omit it, not a placeholder,
+same as the web.
+
 ## Display theme
 
 Toolbar menu (⋯) → **Appearance** → Light / Dark / System. Persisted via
@@ -134,9 +183,3 @@ UserDefaults-backed value — no custom store needed, unlike credentials.
 `AppTheme.system` maps to `colorScheme == nil`, which tells SwiftUI to defer
 to the device's own appearance setting rather than forcing one; that's also
 the default before the user ever picks anything.
-
-## Not yet implemented
-
-- The National Weather Service forecast section that `current_weather.py`
-  has — out of scope for this first version (it would need its own location
-  story worked out the same way Air Quality's was).

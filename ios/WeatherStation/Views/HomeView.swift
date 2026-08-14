@@ -1,0 +1,27 @@
+import SwiftUI
+
+/// The credentialed app's root — a horizontally swipeable two-page pager:
+/// the tile dashboard, then (swipe left) the forecast. WeatherStationApp
+/// shows this in place of DashboardView once onboarding is done. On the
+/// web dashboard the forecast is a section below the tiles on the same
+/// page; there's no room for that on an iPhone screen, so it's a swipe
+/// away instead — each page keeps its own NavigationStack/toolbar, same as
+/// how DashboardView was already structured before this became a pager.
+struct HomeView: View {
+    @State private var selectedPage = 0
+
+    var body: some View {
+        TabView(selection: $selectedPage) {
+            DashboardView()
+                .tag(0)
+            ForecastView()
+                .tag(1)
+        }
+        .tabViewStyle(.page)
+    }
+}
+
+#Preview {
+    HomeView()
+        .environment(CredentialsStore())
+}

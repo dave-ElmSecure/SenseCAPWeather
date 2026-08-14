@@ -62,6 +62,44 @@ actor AirQualityClient {
         )
     }
 
+    /// AQI figures for use alongside the NWS forecast on ForecastView —
+    /// mirrors get_air_quality_forecast() in _air_quality.py. Deliberately
+    /// uncached, same as the Apache side (a multi-point forecast has no
+    /// single "the data" timestamp to key a cache entry's freshness off of).
+    func fetchForecast(latitude: Double, longitude: Double, timeZone: TimeZone = .current) async throws -> AQIForecast {
+        let data = try await fetch(query: [
+            "latitude": String(latitude),
+            "longitude": String(longitude),
+            "hourly": "us_aqi",
+            "forecast_days": "7",
+            "timezone": "UTC",
+        ])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let hourly = root["hourly"] as? [String: Any],
+            let times = hourly["time"] as? [String],
+            let values = hourly["us_aqi"] as? [Any]
+        else {
+            throw AirQualityError.malformedResponse
+        }
+
+        var hourlyByEpoch: [Int64: Int] = [:]
+        var dailyMax: [String: Int] = [:]
+        for (timeString, rawValue) in zip(times, values) {
+            guard
+                let value = (rawValue as? NSNumber)?.intValue,
+                let date = Self.parseOpenMeteoTime(timeString)
+            else { continue }
+            let epochMs = Int64((date.timeIntervalSince1970 * 1000).rounded())
+            hourlyByEpoch[epochMs] = value
+            let dateKey = AQIForecast.dateKey(for: date, timeZone: timeZone)
+            dailyMax[dateKey] = max(dailyMax[dateKey] ?? value, value)
+        }
+
+        return AQIForecast(hourly: hourlyByEpoch, daily: dailyMax)
+    }
+
     func fetchHistory(latitude: Double, longitude: Double, range: HistoryRange) async throws -> [HistoryPoint] {
         let window = historyWindow(for: range)
         let data = try await fetch(query: [

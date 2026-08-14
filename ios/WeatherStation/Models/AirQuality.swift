@@ -44,3 +44,53 @@ enum AQIRisk: String {
         }
     }
 }
+
+/// AQI figures for use alongside the NWS forecast on ForecastView — mirrors
+/// get_air_quality_forecast() in apache/cgi-bin/_air_quality.py. Open-Meteo's
+/// AQI forecast horizon (~4-5 days) is shorter than NWS's 7-day one, so
+/// `nearestHourlyAQI`/`dailyAQI` legitimately return nil for the last day or
+/// two — callers just omit the AQI figure for that period, not an error.
+struct AQIForecast {
+    /// epoch ms -> AQI.
+    let hourly: [Int64: Int]
+    /// "yyyy-MM-dd" (device-local date) -> max AQI that day.
+    let daily: [String: Int]
+
+    static let empty = AQIForecast(hourly: [:], daily: [:])
+
+    /// Looks up the AQI for the hour nearest `date`, within `toleranceSeconds`
+    /// (handles the NWS and Open-Meteo hourly grids not landing on the exact
+    /// same minute) — mirrors nearest_hourly_aqi() in _air_quality.py.
+    func nearestHourlyAQI(for date: Date, toleranceSeconds: TimeInterval = 30 * 60) -> Int? {
+        let epochMs = Int64((date.timeIntervalSince1970 * 1000).rounded())
+        if let exact = hourly[epochMs] { return exact }
+        let toleranceMs = Int64(toleranceSeconds * 1000)
+        var best: Int?
+        var bestDelta = toleranceMs + 1
+        for (candidateMs, value) in hourly {
+            let delta = abs(candidateMs - epochMs)
+            if delta < bestDelta {
+                best = value
+                bestDelta = delta
+            }
+        }
+        return bestDelta <= toleranceMs ? best : nil
+    }
+
+    /// Buckets by calendar date in `timeZone` (matching how a person thinks
+    /// of "today"/"tomorrow"), not by UTC date — mirrors _air_quality.py's
+    /// `daily` dict, keyed by local date in the station's configured
+    /// timezone there; this app has no equivalent config setting, so it
+    /// uses the device's own current timezone instead.
+    func dailyAQI(for date: Date, timeZone: TimeZone = .current) -> Int? {
+        daily[Self.dateKey(for: date, timeZone: timeZone)]
+    }
+
+    static func dateKey(for date: Date, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: date)
+    }
+}

@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// Second page of HomeView's swipeable pager — a 24-hour/7-day National
+/// Weather Service forecast, with an AQI figure on each card where
+/// Open-Meteo's forecast covers it. Mirrors render_forecast_section() in
+/// apache/cgi-bin/current_weather.py, laid out as its own screen instead of
+/// a section below the tiles since there's no room for both on one iPhone
+/// screen — reached the same way the web page shows it: alongside the
+/// dashboard, one swipe away rather than a separate navigation push.
+struct ForecastView: View {
+    @Environment(CredentialsStore.self) private var credentialsStore
+
+    @State private var hourly: [HourlyForecastPeriod] = []
+    @State private var daily: [DailyForecastPeriod] = []
+    @State private var aqiForecast = AQIForecast.empty
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private let nwsClient = NWSClient()
+    private let airQualityClient = AirQualityClient()
+
+    private var client: SenseCAPClient? {
+        credentialsStore.credentials.map(SenseCAPClient.init)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let errorMessage {
+                        Label("Forecast unavailable: \(errorMessage)", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                            .font(.footnote)
+                    } else if isLoading && hourly.isEmpty && daily.isEmpty {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 60)
+                    } else {
+                        hourlySection
+                        dailySection
+                    }
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("Forecast")
+            .refreshable { await load() }
+            .task { await load() }
+        }
+    }
+
+    private var hourlySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("24-Hour Forecast")
+                .font(.headline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(hourly) { hour in
+                        HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
+                    }
+                }
+            }
+        }
+    }
+
+    private var dailySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("7-Day Forecast")
+                .font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 10)], spacing: 10) {
+                ForEach(daily) { day in
+                    DayForecastCard(period: day, aqi: aqiForecast.dailyAQI(for: day.date))
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        guard let client else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let info = try await client.fetchDeviceInfo()
+            async let hourlyResult = nwsClient.fetchHourly(latitude: info.position.latitude, longitude: info.position.longitude)
+            async let dailyResult = nwsClient.fetchDaily(latitude: info.position.latitude, longitude: info.position.longitude)
+            let (fetchedHourly, fetchedDaily) = try await (hourlyResult, dailyResult)
+            hourly = fetchedHourly
+            daily = fetchedDaily
+            errorMessage = nil
+
+            // AQI has its own, separate failure mode (Open-Meteo down, or
+            // its shorter ~4-5 day horizon not covering every period here)
+            // — never let that take down the NWS forecast; just omit the
+            // AQI figures that couldn't be resolved.
+            aqiForecast = (try? await airQualityClient.fetchForecast(latitude: info.position.latitude, longitude: info.position.longitude)) ?? .empty
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+/// One card in the 24-Hour Forecast row — mirrors render_hour_card() in
+/// current_weather.py.
+private struct HourForecastCard: View {
+    let period: HourlyForecastPeriod
+    let aqi: Int?
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(period.time, format: .dateTime.hour().minute())
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Image(systemName: period.iconKey.systemImage)
+                .foregroundStyle(Color.accentColor)
+                .frame(height: 20)
+            if let temperature = period.temperature {
+                Text("\(temperature)°\(period.unit)")
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                Text("—")
+                    .font(.subheadline)
+            }
+            if let pop = period.pop, pop > 0 {
+                Text("\(pop)%")
+                    .font(.caption2)
+                    .foregroundStyle(Color.accentColor)
+            }
+            if let aqi {
+                Text("AQI \(aqi)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AQIRisk.tier(forAQI: aqi).severity.badgeColor)
+            }
+        }
+        .frame(width: 76)
+        .padding(.vertical, 10)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
+    }
+}
+
+/// One card in the 7-Day Forecast grid — mirrors render_day_card() in
+/// current_weather.py.
+private struct DayForecastCard: View {
+    let period: DailyForecastPeriod
+    let aqi: Int?
+
+    private var dayLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(period.date) { return "Today" }
+        if calendar.isDateInTomorrow(period.date) { return "Tomorrow" }
+        return period.date.formatted(.dateTime.weekday(.abbreviated))
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(dayLabel)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Image(systemName: period.iconKey.systemImage)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+            HStack(spacing: 6) {
+                if let high = period.high {
+                    Text("\(high)°").fontWeight(.semibold)
+                } else {
+                    Text("—")
+                }
+                if let low = period.low {
+                    Text("\(low)°").foregroundStyle(.tertiary)
+                }
+            }
+            .font(.subheadline)
+            if let aqi {
+                SeverityBadge(text: "AQI \(aqi)", severity: AQIRisk.tier(forAQI: aqi).severity)
+            }
+            Text(period.shortForecast)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
+    }
+}
+
+#Preview {
+    ForecastView()
+        .environment(CredentialsStore())
+}
