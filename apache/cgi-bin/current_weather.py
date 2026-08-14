@@ -35,7 +35,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Current Weather</title>
+<title>SenseCAP Weather</title>
 <style>
   :root {{
     color-scheme: light;
@@ -178,7 +178,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-<h1>Current Weather</h1>
+<h1>SenseCAP Weather</h1>
 {body}
 </div>
 

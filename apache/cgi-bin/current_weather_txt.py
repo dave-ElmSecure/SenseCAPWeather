@@ -20,7 +20,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Current Weather</title>
+<title>SenseCAP Weather</title>
 <style>
   body {{ font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 32em;
          margin: 2em auto; padding: 0 1em; color: #222; }}
@@ -33,7 +33,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>Current Weather</h1>
+<h1>SenseCAP Weather</h1>
 {body}
 </body>
 </html>
