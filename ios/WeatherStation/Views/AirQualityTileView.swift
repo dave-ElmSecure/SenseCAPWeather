@@ -1,0 +1,52 @@
+import SwiftUI
+
+/// Mirrors render_air_quality_tile() in apache/cgi-bin/current_weather.py —
+/// same tile chrome as TileView, driven by AirQualityReading instead of a
+/// SenseCAP Reading, since air quality isn't a SenseCAP measurement.
+struct AirQualityTileView: View {
+    let reading: AirQualityReading
+
+    private var risk: AQIRisk { AQIRisk.tier(forAQI: reading.aqi) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+                    .frame(width: 40, height: 40)
+                Image(systemName: "aqi.medium")
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            Text("Air Quality")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            Text("\(reading.aqi)")
+                .font(.title3)
+                .fontWeight(.semibold)
+
+            SeverityBadge(text: risk.rawValue, severity: risk.severity)
+
+            if let pm25 = reading.pm2_5 {
+                Text("PM2.5 \(pm25, specifier: "%.1f") µg/m³")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.separator, lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+#Preview {
+    AirQualityTileView(reading: AirQualityReading(aqi: 62, pm2_5: 14.7, pm10: 15.3, time: .now))
+        .frame(width: 170)
+        .padding()
+}

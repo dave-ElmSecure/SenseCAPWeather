@@ -34,7 +34,8 @@ struct TileView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             } else if reading.measurementID == "4190" {
-                uvBadge
+                let risk = MeasurementInfo.uvRisk(forIndex: reading.value)
+                SeverityBadge(text: risk.rawValue, severity: risk.severity)
             }
         }
         .padding(16)
@@ -50,32 +51,6 @@ struct TileView: View {
     private var rotationForCompass: Angle {
         guard reading.measurementID == "4104" else { return .zero }
         return .degrees(reading.value)
-    }
-
-    private var uvBadge: some View {
-        let risk = MeasurementInfo.uvRisk(forIndex: reading.value)
-        return Text(risk.rawValue)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 2)
-            .background(color(for: risk.severity), in: Capsule())
-            .foregroundStyle(textColor(for: risk.severity))
-    }
-
-    private func color(for severity: MeasurementInfo.UVRisk.Severity) -> Color {
-        switch severity {
-        case .good: return Color(red: 0.047, green: 0.639, blue: 0.047) // #0ca30c
-        case .warning: return Color(red: 0.980, green: 0.698, blue: 0.098) // #fab219
-        case .serious: return Color(red: 0.925, green: 0.514, blue: 0.353) // #ec835a
-        case .critical: return Color(red: 0.816, green: 0.231, blue: 0.231) // #d03b3b
-        }
-    }
-
-    private func textColor(for severity: MeasurementInfo.UVRisk.Severity) -> Color {
-        switch severity {
-        case .good, .critical: return .white
-        case .warning, .serious: return Color(red: 0.102, green: 0.102, blue: 0.098) // #1a1a19
-        }
     }
 }
 

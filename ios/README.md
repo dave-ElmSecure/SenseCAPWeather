@@ -45,7 +45,10 @@ clear saved credentials and go through onboarding again.
   `KeychainStore` (Security.framework wrapper), `Measurement` (label/unit/SF
   Symbol per measurement_id + wind-compass/UV-risk helpers — mirrors
   `apache/cgi-bin/_measurements.py`), `Reading` (tile + chart-point models,
-  `HistoryRange` presets).
+  `HistoryRange` presets), `Severity` (the good/warning/serious/critical
+  badge tiers shared by UV Index and Air Quality), `AirQuality`
+  (`AirQualityReading` + `AQIRisk` — mirrors `_air_quality.py`'s
+  `_AQI_TIERS`), `LocationProvider` (one-shot CoreLocation fix — see below).
 - `Networking/` — `SenseCAPClient`, an `actor` that calls SenseCAP's
   `view_latest_telemetry_data` and `list_telemetry_data` directly over
   HTTPS with HTTP Basic auth (same as `apache/cgi-bin/_common.py`'s
@@ -53,18 +56,41 @@ clear saved credentials and go through onboarding again.
   regularly-shaped `view_latest_telemetry_data` response;
   `list_telemetry_data`'s response is a heterogeneous tuple-of-arrays shape
   Codable can't express cleanly, so (like the Python backend) it's walked
-  with `JSONSerialization` instead.
+  with `JSONSerialization` instead. `AirQualityClient`, a second `actor`,
+  talks to Open-Meteo directly the same way — mirrors `_air_quality.py`.
 - `Formatting/UnitConversion.swift` — the same conversion constants as
   `apache/cgi-bin/_weather_readings.py` (°C→°F, Pa→mmHg, m/s→knots), plus
   `ReadingFormatter` for tile display strings and chart values.
 - `Views/` — `OnboardingView`, `DashboardView` (tile grid, pull-to-refresh,
   5-minute auto-refresh matching SenseCAP's own update cadence),
-  `TileView`, `HistoryChartView` (range picker + native Swift Charts line
-  chart with Catmull-Rom smoothing and a built-in crosshair/tooltip via
-  `chartXSelection`).
+  `TileView`, `AirQualityTileView`, `SeverityBadge` (shared risk-tier pill),
+  `HistoryChartView` (range picker + native Swift Charts line chart with
+  Catmull-Rom smoothing and a built-in crosshair/tooltip via
+  `chartXSelection` — takes a `ChartSource` so it can plot either a
+  SenseCAP measurement or the Air Quality tile with the same chart code).
+
+## Air Quality tile
+
+Mirrors `current_weather.py`'s Air Quality tile: current AQI, a risk badge
+(Good/Moderate/Unhealthy for Sensitive Groups/Unhealthy/Very
+Unhealthy/Hazardous), PM2.5, and — tap the tile — the same 24h/7d/30d
+smoothed history chart as the other tiles, all from
+[Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) (free, no API
+key). Unlike the SenseCAP tiles, this needs a location, and Open-Meteo has
+no per-device data the way SenseCAP does — so this app uses the **device's
+current location** via CoreLocation (one-shot `requestLocation()`, not
+continuous tracking; see `Models/LocationProvider.swift`), prompting for
+"When In Use" permission on first use. That's a deliberate difference from
+the web dashboard, which uses the *station's* fixed coordinates
+(`config.ini`'s `[location]`) — arguably more correct for air quality
+specifically, since AQI genuinely varies by where the person is standing,
+unlike the SenseCAP tiles which describe the station's own sensor readings.
+Denied permission, no fix, or an Open-Meteo error all degrade the same
+way as the web tile: the tile just doesn't appear, silently, rather than
+showing an error (`DashboardView.refreshAirQuality()` never surfaces one).
 
 ## Not yet implemented
 
 - The National Weather Service forecast section that `current_weather.py`
-  has — out of scope for this first version (it needs a location source,
-  which the SenseCAP-only onboarding flow doesn't collect).
+  has — out of scope for this first version (it would need its own location
+  story worked out the same way Air Quality's was).

@@ -8,9 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		07854FF36B4DA2DCC64E9331 /* HistoryChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */; };
+		193C4EDE9CE7F34789072CFA /* AirQualityTileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */; };
+		21DA83FE7226ACA0247FD18D /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0324C7B588C065A90421F9A0 /* SeverityBadge.swift */; };
+		32C4097F827D77590589F113 /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */; };
 		34DFF304D75802B3C6D9A645 /* SenseCAPModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4776A4EA01ACB60EA659987 /* SenseCAPModels.swift */; };
 		57B80C6BE8EEBB1B5FA700A2 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 619C7D5DF4C43D54C7BE7C5E /* OnboardingView.swift */; };
 		5D7D6B7DB56A062EFF73716C /* UnitConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0EE1BA25E1ED825019589D /* UnitConversion.swift */; };
+		613040F0A9D7622718B973EB /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D816D603E5B09752F3DE4AD /* Severity.swift */; };
 		66D23A406B5C05D795506EB3 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991D6E9CD7BC28EF02C9E90C /* SenseCAPClient.swift */; };
 		6E03A0290023D589568CA7D6 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5BAA1EAC83DE668985D77F /* DashboardView.swift */; };
 		843193320B1022D3C5EFC31D /* TileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F13C2E989EFD2B7B7578805C /* TileView.swift */; };
@@ -20,11 +24,18 @@
 		A957868A22CDF35929E13F19 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841AC0BF53924C895233538B /* KeychainStore.swift */; };
 		ACDD3D2981206ADD9E5145D8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 65B0768A556B18A037D697CC /* Assets.xcassets */; };
 		C3877421388A83C0E7E225B0 /* WeatherStationApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A4790B60F7987726D7D7B /* WeatherStationApp.swift */; };
+		C902DF81B8AED5BF1AE8E53B /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AF60F19A61221CDA3F56D99 /* AirQuality.swift */; };
+		DD90A0D03E35494345695153 /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5951BECE9511E6ADADE6549F /* LocationProvider.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0324C7B588C065A90421F9A0 /* SeverityBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeverityBadge.swift; sourceTree = "<group>"; };
 		4927BC3A2E5F059610BAA918 /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
+		4AF60F19A61221CDA3F56D99 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
+		4D816D603E5B09752F3DE4AD /* Severity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Severity.swift; sourceTree = "<group>"; };
+		5951BECE9511E6ADADE6549F /* LocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationProvider.swift; sourceTree = "<group>"; };
 		5B755BF9A40C7B900DAB7610 /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
+		613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityTileView.swift; sourceTree = "<group>"; };
 		619C7D5DF4C43D54C7BE7C5E /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		65B0768A556B18A037D697CC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		80930CB0820F4036BC45EACA /* WeatherStation.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WeatherStation.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -35,6 +46,7 @@
 		9B42B30E7AB24EF63A2B740D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A27A4790B60F7987726D7D7B /* WeatherStationApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherStationApp.swift; sourceTree = "<group>"; };
 		D4776A4EA01ACB60EA659987 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
+		EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
 		EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryChartView.swift; sourceTree = "<group>"; };
 		F13C2E989EFD2B7B7578805C /* TileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileView.swift; sourceTree = "<group>"; };
 		FD5BAA1EAC83DE668985D77F /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
@@ -74,6 +86,7 @@
 		5589688BEA87DAC6562D7D6C /* Networking */ = {
 			isa = PBXGroup;
 			children = (
+				EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */,
 				991D6E9CD7BC28EF02C9E90C /* SenseCAPClient.swift */,
 				D4776A4EA01ACB60EA659987 /* SenseCAPModels.swift */,
 			);
@@ -83,9 +96,11 @@
 		5B834B045CED4B1DF8C4F07D /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */,
 				FD5BAA1EAC83DE668985D77F /* DashboardView.swift */,
 				EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */,
 				619C7D5DF4C43D54C7BE7C5E /* OnboardingView.swift */,
+				0324C7B588C065A90421F9A0 /* SeverityBadge.swift */,
 				F13C2E989EFD2B7B7578805C /* TileView.swift */,
 			);
 			path = Views;
@@ -94,10 +109,13 @@
 		6777347E14BA3BE8276FBD3D /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				4AF60F19A61221CDA3F56D99 /* AirQuality.swift */,
 				5B755BF9A40C7B900DAB7610 /* Credentials.swift */,
 				841AC0BF53924C895233538B /* KeychainStore.swift */,
+				5951BECE9511E6ADADE6549F /* LocationProvider.swift */,
 				8743A8C31D6E536CC973F153 /* Measurement.swift */,
 				4927BC3A2E5F059610BAA918 /* Reading.swift */,
+				4D816D603E5B09752F3DE4AD /* Severity.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -181,15 +199,21 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C902DF81B8AED5BF1AE8E53B /* AirQuality.swift in Sources */,
+				32C4097F827D77590589F113 /* AirQualityClient.swift in Sources */,
+				193C4EDE9CE7F34789072CFA /* AirQualityTileView.swift in Sources */,
 				A7D3FA578E113006168E3E91 /* Credentials.swift in Sources */,
 				6E03A0290023D589568CA7D6 /* DashboardView.swift in Sources */,
 				07854FF36B4DA2DCC64E9331 /* HistoryChartView.swift in Sources */,
 				A957868A22CDF35929E13F19 /* KeychainStore.swift in Sources */,
+				DD90A0D03E35494345695153 /* LocationProvider.swift in Sources */,
 				844A71B6AE96CA537847CC19 /* Measurement.swift in Sources */,
 				57B80C6BE8EEBB1B5FA700A2 /* OnboardingView.swift in Sources */,
 				A722D2EF41A2AD7D96D1B249 /* Reading.swift in Sources */,
 				66D23A406B5C05D795506EB3 /* SenseCAPClient.swift in Sources */,
 				34DFF304D75802B3C6D9A645 /* SenseCAPModels.swift in Sources */,
+				613040F0A9D7622718B973EB /* Severity.swift in Sources */,
+				21DA83FE7226ACA0247FD18D /* SeverityBadge.swift in Sources */,
 				843193320B1022D3C5EFC31D /* TileView.swift in Sources */,
 				5D7D6B7DB56A062EFF73716C /* UnitConversion.swift in Sources */,
 				C3877421388A83C0E7E225B0 /* WeatherStationApp.swift in Sources */,

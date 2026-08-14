@@ -1,6 +1,17 @@
 import Charts
 import SwiftUI
 
+/// Where a HistoryChartView's data comes from — mirrors the web dashboard's
+/// `data-chart-source` tile attribute (see current_weather.py): SenseCAP
+/// tiles chart a `measurement_id` via weather_history.py equivalent
+/// (SenseCAPClient.fetchHistory); the Air Quality tile isn't a SenseCAP
+/// measurement, so it charts via AirQualityClient instead, using a location
+/// rather than a device.
+enum ChartSource {
+    case sensecap(measurementID: String)
+    case airQuality(latitude: Double, longitude: Double)
+}
+
 /// Tap-a-tile history chart — mirrors the modal on current_weather.py:
 /// a 24h/7d/30d range picker and a smoothed line+area chart with a
 /// crosshair/tooltip, except here it's native Swift Charts instead of a
@@ -9,7 +20,7 @@ struct HistoryChartView: View {
     @Environment(CredentialsStore.self) private var credentialsStore
     @Environment(\.dismiss) private var dismiss
 
-    let measurementID: String
+    let source: ChartSource
     let label: String
 
     @State private var range: HistoryRange = .day
@@ -22,6 +33,8 @@ struct HistoryChartView: View {
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map(SenseCAPClient.init)
     }
+
+    private let airQualityClient = AirQualityClient()
 
     var body: some View {
         NavigationStack {
@@ -129,13 +142,19 @@ struct HistoryChartView: View {
     }
 
     private func load() async {
-        guard let client else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            points = try await client.fetchHistory(measurementID: measurementID, range: range)
-            let fallback = MeasurementInfo.info(for: measurementID).unit
-            unit = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback).unit
+            switch source {
+            case .sensecap(let measurementID):
+                guard let client else { return }
+                points = try await client.fetchHistory(measurementID: measurementID, range: range)
+                let fallback = MeasurementInfo.info(for: measurementID).unit
+                unit = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback).unit
+            case .airQuality(let latitude, let longitude):
+                points = try await airQualityClient.fetchHistory(latitude: latitude, longitude: longitude, range: range)
+                unit = "AQI"
+            }
             errorMessage = nil
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -144,6 +163,6 @@ struct HistoryChartView: View {
 }
 
 #Preview {
-    HistoryChartView(measurementID: "4097", label: "Air Temperature")
+    HistoryChartView(source: .sensecap(measurementID: "4097"), label: "Air Temperature")
         .environment(CredentialsStore())
 }

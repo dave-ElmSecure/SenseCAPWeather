@@ -56,12 +56,9 @@ enum MeasurementInfo {
         return compassPoints[index]
     }
 
-    /// Severity + label per the standard UV Index risk scale. Kept as a plain
-    /// enum (no SwiftUI import) — Views/TileView.swift maps severity to color.
+    /// Severity + label per the standard UV Index risk scale.
     enum UVRisk: String {
         case low = "Low", moderate = "Moderate", high = "High", veryHigh = "Very High", extreme = "Extreme"
-
-        enum Severity { case good, warning, serious, critical }
 
         var severity: Severity {
             switch self {

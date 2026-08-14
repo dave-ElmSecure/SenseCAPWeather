@@ -1,0 +1,133 @@
+import Foundation
+
+enum AirQualityError: LocalizedError {
+    case http(Int)
+    case network(Error)
+    case malformedResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .http(let code):
+            return "Open-Meteo returned HTTP \(code)."
+        case .network(let error):
+            return "Could not reach Open-Meteo: \(error.localizedDescription)"
+        case .malformedResponse:
+            return "Open-Meteo returned an unexpected response shape."
+        }
+    }
+}
+
+/// Open-Meteo Air Quality API (https://open-meteo.com/en/docs/air-quality-api)
+/// — free, no API key, global coverage. Mirrors apache/cgi-bin/_air_quality.py:
+/// SenseCAP has no air-quality sensor data, so (like that Python module) this
+/// talks to an external, location-based source directly instead.
+actor AirQualityClient {
+    private let host = "https://air-quality-api.open-meteo.com/v1/air-quality"
+
+    /// range -> (span, `past_days` to request). past_days is padded a day
+    /// beyond the span so the [now - span, now] window is always fully
+    /// covered regardless of Open-Meteo's own day-boundary bucketing;
+    /// results are trimmed to the exact window client-side. Same values as
+    /// HISTORY_RANGES in _air_quality.py.
+    private func historyWindow(for range: HistoryRange) -> (span: TimeInterval, pastDays: Int) {
+        switch range {
+        case .day: return (24 * 3600, 2)
+        case .week: return (7 * 24 * 3600, 8)
+        case .month: return (30 * 24 * 3600, 31)
+        }
+    }
+
+    func fetchCurrent(latitude: Double, longitude: Double) async throws -> AirQualityReading {
+        let data = try await fetch(query: [
+            "latitude": String(latitude),
+            "longitude": String(longitude),
+            "current": "us_aqi,pm2_5,pm10",
+        ])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let current = root["current"] as? [String: Any],
+            let aqi = current["us_aqi"] as? Int,
+            let timeString = current["time"] as? String,
+            let time = Self.parseOpenMeteoTime(timeString)
+        else {
+            throw AirQualityError.malformedResponse
+        }
+
+        return AirQualityReading(
+            aqi: aqi,
+            pm2_5: current["pm2_5"] as? Double,
+            pm10: current["pm10"] as? Double,
+            time: time
+        )
+    }
+
+    func fetchHistory(latitude: Double, longitude: Double, range: HistoryRange) async throws -> [HistoryPoint] {
+        let window = historyWindow(for: range)
+        let data = try await fetch(query: [
+            "latitude": String(latitude),
+            "longitude": String(longitude),
+            "hourly": "us_aqi",
+            "past_days": String(window.pastDays),
+            "forecast_days": "1", // ensures "today" is covered; trimmed to `now` below anyway
+            "timezone": "UTC",
+        ])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let hourly = root["hourly"] as? [String: Any],
+            let times = hourly["time"] as? [String],
+            let values = hourly["us_aqi"] as? [Any]
+        else {
+            throw AirQualityError.malformedResponse
+        }
+
+        let now = Date()
+        let start = now.addingTimeInterval(-window.span)
+
+        var points: [HistoryPoint] = []
+        for (timeString, rawValue) in zip(times, values) {
+            guard
+                let value = (rawValue as? NSNumber)?.doubleValue,
+                let date = Self.parseOpenMeteoTime(timeString),
+                date >= start, date <= now
+            else { continue }
+            points.append(HistoryPoint(date: date, value: value))
+        }
+        points.sort { $0.date < $1.date }
+        return points
+    }
+
+    /// Open-Meteo returns naive "YYYY-MM-DDTHH:mm" wall-clock strings in the
+    /// requested timezone (we always request UTC) — no seconds, no offset —
+    /// so append both before handing to ISO8601DateFormatter.
+    private static func parseOpenMeteoTime(_ string: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: string + ":00Z")
+    }
+
+    private func fetch(query: [String: String]) async throws -> Data {
+        var components = URLComponents(string: host)!
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+
+        var request = URLRequest(url: components.url!)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw AirQualityError.network(error)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw AirQualityError.malformedResponse
+        }
+        guard http.statusCode == 200 else {
+            throw AirQualityError.http(http.statusCode)
+        }
+        return data
+    }
+}
