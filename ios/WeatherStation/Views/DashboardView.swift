@@ -84,7 +84,7 @@ struct DashboardView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Current Weather")
+            .navigationTitle("SenseCAP Weather")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if isLoading {
