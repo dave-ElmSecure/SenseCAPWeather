@@ -53,11 +53,9 @@ struct ForecastView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("24-Hour Forecast")
                 .font(.headline)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(hourly) { hour in
-                        HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
-                    }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                ForEach(hourly) { hour in
+                    HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
                 }
             }
         }
@@ -130,9 +128,11 @@ private struct HourForecastCard: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(AQIRisk.tier(forAQI: aqi).severity.badgeColor)
             }
+
+            Spacer(minLength: 0)
         }
-        .frame(width: 76)
         .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.forecastHourCardHeight, alignment: .top)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
     }

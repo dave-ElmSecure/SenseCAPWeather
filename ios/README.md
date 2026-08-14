@@ -141,11 +141,14 @@ section — each page keeps its own `NavigationStack`/title, the same way
 `DashboardView` was already structured before `HomeView` wrapped it in a
 pager.
 
-`ForecastView` mirrors `render_forecast_section()`: a 24-hour row of hourly
-cards (time, icon, temperature, precipitation chance) and a 7-day grid of
-daily cards (day name, icon, high/low, short description), each fetched
-from the National Weather Service via `NWSClient` — free, no API key,
-US-only, same as the Python side. `NWSClient.fetchHourly()`/`fetchDaily()`
+`ForecastView` mirrors `render_forecast_section()`: a wrapping grid of
+hourly cards (time, icon, temperature, precipitation chance) for the next
+24 hours, and the same kind of grid of daily cards (day name, icon,
+high/low, short description) for the next 7 days — both `LazyVGrid`s with
+`.adaptive` columns, same as the web's `.hourly-row`/`.daily-grid`, so
+hourly cards wrap onto additional rows instead of requiring horizontal
+scrolling. Both are fetched from the National Weather Service via
+`NWSClient` — free, no API key, US-only, same as the Python side. `NWSClient.fetchHourly()`/`fetchDaily()`
 mirror `get_hourly_forecast()`/`get_daily_forecast()` exactly, including
 the day/night period-pairing logic for daily highs/lows and the
 `shortForecast`-keyword-to-icon mapping (`WeatherIconKey.forCondition()`

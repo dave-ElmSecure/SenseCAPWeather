@@ -115,9 +115,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .forecast-section {{ margin-top: 28px; }}
   .forecast-section h2 {{ font-size: 1.1em; margin: 0 0 10px; }}
   .forecast-error {{ color: var(--ink-muted); font-size: 0.85em; }}
-  .hourly-row {{ display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 24px; }}
+  .hourly-row {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px; margin-bottom: 24px; }}
   .hour-card {{
-    flex: 0 0 auto; width: 76px; background: var(--surface); border: 1px solid var(--border);
+    background: var(--surface); border: 1px solid var(--border);
     border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 4px;
   }}
   .hour-card .h-time {{ color: var(--ink-secondary); font-size: 0.75em; }}

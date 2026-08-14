@@ -14,4 +14,6 @@ enum TileMetrics {
     static let height: CGFloat = 186
     /// ForecastView's daily forecast cards.
     static let forecastDayCardHeight: CGFloat = 190
+    /// ForecastView's hourly forecast cards.
+    static let forecastHourCardHeight: CGFloat = 140
 }
