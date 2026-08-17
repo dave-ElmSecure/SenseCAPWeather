@@ -3,7 +3,7 @@
 The SenseCAP Weather Poller Daemon SHALL meed the following requirements:
 
 1. Meet the general daemon requirements as set out [here](../REQUIREMENTS.md)
-2. Poll weather dara from the SenseCAP Portal using the view_latest_telemetry_data API as documented [here](https://sensecap-docs.seeed.cc/device_data.html#get-the-latest-data-of-the-device). A sample of how to communicate with the portal can be found in [this code](../../apache/cgi-bin).
+2. Poll weather data from the SenseCAP Portal using the view_latest_telemetry_data API as documented [here](https://sensecap-docs.seeed.cc/device_data.html#get-the-latest-data-of-the-device). A sample of how to communicate with the portal can be found in [this code](../../apache/cgi-bin).
 3. All data shall be polled in a single request by omitting the ```measurement_id``` from the request.
 4. Upon receipt of the data from the portal it shall be written to a file accessable for read by other daemons running on the host.
 5. The name and location of the file shall be ```/var/tmp/SenseCAP.data```
