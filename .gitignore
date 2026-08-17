@@ -8,3 +8,4 @@ macos/.DS_Store
 watchos/.DS_Store
 
 .fake
+daemons/poller/config.ini

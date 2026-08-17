@@ -19,7 +19,7 @@ sys.path.insert(0, _SRC_DIR)
 sys.path.insert(0, _INCLUDE_SRC_DIR)
 
 import daemon_status  # noqa: E402
-import poller  # noqa: E402  (for DAEMON_NAME/STATUS_DIR constants)
+import poller  # noqa: E402  (for DAEMON_NAME and status_dir())
 
 
 def main():
@@ -31,7 +31,7 @@ def main():
         way — 1 just lets a caller/monitoring script distinguish the two
         cases without parsing the text).
     """
-    status_path = os.path.join(poller.STATUS_DIR, f"{poller.DAEMON_NAME}.status.json")
+    status_path = os.path.join(poller.status_dir(), f"{poller.DAEMON_NAME}.status.json")
     state = daemon_status.load_status(status_path)
     print(daemon_status.format_report(poller.DAEMON_NAME, state))
     return 0 if state is not None else 1

@@ -64,18 +64,57 @@ DATA_FILE_PATH = "/var/tmp/SenseCAP.data"
 #: Well-known log directory (daemons/REQUIREMENTS.md's "well known
 #: temporary log directory (e.g. /var/log)"), in a subdirectory so this
 #: daemon's unprivileged account can own it without needing write access
-#: to /var/log itself. Created by the installer.
-LOG_DIR = "/var/log/sensecap-weather"
+#: to /var/log itself. install.sh creates this (as root) and chowns it to
+#: the service account before the daemon ever runs, so the installed
+#: (systemd) path never hits a permissions problem here. Override with
+#: log_dir() below for any other case — see its docstring.
+DEFAULT_LOG_DIR = "/var/log/sensecap-weather"
 
 #: Where StatusTracker persists sensecap-poller.status.json. /var/tmp
 #: matches DATA_FILE_PATH's directory and is writable by an unprivileged
-#: account without any installer-created directory needed.
-STATUS_DIR = "/var/tmp"
+#: account without any installer-created directory needed, so unlike
+#: DEFAULT_LOG_DIR this needs no override to work unprivileged out of the
+#: box — status_dir() below exists mainly for symmetry/testing.
+DEFAULT_STATUS_DIR = "/var/tmp"
 
 #: Floor under any computed sleep duration, so a stale/clock-skewed
 #: "next poll at" time (e.g. a data timestamp far in the past) can't turn
 #: into a zero-delay busy loop hammering SenseCAP.
 MIN_SLEEP_SECONDS = 5
+
+
+def log_dir():
+    """Returns the directory to write log files into.
+
+    Defaults to :data:`DEFAULT_LOG_DIR`, which only an installed (root-run
+    installer, systemd-managed) daemon can write to unprivileged, since
+    ``/var/log`` itself isn't writable by ordinary accounts on either
+    Ubuntu or macOS. For any other case — running this script directly
+    from a checkout, running as a non-root user, running on macOS, running
+    under a test harness — set ``SENSECAP_POLLER_LOG_DIR`` to a directory
+    you can already write to (e.g. a directory under your home directory,
+    or ``/tmp``); it's created automatically if missing.
+
+    Returns:
+        str: The resolved log directory path.
+    """
+    return os.environ.get("SENSECAP_POLLER_LOG_DIR") or DEFAULT_LOG_DIR
+
+
+def status_dir():
+    """Returns the directory to persist the status JSON file into.
+
+    Defaults to :data:`DEFAULT_STATUS_DIR` (``/var/tmp``, world-writable
+    on both Ubuntu and macOS, so — unlike :func:`log_dir` — this already
+    works unprivileged with no override needed). Override with
+    ``SENSECAP_POLLER_STATUS_DIR`` anyway, mainly to keep a local test run
+    fully self-contained under one scratch directory alongside a
+    :func:`log_dir` override.
+
+    Returns:
+        str: The resolved status directory path.
+    """
+    return os.environ.get("SENSECAP_POLLER_STATUS_DIR") or DEFAULT_STATUS_DIR
 
 
 class _ShutdownRequested(Exception):
@@ -285,8 +324,8 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    logger = daemon_logging.DailyRotatingLogger(DAEMON_NAME, log_dir=LOG_DIR)
-    status_tracker = daemon_status.StatusTracker(DAEMON_NAME, status_dir=STATUS_DIR)
+    logger = daemon_logging.DailyRotatingLogger(DAEMON_NAME, log_dir=log_dir())
+    status_tracker = daemon_status.StatusTracker(DAEMON_NAME, status_dir=status_dir())
     status_tracker.record_start()
     logger.info(f"{DAEMON_NAME} starting (pid={os.getpid()})")
 

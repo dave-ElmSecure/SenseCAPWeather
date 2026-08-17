@@ -48,7 +48,7 @@ Also no third-party dependencies. Compliments (doesn't replace) the iOS app — 
 Also no third-party dependencies. A separate, host-level component from the three platform targets above — Ubuntu 26 Server background services (not user-facing apps), living in `daemons/`, that poll SenseCAP and (eventually) push to third-party weather aggregators. Currently just the poller (`daemons/poller/`); see [daemons/README.md](daemons/README.md) for the rest of the planned daemons and the shared code (`daemons/include/`) they use.
 
 - Syntax-check: `python3 -m py_compile daemons/include/src/*.py daemons/poller/src/*.py`
-- Run the poller in the foreground without installing, against a config file of your choice: `SENSECAP_POLLER_CONFIG=/path/to/poller.ini python3 daemons/poller/src/poller.py` — add `--once` to poll a single time and exit rather than looping.
+- Run the poller in the foreground without installing, against a config file of your choice: `SENSECAP_POLLER_CONFIG=/path/to/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log python3 daemons/poller/src/poller.py` — add `--once` to poll a single time and exit rather than looping. `SENSECAP_POLLER_LOG_DIR` is required for any non-root/non-installed run: the default (`/var/log/sensecap-weather`) is only writable once `install.sh` has created and `chown`ed it as root.
 - Install as a systemd service on Ubuntu 26 Server (creates an unprivileged `sensecap` account, deploys to `/opt/sensecap-weather`, prompts for credentials/polling interval): `sudo bash daemons/poller/installer/install.sh`. Reverse with `sudo bash daemons/poller/installer/uninstall.sh`.
 - Full layout, config format, output data file format, and scheduling rules are in [daemons/poller/README.md](daemons/poller/README.md).
 
