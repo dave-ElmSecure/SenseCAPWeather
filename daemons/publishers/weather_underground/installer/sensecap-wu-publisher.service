@@ -1,0 +1,35 @@
+[Unit]
+Description=SenseCAP Weather Underground Publisher daemon
+Documentation=file:///opt/sensecap-weather/daemons/publishers/weather_underground/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Placeholders below (@@...@@) are substituted by install.sh at install
+# time; this file is not usable as-is without running the installer.
+User=@@SERVICE_USER@@
+Group=@@SERVICE_GROUP@@
+Environment=SENSECAP_WU_PUBLISHER_CONFIG=@@CONFIG_PATH@@
+WorkingDirectory=@@INSTALL_DIR@@/daemons/publishers/weather_underground/src
+ExecStart=/usr/bin/python3 @@INSTALL_DIR@@/daemons/publishers/weather_underground/src/publisher.py
+
+# Restart on crash, but not in a tight loop if something is persistently
+# broken (e.g. bad credentials) — mirrors sensecap-poller.service's
+# reasoning exactly: publisher.py already retries individual failed
+# publishes internally without exiting, so a systemd-level restart here
+# means the process itself died unexpectedly, not just a failed publish.
+Restart=on-failure
+RestartSec=30s
+
+# Hardening: this daemon only needs to read /var/tmp/SenseCAP.data and its
+# own config file, make outbound HTTPS requests, and write its log/
+# status/state files — no reason to allow more than that.
+NoNewPrivileges=true
+PrivateTmp=false
+ProtectSystem=strict
+ReadWritePaths=/var/tmp /var/log/sensecap-weather
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

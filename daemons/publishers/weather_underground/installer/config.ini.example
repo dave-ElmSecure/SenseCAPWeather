@@ -1,0 +1,21 @@
+[weather_underground]
+# Obtain these from your Weather Underground PWS dashboard
+# (https://www.wunderground.com/member/devices) after registering a
+# Personal Weather Station: Station ID and Station Key (a.k.a. password).
+station_id = YOUR_STATION_ID
+station_key = YOUR_STATION_KEY
+
+# The PWS Upload Protocol endpoint. There is only the one (global)
+# endpoint for Weather Underground, unlike SenseCAP's separate global/
+# China portals — this is here mainly so a local test double can override
+# it (see daemons/publishers/weather_underground/README.md).
+host = https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum allowed value is 10 —
+# publisher.py refuses to start with anything lower. Unlike the poller's
+# poll_interval_seconds, this isn't rate-limiting a remote API call — it's
+# just how often a cheap local file read happens — so it can safely be
+# much lower than the poller's own 360-second minimum.
+check_interval_seconds = 60
