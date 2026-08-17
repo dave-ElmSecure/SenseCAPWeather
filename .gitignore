@@ -9,3 +9,5 @@ watchos/.DS_Store
 
 .fake
 daemons/poller/config.ini
+daemons/publishers/weather_underground/installer/config.ini
+daemons/publishers/weather_underground/config.ini
