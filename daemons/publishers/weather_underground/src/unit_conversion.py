@@ -35,7 +35,20 @@ Not every SenseCAP measurement has a faithful PWS equivalent:
       ``dailyrainin`` is defined, but it's the closest available field and
       is what most third-party PWS uploaders for non-Davis/Ambient
       stations do in practice.
+
+PWS's ``dewptf`` field is *not* filled in from SenseCAP's own Dew Point
+Temperature measurement (``4202``) — instead, :func:`dewpoint_fahrenheit`
+computes it directly from Air Temperature (``4097``) and Air Humidity
+(``4098``) using the Magnus-Tetens approximation, the same general-purpose
+formula most weather software (and SenseCAP's own portal, presumably)
+already uses to derive dew point from temperature/humidity in the first
+place. Computing it here rather than relaying ``4202`` keeps this figure
+independent of whatever SenseCAP's own pipeline happens to do internally,
+and means it degrades the same way every other computed/converted field in
+this module does — quietly omitted if the inputs it needs aren't both
+available this cycle, rather than raising or guessing.
 """
+import math
 
 
 def as_float(value):
@@ -58,11 +71,10 @@ def as_float(value):
 
 
 def celsius_to_fahrenheit(value):
-    """Converts a SenseCAP Celsius reading (temperature or dew point) to °F.
+    """Converts a SenseCAP Celsius temperature reading to °F.
 
-    Used for both ``4097`` (Air Temperature) -> ``tempf`` and ``4202``
-    (Dew Point Temperature) -> ``dewptf``, since PWS uses the same °F unit
-    for both.
+    Used for ``4097`` (Air Temperature) -> ``tempf``, and internally by
+    :func:`dewpoint_fahrenheit` to convert its own Celsius result.
     """
     celsius = as_float(value)
     return None if celsius is None else round(celsius * 9 / 5 + 32, 1)
@@ -115,6 +127,66 @@ def numeric_passthrough(value):
     return as_float(value)
 
 
+#: Magnus-Tetens approximation constants (dimensionless / °C respectively),
+#: valid for the range typical weather stations actually see
+#: (0°C-60°C, RH > ~1%) to within about ±0.4°C. See dewpoint_celsius().
+_MAGNUS_A = 17.27
+_MAGNUS_B = 237.7
+
+
+def dewpoint_celsius(temp_c, relative_humidity_pct):
+    """Computes dew point (°C) from air temperature and relative humidity.
+
+    Uses the Magnus-Tetens approximation of the underlying
+    Clausius-Clapeyron relation between temperature and saturation vapor
+    pressure — the standard formula most weather software uses to derive
+    dew point when a sensor doesn't measure it directly:
+
+        gamma = ln(RH / 100) + (a * T) / (b + T)
+        Td    = (b * gamma) / (a - gamma)
+
+    Args:
+        temp_c: Air temperature in °C (SenseCAP measurement ``4097``) —
+            any value ``as_float`` can parse.
+        relative_humidity_pct: Relative humidity in percent, 0-100
+            (SenseCAP measurement ``4098``) — any value ``as_float`` can
+            parse.
+
+    Returns:
+        float | None: Dew point in °C, or ``None`` if either input is
+        missing/unparseable, or humidity is zero or negative (undefined —
+        ``ln(0)`` — and physically meaningless besides). Treated as "can't
+        compute a dew point this cycle," not an error, same as every other
+        conversion in this module.
+    """
+    temp = as_float(temp_c)
+    humidity = as_float(relative_humidity_pct)
+    if temp is None or humidity is None or humidity <= 0:
+        return None
+
+    gamma = math.log(humidity / 100.0) + (_MAGNUS_A * temp) / (_MAGNUS_B + temp)
+    denominator = _MAGNUS_A - gamma
+    if denominator == 0:
+        return None
+    return (_MAGNUS_B * gamma) / denominator
+
+
+def dewpoint_fahrenheit(temp_c, relative_humidity_pct):
+    """Computes dew point (°F) for PWS's ``dewptf`` field.
+
+    Args:
+        temp_c: Air temperature in °C — see :func:`dewpoint_celsius`.
+        relative_humidity_pct: Relative humidity in percent — see
+            :func:`dewpoint_celsius`.
+
+    Returns:
+        float | None: Dew point in °F (via :func:`celsius_to_fahrenheit`),
+        or ``None`` if :func:`dewpoint_celsius` couldn't compute one.
+    """
+    celsius = dewpoint_celsius(temp_c, relative_humidity_pct)
+    return None if celsius is None else celsius_to_fahrenheit(celsius)
+
+
 #: Maps each SenseCAP ``measurement_id`` (see
 #: ``apache/cgi-bin/_measurements.py``'s ``MEASUREMENT_LABELS``) this
 #: daemon knows how to publish to its corresponding PWS Upload Protocol
@@ -122,7 +194,10 @@ def numeric_passthrough(value):
 #: raw SenseCAP ``measurement_value`` into the value PWS expects.
 #: Measurement IDs with no entry here are silently ignored by
 #: :func:`convert_readings_to_pws_fields` — see the module docstring for
-#: why (``4099`` Light Intensity, most notably).
+#: why (``4099`` Light Intensity, most notably). ``dewptf`` is deliberately
+#: absent from this table even though PWS accepts it — it's computed from
+#: ``4097``/``4098`` by :func:`dewpoint_fahrenheit` instead of being mapped
+#: 1:1 from a single incoming measurement; see the module docstring.
 MEASUREMENT_TO_PWS_FIELD = {
     "4097": ("tempf", celsius_to_fahrenheit),  # Air Temperature: °C -> °F
     "4098": ("humidity", numeric_passthrough),  # Air Humidity: % -> % (as-is)
@@ -132,9 +207,16 @@ MEASUREMENT_TO_PWS_FIELD = {
     "4113": ("rainin", mm_to_inches),  # Rainfall (hourly): mm -> in
     "4190": ("UV", numeric_passthrough),  # UV Index: as-is
     "4191": ("windgustmph", mps_to_mph),  # Peak Wind Gust: m/s -> mph
-    "4202": ("dewptf", celsius_to_fahrenheit),  # Dew Point Temperature: °C -> °F
     "4213": ("dailyrainin", mm_to_inches),  # Rain Accumulation: mm -> in
 }
+
+#: measurement_ids consumed directly by convert_readings_to_pws_fields()
+#: (below) to feed dewpoint_fahrenheit(), rather than looked up through
+#: MEASUREMENT_TO_PWS_FIELD — a computed field needs both raw values at
+#: once, and doesn't correspond 1:1 with a single incoming measurement the
+#: way every other entry in that table does.
+_TEMPERATURE_MEASUREMENT_ID = "4097"  # Air Temperature, °C
+_HUMIDITY_MEASUREMENT_ID = "4098"  # Air Humidity, %
 
 
 def convert_readings_to_pws_fields(data):
@@ -152,25 +234,43 @@ def convert_readings_to_pws_fields(data):
         dict[str, float]: PWS Upload Protocol field name -> converted
         value, containing one entry per measurement in `data` that both
         (a) has an entry in :data:`MEASUREMENT_TO_PWS_FIELD` and (b)
-        converts to a usable number. Measurements SenseCAP didn't report
-        this cycle, measurements this daemon has no PWS mapping for, and
-        values that fail to parse as numbers are all simply absent from
-        the result — callers publish whatever fields are present rather
-        than treating a partial reading as an error (mirrors
-        ``render_air_quality_tile()``'s/``render_day_card()``'s
-        degrade-by-omission approach elsewhere in this codebase). If a
-        channel reports more than one point (unexpected for "latest
-        telemetry", but not disallowed by the shape), the last one wins.
+        converts to a usable number, plus a computed ``dewptf`` (see
+        :func:`dewpoint_fahrenheit`) whenever both Air Temperature
+        (``4097``) and Air Humidity (``4098``) are present this cycle.
+        Measurements SenseCAP didn't report this cycle, measurements this
+        daemon has no PWS mapping for, and values that fail to parse as
+        numbers are all simply absent from the result — callers publish
+        whatever fields are present rather than treating a partial reading
+        as an error (mirrors ``render_air_quality_tile()``'s/
+        ``render_day_card()``'s degrade-by-omission approach elsewhere in
+        this codebase). If a channel reports more than one point
+        (unexpected for "latest telemetry", but not disallowed by the
+        shape), the last one wins.
     """
     fields = {}
+    temp_c = None
+    humidity_pct = None
+
     for channel in data or []:
         for point in channel.get("points") or []:
             measurement_id = str(point.get("measurement_id"))
+            raw_value = point.get("measurement_value")
+
+            if measurement_id == _TEMPERATURE_MEASUREMENT_ID:
+                temp_c = raw_value
+            elif measurement_id == _HUMIDITY_MEASUREMENT_ID:
+                humidity_pct = raw_value
+
             mapping = MEASUREMENT_TO_PWS_FIELD.get(measurement_id)
             if mapping is None:
                 continue
             field_name, convert_fn = mapping
-            converted = convert_fn(point.get("measurement_value"))
+            converted = convert_fn(raw_value)
             if converted is not None:
                 fields[field_name] = converted
+
+    dewptf = dewpoint_fahrenheit(temp_c, humidity_pct)
+    if dewptf is not None:
+        fields["dewptf"] = dewptf
+
     return fields

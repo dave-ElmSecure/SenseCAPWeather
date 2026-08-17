@@ -106,10 +106,11 @@ This daemon only *reads* `/var/tmp/SenseCAP.data` (see [the poller's README](../
 | Rainfall, hourly (`4113`) | mm | `rainin` | in |
 | UV Index (`4190`) | (index) | `UV` | (index) |
 | Peak Wind Gust (`4191`) | m/s | `windgustmph` | mph |
-| Dew Point Temperature (`4202`) | °C | `dewptf` | °F |
 | Rain Accumulation (`4213`) | mm | `dailyrainin` | in |
 
 A measurement missing from this table (Light Intensity, most notably — Lux has no reliable fixed conversion to PWS's `solarradiation`, which is W/m²) is simply left out of the upload rather than published with a guessed value, matching this codebase's existing degrade-by-omission approach elsewhere (e.g. the Air Quality tile omitting itself rather than showing fabricated data when the station has no registered position). A reading missing an individual measurement this cycle (SenseCAP didn't report it) is handled the same way — only the fields with real values get published.
+
+**`dewptf` is the one exception to the "one row, one measurement" table above**: rather than relaying SenseCAP's own Dew Point Temperature measurement (`4202`), `unit_conversion.dewpoint_fahrenheit()` computes it directly from Air Temperature (`4097`) and Air Humidity (`4098`) using the Magnus-Tetens approximation — the standard formula for deriving dew point from temperature/humidity when it isn't measured directly. This keeps the figure independent of whatever SenseCAP's own pipeline does internally, and degrades the same way as everything else here: if either input is missing this cycle (or humidity is zero, which the formula can't handle), `dewptf` is simply omitted from that upload.
 
 ## Sharing a host with the poller
 
