@@ -38,7 +38,7 @@ poll_interval_seconds = 360
 
 `poll_interval_seconds` must be at least 360 (6 minutes) — `config.py` refuses to start the daemon otherwise, and the installer's prompt enforces the same minimum.
 
-## Running it
+## Installing it
 
 Install it (Ubuntu 26 Server or any systemd-based Debian/Ubuntu host):
 
@@ -48,7 +48,9 @@ sudo bash daemons/poller/installer/install.sh
 
 This creates an unprivileged `sensecap` system account, deploys `daemons/include` and `daemons/poller` to `/opt/sensecap-weather`, prompts for your Device EUI / API ID / API Key / polling interval, writes `poller.ini`, and installs + starts a systemd service (`sensecap-poller`). Run `sudo bash daemons/poller/installer/uninstall.sh` to remove all of that again (see the comment header in each script for the full list of options, including non-interactive flags for scripted installs).
 
-Run it in the foreground without installing (e.g. for local development, or on macOS — nothing in `poller.py` itself is Linux-specific, it's pure standard library), from a checkout of this repo:
+## Running from the command line
+
+`poller.py` can also be run directly with `python3`, without installing — for local development, for a one-off test of your credentials/connectivity before committing to a full install, or on a platform the installer doesn't target (e.g. macOS: nothing in `poller.py` itself is Linux-specific, it's pure standard library):
 
 ```
 SENSECAP_POLLER_CONFIG=/path/to/poller.ini \
@@ -57,9 +59,21 @@ SENSECAP_POLLER_STATUS_DIR=/tmp/sensecap-poller-status \
 python3 daemons/poller/src/poller.py
 ```
 
-`SENSECAP_POLLER_LOG_DIR`/`SENSECAP_POLLER_STATUS_DIR` aren't optional here: the default log directory (`/var/log/sensecap-weather`) is only writable once `install.sh` has created and `chown`ed it as root — `/var/log` itself isn't writable by an unprivileged account on Ubuntu *or* macOS, so an un-installed, non-root run needs to point somewhere it can actually write (both directories are created automatically if missing). The default status directory (`/var/tmp`) is world-writable on both platforms, so overriding it isn't required, just convenient for keeping a local run's files together.
+Environment variables `poller.py` (and `status_report.py`, which reads back what it wrote) consult:
 
-Add `--once` to poll exactly one time and exit, instead of looping forever — useful for verifying credentials/connectivity without waiting out a full poll interval.
+| Variable | Purpose | Default | Required for an un-installed run? |
+|---|---|---|---|
+| `SENSECAP_POLLER_CONFIG` | Path to `poller.ini` (see "Configuration" above) | `/etc/sensecap-weather/poller.ini` | Yes, unless you happen to have valid credentials at that exact path already |
+| `SENSECAP_POLLER_LOG_DIR` | Directory `sensecap-poller.log` (and its daily-rotated siblings) are written to | `/var/log/sensecap-weather` | Yes — `/var/log` isn't writable by an unprivileged account on Ubuntu *or* macOS, so a non-root, non-installed run needs to point somewhere it can actually write; the directory is created automatically if missing |
+| `SENSECAP_POLLER_STATUS_DIR` | Directory `sensecap-poller.status.json` is written to | `/var/tmp` | No — `/var/tmp` is world-writable on both platforms, so overriding this is only for convenience (e.g. keeping a local run's files together in one scratch directory), not a requirement |
+
+None of the three has any effect on an *installed* run — the systemd unit (`sensecap-poller.service`) sets `SENSECAP_POLLER_CONFIG` itself and never sets the other two, so an installed poller always uses the real `/var/log/sensecap-weather` and `/var/tmp`, which `install.sh` has already made writable by the `sensecap` account.
+
+Command-line arguments:
+
+| Argument | Effect |
+|---|---|
+| `--once` | Poll exactly one time and exit, instead of looping forever. Useful for verifying credentials/connectivity without waiting out a full poll interval. Not used by the systemd unit. |
 
 ## Controlling the daemon
 

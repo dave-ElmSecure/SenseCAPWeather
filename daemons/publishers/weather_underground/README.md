@@ -38,7 +38,7 @@ check_interval_seconds = 60
 
 `station_id`/`station_key` come from your Weather Underground PWS dashboard (register a station, then see its Station ID/Station Key under https://www.wunderground.com/member/devices). `check_interval_seconds` must be at least 10 — `config.py` refuses to start the daemon otherwise. Unlike the poller's 360-second minimum (a real upstream-API rate-limiting concern), this is just a sanity floor: checking the data file is a cheap local file read, not a network call, so it can safely run far more often than the poller itself ever writes a new reading — a check simply finds nothing new most of the time.
 
-## Running it
+## Installing it
 
 Install it (Ubuntu 26 Server or any systemd-based Debian/Ubuntu host):
 
@@ -48,7 +48,9 @@ sudo bash daemons/publishers/weather_underground/installer/install.sh
 
 This creates an unprivileged `sensecap` system account, deploys `daemons/include` and `daemons/publishers/weather_underground` to `/opt/sensecap-weather`, prompts for your Weather Underground Station ID / Station Key / check interval, writes `wu_publisher.ini`, and installs + starts a systemd service (`sensecap-wu-publisher`). If the SenseCAP Poller is already installed on this host, its shared resources (the `sensecap` account, `/opt/sensecap-weather`, `/etc/sensecap-weather`, `/var/log/sensecap-weather`) are reused rather than duplicated — see "Sharing a host with the poller" below. Run `sudo bash daemons/publishers/weather_underground/installer/uninstall.sh` to remove all of that again (see the comment header in each script for the full list of options, including non-interactive flags for scripted installs).
 
-Run it in the foreground without installing (e.g. for local development, or on macOS — nothing in `publisher.py` itself is Linux-specific, it's pure standard library), from a checkout of this repo:
+## Running from the command line
+
+`publisher.py` can also be run directly with `python3`, without installing — for local development, for a one-off test of your Weather Underground credentials before committing to a full install, or on a platform the installer doesn't target (e.g. macOS: nothing in `publisher.py` itself is Linux-specific, it's pure standard library):
 
 ```
 SENSECAP_WU_PUBLISHER_CONFIG=/path/to/wu_publisher.ini \
@@ -57,9 +59,23 @@ SENSECAP_WU_PUBLISHER_STATUS_DIR=/tmp/sensecap-wu-publisher-status \
 python3 daemons/publishers/weather_underground/src/publisher.py
 ```
 
-Same reasoning as the poller's equivalent env vars: `SENSECAP_WU_PUBLISHER_LOG_DIR` is required for any non-root/non-installed run (the default, `/var/log/sensecap-weather`, is only writable once `install.sh` has created and `chown`ed it as root); `SENSECAP_WU_PUBLISHER_STATUS_DIR` defaults to the world-writable `/var/tmp`, so overriding it isn't required, just convenient for keeping a local run's files together. There's no equivalent override for the data file it watches — `/var/tmp/SenseCAP.data` is a fixed path shared with the poller (see "What it watches" below), so a local test run needs an actual file there (e.g. run the poller against the same `/var/tmp`, or drop a hand-written file in that shape).
+Environment variables `publisher.py` (and `status_report.py`, which reads back what it wrote) consult:
 
-Add `--once` to check the data file exactly one time and exit, instead of looping forever — useful for verifying credentials/connectivity without waiting out a full check interval.
+| Variable | Purpose | Default | Required for an un-installed run? |
+|---|---|---|---|
+| `SENSECAP_WU_PUBLISHER_CONFIG` | Path to `wu_publisher.ini` (see "Configuration" above) | `/etc/sensecap-weather/wu_publisher.ini` | Yes, unless you happen to have valid credentials at that exact path already |
+| `SENSECAP_WU_PUBLISHER_LOG_DIR` | Directory `sensecap-wu-publisher.log` (and its daily-rotated siblings) are written to | `/var/log/sensecap-weather` | Yes — same reasoning as the poller's equivalent variable: `/var/log` isn't writable by an unprivileged account on Ubuntu *or* macOS, so a non-root, non-installed run needs to point somewhere it can actually write; the directory is created automatically if missing |
+| `SENSECAP_WU_PUBLISHER_STATUS_DIR` | Directory `sensecap-wu-publisher.status.json` *and* `sensecap-wu-publisher.published.json` (the last-published-reading marker — see "What it watches" below) are written to | `/var/tmp` | No — `/var/tmp` is world-writable on both platforms, so overriding this is only for convenience (e.g. keeping a local run's files together in one scratch directory), not a requirement |
+
+None of the three has any effect on an *installed* run — the systemd unit (`sensecap-wu-publisher.service`) sets `SENSECAP_WU_PUBLISHER_CONFIG` itself and never sets the other two, so an installed publisher always uses the real `/var/log/sensecap-weather` and `/var/tmp`, which `install.sh` has already made writable by the `sensecap` account.
+
+There is deliberately **no** environment variable to override the data file this daemon watches — unlike the three variables above, `/var/tmp/SenseCAP.data` is a fixed path shared with the poller (see "What it watches" below and `publisher.py`'s `DATA_FILE_PATH`), so the contract between the two daemons can't drift apart via a local override on just one side. A local test run without a real poller running needs an actual file at that path (e.g. run the poller against the same host, or drop a hand-written file of that shape into `/var/tmp/SenseCAP.data` yourself).
+
+Command-line arguments:
+
+| Argument | Effect |
+|---|---|
+| `--once` | Check the data file exactly one time and exit, instead of looping forever. Useful for verifying credentials/connectivity without waiting out a full check interval. Not used by the systemd unit. |
 
 ## Controlling the daemon
 
