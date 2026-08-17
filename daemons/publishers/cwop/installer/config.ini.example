@@ -1,0 +1,37 @@
+[cwop]
+# Your CWOP station ID. If you're not a licensed amateur-radio operator,
+# register one for free at https://www.wxqa.com/ (a "CW"/"DW"/"EW"/"FW"-
+# prefixed ID) — see daemons/publishers/cwop/README.md's "Station ID and
+# passcode". If you already have an FCC amateur-radio callsign, you can
+# use that instead.
+station_id = YOUR_STATION_ID
+
+# Login passcode for the APRS-IS network. Leave this as -1 for a
+# CWOP-issued, non-ham station ID (CWOP's documented convention — see the
+# README section above). If station_id above is a real amateur-radio
+# callsign, compute your own passcode with:
+#   python3 daemons/publishers/cwop/src/publisher.py --calc-passcode YOURCALL
+passcode = -1
+
+# Your station's fixed position, decimal degrees (south/west negative).
+# Every APRS weather report carries its position inline, so — unlike
+# Weather Underground, which looks a station's location up from its
+# registered ID — this needs to be filled in here to match wherever you
+# registered this same station ID/position on CWOP's own site.
+latitude = 0.0
+longitude = 0.0
+
+# The APRS-IS server to publish to. cwop.aprs.net is CWOP's own
+# recommended ingest point (a round-robin DNS name); this is here mainly
+# so a local test double can override it (see
+# daemons/publishers/cwop/README.md).
+host = cwop.aprs.net
+port = 14580
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum allowed value is 10 —
+# publisher.py refuses to start with anything lower. Like the WU
+# publisher's check_interval_seconds, this isn't rate-limiting a remote
+# API call — it's just how often a cheap local file read happens.
+check_interval_seconds = 300

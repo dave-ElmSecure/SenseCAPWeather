@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Poller daemon, and the SenseCAP Weather Underground Publisher daemon (see below) have code so far. Raspberry Pi standalone support is not yet started.
+The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Poller daemon, the SenseCAP Weather Underground Publisher daemon, and the SenseCAP CWOP Publisher daemon (see below) have code so far. Raspberry Pi standalone support is not yet started.
 
 ## Commands (Apache implementation)
 
@@ -45,13 +45,14 @@ Also no third-party dependencies. Compliments (doesn't replace) the iOS app — 
 
 ## Commands (daemons implementation)
 
-Also no third-party dependencies. A separate, host-level component from the three platform targets above — Ubuntu 26 Server background services (not user-facing apps), living in `daemons/`, that poll SenseCAP and push to third-party weather aggregators. The poller (`daemons/poller/`) and the Weather Underground publisher (`daemons/publishers/weather_underground/`); see [daemons/README.md](daemons/README.md) for both, any further planned daemons, and the shared code (`daemons/include/`) they use.
+Also no third-party dependencies. A separate, host-level component from the three platform targets above — Ubuntu 26 Server background services (not user-facing apps), living in `daemons/`, that poll SenseCAP and push to third-party weather aggregators. The poller (`daemons/poller/`), the Weather Underground publisher (`daemons/publishers/weather_underground/`), and the CWOP publisher (`daemons/publishers/cwop/`); see [daemons/README.md](daemons/README.md) for all three, any further planned daemons, and the shared code (`daemons/include/`) they use.
 
-- Syntax-check: `python3 -m py_compile daemons/include/src/*.py daemons/poller/src/*.py daemons/publishers/weather_underground/src/*.py`
+- Syntax-check: `python3 -m py_compile daemons/include/src/*.py daemons/poller/src/*.py daemons/publishers/weather_underground/src/*.py daemons/publishers/cwop/src/*.py`
 - Run the poller in the foreground without installing, against a config file of your choice: `SENSECAP_POLLER_CONFIG=/path/to/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log python3 daemons/poller/src/poller.py` — add `--once` to poll a single time and exit rather than looping. `SENSECAP_POLLER_LOG_DIR` is required for any non-root/non-installed run: the default (`/var/log/sensecap-weather`) is only writable once `install.sh` has created and `chown`ed it as root.
 - Run the Weather Underground publisher the same way, against the poller's output file: `SENSECAP_WU_PUBLISHER_CONFIG=/path/to/wu_publisher.ini SENSECAP_WU_PUBLISHER_LOG_DIR=/tmp/log python3 daemons/publishers/weather_underground/src/publisher.py` — also takes `--once`. It watches the fixed path `/var/tmp/SenseCAP.data` (not configurable — see [daemons/publishers/weather_underground/README.md](daemons/publishers/weather_underground/README.md)'s "What it watches"), so a local run needs the poller (or a hand-written file of that shape) writing there.
-- Install either as a systemd service on Ubuntu 26 Server (creates an unprivileged `sensecap` account shared by both daemons, deploys to `/opt/sensecap-weather`, prompts for credentials/interval): `sudo bash daemons/poller/installer/install.sh` / `sudo bash daemons/publishers/weather_underground/installer/install.sh`. Reverse with the matching `uninstall.sh` in each daemon's `installer/` — each only removes its own files, only tearing down the shared account/directories once neither daemon is left installed.
-- Full layout, config format, output data file format, and scheduling rules are in [daemons/poller/README.md](daemons/poller/README.md); the publisher's unit-conversion table and data-file-watching rules are in [daemons/publishers/weather_underground/README.md](daemons/publishers/weather_underground/README.md).
+- Run the CWOP publisher the same way: `SENSECAP_CWOP_PUBLISHER_CONFIG=/path/to/cwop_publisher.ini SENSECAP_CWOP_PUBLISHER_LOG_DIR=/tmp/log python3 daemons/publishers/cwop/src/publisher.py` — also takes `--once`, plus `--calc-passcode CALLSIGN` to print an amateur-radio callsign's APRS-IS passcode and exit. It watches the same fixed `/var/tmp/SenseCAP.data` path as the WU publisher, but — unlike it — publishes over a raw APRS-IS TCP connection instead of HTTP (see [daemons/publishers/cwop/README.md](daemons/publishers/cwop/README.md)'s "Publishing protocol"), and needs the station's position in its own config (`latitude`/`longitude`) since APRS reports carry position inline rather than looking it up server-side the way Weather Underground does.
+- Install any of the three as a systemd service on Ubuntu 26 Server (creates an unprivileged `sensecap` account shared by all of them, deploys to `/opt/sensecap-weather`, prompts for credentials/interval): `sudo bash daemons/poller/installer/install.sh` / `sudo bash daemons/publishers/weather_underground/installer/install.sh` / `sudo bash daemons/publishers/cwop/installer/install.sh`. Reverse with the matching `uninstall.sh` in each daemon's `installer/` — each only removes its own files, only tearing down the shared account/directories once no sibling daemon is left installed.
+- Full layout, config format, output data file format, and scheduling rules are in [daemons/poller/README.md](daemons/poller/README.md); each publisher's unit-conversion table and data-file-watching rules are in [daemons/publishers/weather_underground/README.md](daemons/publishers/weather_underground/README.md) and [daemons/publishers/cwop/README.md](daemons/publishers/cwop/README.md) respectively.
 
 ## Project purpose
 
@@ -69,13 +70,14 @@ Separately from those three user-facing platform targets, `daemons/` (in
 progress, see [daemons/README.md](daemons/README.md)) holds Ubuntu 26
 Server background services with no UI of their own: the SenseCAP Poller
 polls SenseCAP on a schedule and writes the latest reading to a
-well-known file (`/var/tmp/SenseCAP.data`), and the Weather Underground
-Publisher (`daemons/publishers/weather_underground/`) reads that file and
-forwards it to Weather Underground via the PWS Upload Protocol — a
-producer/consumer split via a shared file on one host, not a client of any
-of the three platform targets above. Further weather-aggregator pusher
-daemons, if any, would follow the same pattern alongside it under
-`daemons/publishers/`.
+well-known file (`/var/tmp/SenseCAP.data`), and two publisher daemons read
+that file and forward it to third-party weather aggregators — the Weather
+Underground Publisher (`daemons/publishers/weather_underground/`) via the
+PWS Upload Protocol, and the CWOP Publisher (`daemons/publishers/cwop/`)
+to the Citizen Weather Observer Program over APRS-IS — a producer/consumer
+split via a shared file on one host, not a client of any of the three
+platform targets above. Further weather-aggregator pusher daemons, if any,
+would follow the same pattern alongside them under `daemons/publishers/`.
 
 Note: implementation order in this list doesn't imply a runtime dependency
 chain — Apache, iOS, and macOS are independent platform targets that each
