@@ -1,8 +1,0 @@
-[sensecap]
-api_id = <APP_ID>
-api_key = <API_KEY>
-host = https://sensecap.seeed.cc/openapi
-device_eui = <DEVICE_EUI>
-
-[poller]
-poll_interval_seconds = 360
