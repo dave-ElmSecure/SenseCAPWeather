@@ -17,10 +17,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="$(cd "$SCRIPT_DIR/../src" && pwd)"
 
 echo "== systemd service status =="
 systemctl status sensecap-poller --no-pager || true
 
 echo
 echo "== recorded daemon status =="
-python3 "$SCRIPT_DIR/status_report.py"
+python3 "$SRC_DIR/status_report.py"

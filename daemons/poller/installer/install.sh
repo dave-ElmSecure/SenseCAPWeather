@@ -217,11 +217,10 @@ mkdir -p "$INSTALL_DIR"
 log "Syncing daemons/ tree ..."
 rsync -a --delete "$SOURCE_DIR/daemons/" "$INSTALL_DIR/daemons/"
 
-chmod +x "$INSTALL_DIR"/daemons/poller/src/*.py "$INSTALL_DIR"/daemons/poller/src/*.sh
 chown -R root:root "$INSTALL_DIR"
 find "$INSTALL_DIR" -type d -exec chmod 755 {} +
 find "$INSTALL_DIR" -type f -exec chmod 644 {} +
-chmod 755 "$INSTALL_DIR"/daemons/poller/src/*.py "$INSTALL_DIR"/daemons/poller/src/*.sh
+chmod 755 "$INSTALL_DIR"/daemons/poller/src/*.py "$INSTALL_DIR"/daemons/poller/scripts/*.sh
 
 # ---------------------------------------------------------------------------
 # Config file — create from template, then prompt for (or take from flags)
@@ -342,4 +341,4 @@ echo "  Daemon directory: $INSTALL_DIR/daemons"
 echo "  Config file:      $CONFIG_FILE  (edit this if you haven't already, then: systemctl restart sensecap-poller)"
 echo "  Log file:         $LOG_DIR_PATH/sensecap-poller.log"
 echo "  Data file:        /var/tmp/SenseCAP.data (written after the first successful poll)"
-echo "  Status:            bash $INSTALL_DIR/daemons/poller/src/poller-status.sh"
+echo "  Status:            bash $INSTALL_DIR/daemons/poller/scripts/poller-status.sh"

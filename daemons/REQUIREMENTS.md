@@ -47,6 +47,7 @@ Each daemon shall implement a means of:
    5. Number of http requests failed
    6. Time since last successful http request
    7. Time since last failed request
+5. The scripts needed to effect these functions will be coded in a ```scripts``` directory.
 
 Scripts will be provided to carry out each of these functions.
 

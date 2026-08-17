@@ -11,7 +11,7 @@ See [REQUIREMENTS.md](REQUIREMENTS.md) for the formal requirements this implemen
   - `config.py` — loads/validates `poller.ini` (see "Configuration" below).
   - `sensecap_client.py` — builds and sends the `view_latest_telemetry_data` request, and finds the newest reading timestamp in the response. Mirrors `apache/cgi-bin/_common.py`'s approach to talking to SenseCAP (same auth scheme, same endpoint), reimplemented rather than shared, since the Apache CGI scripts and this daemon are independent runtime targets.
   - `status_report.py` — reads the persisted status file and prints a human-readable report; used by `poller-status.sh`.
-  - `poller-start.sh` / `poller-stop.sh` / `poller-restart.sh` / `poller-status.sh` — thin control scripts (see "Controlling the daemon" below).
+- `scripts/` — `poller-start.sh` / `poller-stop.sh` / `poller-restart.sh` / `poller-status.sh`, the control scripts (see "Controlling the daemon" below). Kept separate from `src/` since these aren't part of the daemon process itself — they're operator-facing entry points that call into it.
 - `installer/` — install/uninstall scripts and the templates they use:
   - `install.sh` / `uninstall.sh`
   - `config.ini.example` — template `poller.ini`.
@@ -63,7 +63,7 @@ Add `--once` to poll exactly one time and exit, instead of looping forever — u
 
 ## Controlling the daemon
 
-Once installed, `daemons/poller/src/`'s four control scripts wrap the systemd service:
+Once installed, `daemons/poller/scripts/`'s four control scripts wrap the systemd service:
 
 - `poller-start.sh` / `poller-stop.sh` / `poller-restart.sh` — thin `systemctl start|stop|restart sensecap-poller` wrappers. Stopping sends `SIGTERM`, which `poller.py` catches to shut down promptly rather than waiting out the rest of the current poll interval.
 - `poller-status.sh` — prints both `systemctl status` (is the process running right now) and the daemon's own recorded metrics (last started, last error + detail, HTTP request counts, time since the last successful/failed request), the latter via `status_report.py` reading `/var/tmp/sensecap-poller.status.json` directly — so it still reports something useful even if the service isn't currently running.
