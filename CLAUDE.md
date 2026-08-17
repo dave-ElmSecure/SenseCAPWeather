@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation, the iOS app, the macOS app, and the watchOS app (see below) have code so far. Raspberry Pi standalone support is not yet started.
+The Apache implementation, the iOS app, the macOS app, the watchOS app, and the SenseCAP Poller daemon (see below) have code so far. Raspberry Pi standalone support and the weather-aggregator pusher daemon(s) are not yet started.
 
 ## Commands (Apache implementation)
 
@@ -43,6 +43,15 @@ Also no third-party dependencies. Compliments (doesn't replace) the iOS app — 
 - Compile-check the iOS target (which pulls in the watch target as an embedded dependency): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` (same `-destination`-not-`-sdk` reasoning as above).
 - Full architecture notes, what's different from iOS, and the WatchConnectivity pairing story are in [watchos/README.md](watchos/README.md).
 
+## Commands (daemons implementation)
+
+Also no third-party dependencies. A separate, host-level component from the three platform targets above — Ubuntu 26 Server background services (not user-facing apps), living in `daemons/`, that poll SenseCAP and (eventually) push to third-party weather aggregators. Currently just the poller (`daemons/poller/`); see [daemons/README.md](daemons/README.md) for the rest of the planned daemons and the shared code (`daemons/include/`) they use.
+
+- Syntax-check: `python3 -m py_compile daemons/include/src/*.py daemons/poller/src/*.py`
+- Run the poller in the foreground without installing, against a config file of your choice: `SENSECAP_POLLER_CONFIG=/path/to/poller.ini python3 daemons/poller/src/poller.py` — add `--once` to poll a single time and exit rather than looping.
+- Install as a systemd service on Ubuntu 26 Server (creates an unprivileged `sensecap` account, deploys to `/opt/sensecap-weather`, prompts for credentials/polling interval): `sudo bash daemons/poller/installer/install.sh`. Reverse with `sudo bash daemons/poller/installer/uninstall.sh`.
+- Full layout, config format, output data file format, and scheduling rules are in [daemons/poller/README.md](daemons/poller/README.md).
+
 ## Project purpose
 
 A multi-platform application that pulls weather data from the SenseCap Portal (https://sensecap.seeed.cc/portal/) and displays it, using the SenseCAP HTTP APIs documented at https://sensecap-docs.seeed.cc/introduction.html (device data API: https://sensecap-docs.seeed.cc/device_data.html).
@@ -54,6 +63,15 @@ Three platform targets are planned, to be implemented in this order:
 1. **Apache Web Server** (macOS and Raspberry Pi) — in progress, in `apache/`. See below.
 2. **Standalone application** for macOS (in progress, in `macos/`. See below) and Raspberry Pi (later).
 3. **Swift app** for iOS (iPhone and iPad) — in progress, in `ios/`. See below. Complimented by a **watchOS app** (in progress, in `watchos/`. See below) — not a fourth independent target so much as a satellite of this one; see the note below.
+
+Separately from those three user-facing platform targets, `daemons/` (in
+progress, see [daemons/README.md](daemons/README.md)) holds Ubuntu 26
+Server background services with no UI of their own: the SenseCAP Poller
+polls SenseCAP on a schedule and writes the latest reading to a
+well-known file (`/var/tmp/SenseCAP.data`), and planned pusher daemon(s)
+will read that file and forward it to third-party weather aggregators
+(e.g. Weather Underground) — a producer/consumer split via a shared file
+on one host, not a client of any of the three platform targets above.
 
 Note: implementation order in this list doesn't imply a runtime dependency
 chain — Apache, iOS, and macOS are independent platform targets that each

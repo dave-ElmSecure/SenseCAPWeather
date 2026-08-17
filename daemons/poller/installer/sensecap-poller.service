@@ -1,0 +1,35 @@
+[Unit]
+Description=SenseCAP Weather Poller daemon
+Documentation=file:///opt/sensecap-weather/daemons/poller/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Placeholders below (@@...@@) are substituted by install.sh at install
+# time; this file is not usable as-is without running the installer.
+User=@@SERVICE_USER@@
+Group=@@SERVICE_GROUP@@
+Environment=SENSECAP_POLLER_CONFIG=@@CONFIG_PATH@@
+WorkingDirectory=@@INSTALL_DIR@@/daemons/poller/src
+ExecStart=/usr/bin/python3 @@INSTALL_DIR@@/daemons/poller/src/poller.py
+
+# Restart on crash, but not in a tight loop if something is persistently
+# broken (e.g. bad credentials) — RestartSec gives poll_interval-scale
+# breathing room, and poller.py itself already retries individual failed
+# polls internally without exiting, so a systemd-level restart here means
+# the process itself died unexpectedly, not just a failed poll.
+Restart=on-failure
+RestartSec=30s
+
+# Hardening: this daemon only needs to read its config file, make outbound
+# HTTPS requests, and write its log/status/data files — no reason to allow
+# more than that.
+NoNewPrivileges=true
+PrivateTmp=false
+ProtectSystem=strict
+ReadWritePaths=/var/tmp /var/log/sensecap-weather
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
