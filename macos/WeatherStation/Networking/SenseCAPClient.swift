@@ -32,9 +32,14 @@ actor SenseCAPClient {
     private let host = "https://sensecap.seeed.cc/openapi"
     private let credentials: Credentials
     private let isoFormatter: ISO8601DateFormatter
+    private let urlSession: URLSession
 
-    init(credentials: Credentials) {
+    /// `urlSession` defaults to `.shared` for every real caller; tests
+    /// inject a session backed by a stub `URLProtocol` so the request-
+    /// building/response-parsing code above can be exercised offline.
+    init(credentials: Credentials, urlSession: URLSession = .shared) {
         self.credentials = credentials
+        self.urlSession = urlSession
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         self.isoFormatter = formatter
@@ -90,7 +95,14 @@ actor SenseCAPClient {
     /// the dashboard's title bar.
     func fetchDeviceInfo() async throws -> DeviceInfo {
         let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
+        return try Self.parseDeviceInfo(from: data, deviceEUI: credentials.deviceEUI)
+    }
 
+    /// Parses a `view_devices` response body into a `DeviceInfo` — pulled
+    /// out of `fetchDeviceInfo()` as a pure function (no network, no actor
+    /// isolation needed) so it can be unit tested directly against crafted
+    /// JSON, independent of `postFetch()`'s actual request/response cycle.
+    static func parseDeviceInfo(from data: Data, deviceEUI: String) throws -> DeviceInfo {
         guard
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let code = root["code"] as? String
@@ -104,7 +116,7 @@ actor SenseCAPClient {
             let devices = root["data"] as? [[String: Any]],
             let first = devices.first
         else {
-            throw SenseCAPError.api("SenseCAP has no device record for \(credentials.deviceEUI)")
+            throw SenseCAPError.api("SenseCAP has no device record for \(deviceEUI)")
         }
         guard
             let position = first["position"] as? [String: Any],
@@ -204,7 +216,7 @@ actor SenseCAPClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await urlSession.data(for: request)
         } catch let urlError as URLError where urlError.code == .cancelled {
             // Rethrow as Swift's own cancellation signal rather than
             // wrapping in .network — a cancelled request (e.g. a

@@ -16,6 +16,7 @@ All commands assume the repo root as cwd. No third-party packages are required �
   ```
   QUERY_STRING="device_eui=2CF7F1C0XXXXXXXX" python3 apache/cgi-bin/view_latest_telemetry_data.py
   ```
+- Run the unit tests (stdlib `unittest`, no third-party test packages): `python3 -m unittest discover -s apache/tests -v`
 - Full local Apache setup/reload steps (macOS httpd vs Raspberry Pi apache2) are in [apache/README.md](apache/README.md).
 
 ## Commands (iOS implementation)
@@ -24,6 +25,7 @@ No third-party dependencies (Apple frameworks only, no CocoaPods/SPM packages).
 
 - Regenerate the Xcode project after editing `ios/project.yml` (requires `brew install xcodegen` once): `cd ios && xcodegen generate` — this project now also defines the embedded watchOS companion target (see "Commands (watchOS implementation)" below), so this is the one `xcodegen generate` for both.
 - Compile-check from the command line: `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`. Use `-destination`, not a plain `-sdk` override — since the `WeatherStation` target now embeds a watchOS dependency, a bare `-sdk` forces both targets to resolve into the same platform's build directory and fails with a "Multiple commands produce ... WeatherStation.app" error.
+- Run the `WeatherStationTests` unit test target (XCTest, no third-party test packages): `xcodebuild -project ios/WeatherStation.xcodeproj -scheme WeatherStation -destination 'platform=iOS Simulator,name=iPhone 17' test`. Omit `CODE_SIGNING_ALLOWED=NO` here — an unsigned test bundle can't read/write the Keychain, which `KeychainStoreTests`/`CredentialsStoreTests` need; Simulator automatic signing needs no paid account.
 - Full setup/architecture notes are in [ios/README.md](ios/README.md).
 
 ## Commands (macOS implementation)
@@ -32,6 +34,7 @@ Also no third-party dependencies. A native port of the iOS app (see below) — m
 
 - Regenerate the Xcode project after editing `macos/project.yml`: `cd macos && xcodegen generate`
 - Compile-check from the command line: `xcodebuild -project macos/WeatherStation.xcodeproj -target WeatherStation -sdk macosx CODE_SIGNING_ALLOWED=NO build`
+- Run the `WeatherStationTests` unit test target: `xcodebuild -project macos/WeatherStation.xcodeproj -scheme WeatherStation -sdk macosx test` (also omit `CODE_SIGNING_ALLOWED=NO`, same Keychain reasoning as iOS above).
 - Full setup/architecture notes, and what's different from iOS, are in [macos/README.md](macos/README.md).
 
 ## Commands (watchOS implementation)
@@ -41,6 +44,7 @@ Also no third-party dependencies. Complements (doesn't replace) the iOS app — 
 - Regenerate the Xcode project after editing `ios/project.yml` (which now includes the `WeatherStation Watch App` target): `cd ios && xcodegen generate` — same command as the iOS section above, since it's the same project.
 - Compile-check the watch target from the command line: `xcodebuild -project ios/WeatherStation.xcodeproj -target "WeatherStation Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build`. Use `-destination` here, not a plain `-sdk` override — an explicit `-sdk` on a target with cross-platform dependencies forces *every* target in the graph (including this one) to resolve into the same platform's build directory, which fails with "Multiple commands produce ... WeatherStation.app", and separately makes the watch target's asset catalog require a watchOS Simulator runtime installed locally just to compile a device build. `-destination` avoids both problems.
 - Compile-check the iOS target (which pulls in the watch target as an embedded dependency): `xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` (same `-destination`-not-`-sdk` reasoning as above).
+- Run the `WeatherStation Watch AppTests` unit test target: `xcodebuild -project ios/WeatherStation.xcodeproj -scheme "WeatherStation Watch App" -destination 'platform=watchOS Simulator,name=Apple Watch Series 9 (45mm),OS=10.5' test` (any installed watchOS Simulator satisfying the 10.0 deployment target works; adjust the device/OS to what's installed locally). `SenseCAPClient.fetchDeviceInfo()`'s one POST call is tested via its extracted `parseDeviceInfo(from:deviceEUI:)` rather than end-to-end — see `watchos/WeatherStationTests/Support/MockURLProtocol.swift`'s doc comment for why (the watchOS Simulator's URL loading system doesn't route POST-with-body requests through a custom `URLProtocol`, unlike iOS/macOS).
 - Full architecture notes, what's different from iOS, and the WatchConnectivity pairing story are in [watchos/README.md](watchos/README.md).
 
 ## Commands (daemons implementation)
@@ -48,6 +52,13 @@ Also no third-party dependencies. Complements (doesn't replace) the iOS app — 
 Also no third-party dependencies. A separate, host-level component from the three platform targets above — Ubuntu 26 Server background services (not user-facing apps), living in `daemons/`, that poll SenseCAP and push to third-party weather aggregators. The poller (`daemons/poller/`), the Weather Underground publisher (`daemons/publishers/weather_underground/`), and the CWOP publisher (`daemons/publishers/cwop/`); see [daemons/README.md](daemons/README.md) for all three, any further planned daemons, and the shared code (`daemons/include/`) they use.
 
 - Syntax-check: `python3 -m py_compile daemons/include/src/*.py daemons/poller/src/*.py daemons/publishers/weather_underground/src/*.py daemons/publishers/cwop/src/*.py`
+- Run the unit tests (stdlib `unittest`, one invocation per daemon since each has its own `tests/` dir):
+  ```
+  python3 -m unittest discover -s daemons/include/tests -v
+  python3 -m unittest discover -s daemons/poller/tests -v
+  python3 -m unittest discover -s daemons/publishers/weather_underground/tests -v
+  python3 -m unittest discover -s daemons/publishers/cwop/tests -v
+  ```
 - Run the poller in the foreground without installing, against a config file of your choice: `SENSECAP_POLLER_CONFIG=/path/to/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log python3 daemons/poller/src/poller.py` — add `--once` to poll a single time and exit rather than looping. `SENSECAP_POLLER_LOG_DIR` is required for any non-root/non-installed run: the default (`/var/log/sensecap-weather`) is only writable once `install.sh` has created and `chown`ed it as root.
 - Run the Weather Underground publisher the same way, against the poller's output file: `SENSECAP_WU_PUBLISHER_CONFIG=/path/to/wu_publisher.ini SENSECAP_WU_PUBLISHER_LOG_DIR=/tmp/log python3 daemons/publishers/weather_underground/src/publisher.py` — also takes `--once`. It watches the fixed path `/var/tmp/SenseCAP.data` (not configurable — see [daemons/publishers/weather_underground/README.md](daemons/publishers/weather_underground/README.md)'s "What it watches"), so a local run needs the poller (or a hand-written file of that shape) writing there.
 - Run the CWOP publisher the same way: `SENSECAP_CWOP_PUBLISHER_CONFIG=/path/to/cwop_publisher.ini SENSECAP_CWOP_PUBLISHER_LOG_DIR=/tmp/log python3 daemons/publishers/cwop/src/publisher.py` — also takes `--once`, plus `--calc-passcode CALLSIGN` to print an amateur-radio callsign's APRS-IS passcode and exit. It watches the same fixed `/var/tmp/SenseCAP.data` path as the WU publisher, but — unlike it — publishes over a raw APRS-IS TCP connection instead of HTTP (see [daemons/publishers/cwop/README.md](daemons/publishers/cwop/README.md)'s "Publishing protocol"), and needs the station's position in its own config (`latitude`/`longitude`) since APRS reports carry position inline rather than looking it up server-side the way Weather Underground does.

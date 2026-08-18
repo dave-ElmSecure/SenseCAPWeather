@@ -30,6 +30,14 @@ enum OpenMeteoForecastError: LocalizedError {
 /// don't need to know which source produced them.
 actor OpenMeteoForecastClient {
     private let host = "https://api.open-meteo.com/v1/forecast"
+    private let urlSession: URLSession
+
+    /// `urlSession` defaults to `.shared` for every real caller; tests
+    /// inject a session backed by a stub `URLProtocol` so the request-
+    /// building/response-parsing code below can be exercised offline.
+    init(urlSession: URLSession = .shared) {
+        self.urlSession = urlSession
+    }
 
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         let data = try await fetch(query: [
@@ -165,7 +173,7 @@ actor OpenMeteoForecastClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await urlSession.data(for: request)
         } catch let urlError as URLError where urlError.code == .cancelled {
             // See SenseCAPClient.send()'s matching catch — a superseded
             // request isn't a real failure, so rethrow Swift's own

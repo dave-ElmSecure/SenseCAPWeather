@@ -37,7 +37,7 @@ struct HistoryChartView: View {
     @State private var selectedDate: Date?
 
     private var client: SenseCAPClient? {
-        credentialsStore.credentials.map(SenseCAPClient.init)
+        credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
 
     private let airQualityClient = AirQualityClient()

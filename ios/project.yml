@@ -49,6 +49,25 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: true
+    scheme:
+      testTargets:
+        - WeatherStationTests
+
+  WeatherStationTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: WeatherStationTests
+    dependencies:
+      - target: WeatherStation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.tests
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 439DFSB44F
+        GENERATE_INFOPLIST_FILE: true
 
   WeatherStation Watch App:
     type: application
@@ -77,3 +96,29 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: true
         ENABLE_ON_DEMAND_RESOURCES: false
+    scheme:
+      testTargets:
+        - WeatherStation Watch AppTests
+
+  WeatherStation Watch AppTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../watchos/WeatherStationTests
+    dependencies:
+      - target: WeatherStation Watch App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.watchkitapp.tests
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 439DFSB44F
+        GENERATE_INFOPLIST_FILE: true
+        # xcodegen infers TEST_HOST from the host target's Xcode target name
+        # ("WeatherStation Watch App"), but that target's own PRODUCT_NAME is
+        # overridden to "WeatherStation" (matching the iOS app's, per
+        # WKCompanionAppBundleIdentifier conventions) — so the inferred path
+        # is wrong and must be set explicitly here to match the real product.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WeatherStation.app/WeatherStation"
+        BUNDLE_LOADER: "$(TEST_HOST)"

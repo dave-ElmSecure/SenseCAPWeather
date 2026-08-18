@@ -32,6 +32,7 @@ actor NWSClient {
     private let host = "https://api.weather.gov"
     // NWS asks API consumers to identify themselves; mirrors _forecast.py's USER_AGENT.
     private let userAgent = "WeatherStationApp-iOS/1.0 (self-hosted personal weather dashboard)"
+    private let urlSession: URLSession
 
     // Instance property, not static — ISO8601DateFormatter isn't Sendable,
     // so under Swift 6 strict concurrency it needs to live inside this
@@ -41,6 +42,13 @@ actor NWSClient {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
+
+    /// `urlSession` defaults to `.shared` for every real caller; tests
+    /// inject a session backed by a stub `URLProtocol` so the request-
+    /// building/response-parsing code below can be exercised offline.
+    init(urlSession: URLSession = .shared) {
+        self.urlSession = urlSession
+    }
 
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         let urls = try await gridURLs(latitude: latitude, longitude: longitude)
@@ -171,7 +179,7 @@ actor NWSClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await urlSession.data(for: request)
         } catch let urlError as URLError where urlError.code == .cancelled {
             // See SenseCAPClient.send()'s matching catch — a superseded
             // request isn't a real failure, so rethrow Swift's own

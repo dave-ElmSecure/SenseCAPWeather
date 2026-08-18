@@ -137,3 +137,19 @@ that made `.id(theme)` necessary there. `.navigationSubtitle` (used for the
 device name under the dashboard's title) is native to macOS — it shows up
 right in the window's own title bar as "SenseCAP Weather – \<device
 name\>", no extra work needed.
+
+## Unit tests
+
+`WeatherStationTests/` mirrors `ios/WeatherStationTests/` almost exactly —
+same layout, same `MockURLProtocol`-backed networking tests — since the
+underlying `Models`/`Networking`/`Formatting` code it exercises is itself
+byte-for-byte identical to iOS's (see "Relationship to the iOS app" above).
+There's no `WatchConnectivityManagerTests` here (macOS has no `Connectivity/`
+directory — see [ios/README.md](../ios/README.md)'s "Apple Watch companion").
+
+Run the suite:
+```
+xcodebuild -project macos/WeatherStation.xcodeproj -scheme WeatherStation -sdk macosx test
+```
+Don't pass `CODE_SIGNING_ALLOWED=NO` here — same Keychain reasoning as iOS's
+equivalent command.

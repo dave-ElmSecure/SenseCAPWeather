@@ -17,8 +17,17 @@ import Foundation
 /// pull-to-refresh racing the initial load) doesn't trigger a pointless
 /// retry against the fallback too.
 actor ForecastService {
-    private let nwsClient = NWSClient()
-    private let openMeteoClient = OpenMeteoForecastClient()
+    private let nwsClient: NWSClient
+    private let openMeteoClient: OpenMeteoForecastClient
+
+    /// `urlSession` defaults to `.shared` for every real caller (passed
+    /// through to both wrapped clients); tests inject a session backed by a
+    /// stub `URLProtocol` so the NWS-then-Open-Meteo fallback logic above
+    /// can be exercised offline.
+    init(urlSession: URLSession = .shared) {
+        nwsClient = NWSClient(urlSession: urlSession)
+        openMeteoClient = OpenMeteoForecastClient(urlSession: urlSession)
+    }
 
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         do {

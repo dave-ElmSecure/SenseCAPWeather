@@ -11,3 +11,19 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 ## Shared code
 
 [`include/`](include/README.md) has logging (`daemon_logging.py`), status reporting (`daemon_status.py`), and a logged-HTTP-request helper (`http_client.py`) shared by every daemon above — see its README for details.
+
+## Unit tests
+
+Each of `include/`, `poller/`, `publishers/weather_underground/`, and
+`publishers/cwop/` has its own `tests/` directory (stdlib `unittest`, no
+third-party test packages), importing that component's `src/` the same way
+the daemon itself does. Network calls are stubbed via
+`unittest.mock.patch`/`mock.patch.object`, and file-based state (data files,
+status files, log files) is exercised against `tempfile.TemporaryDirectory()`
+rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all four suites:
+```
+python3 -m unittest discover -s daemons/include/tests -v
+python3 -m unittest discover -s daemons/poller/tests -v
+python3 -m unittest discover -s daemons/publishers/weather_underground/tests -v
+python3 -m unittest discover -s daemons/publishers/cwop/tests -v
+```

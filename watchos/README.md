@@ -268,3 +268,32 @@ Settings, gets its own icon on the watch face, etc.), unlike the macOS case
 where "the same app on another of your platforms" was the point — and,
 unlike macOS, this one actually *is* declared as belonging to the iOS app,
 via embedding (see "Embedded target" above) rather than independence.
+
+## Unit tests
+
+`WeatherStationTests/` (built as the `WeatherStation Watch AppTests` target,
+embedded in `ios/WeatherStation.xcodeproj` the same way the watch app itself
+is — see "Embedded target" above) mirrors this app's trimmed scope: no
+`Networking/NWSClientTests`/`OpenMeteoForecastClientTests`/
+`ForecastServiceTests` (this app has neither client), no
+`Models/ForecastTests`/`HistoryRangeTests` (no `Forecast.swift`/history
+screen here either). `WatchConnectivityManagerTests` is more substantial than
+iOS's own — unlike the sending half, this receiving half's
+`applyContext(_:)` is reachable via the public `WCSessionDelegate` method it
+wraps, so its context-validation logic is genuinely tested rather than just
+smoke-tested.
+
+`SenseCAPClient.fetchDeviceInfo()`'s one POST call (`view_devices`) is
+tested via its extracted, pure `parseDeviceInfo(from:deviceEUI:)` rather than
+end-to-end through `MockURLProtocol` — see
+`WeatherStationTests/Support/MockURLProtocol.swift`'s doc comment: the
+watchOS Simulator's URL loading system doesn't route a POST request carrying
+an `httpBody` through a custom `URLProtocol` the way iOS/macOS do (confirmed
+empirically — GET requests are intercepted fine). The same `fetchDeviceInfo`
+code is exercised end-to-end by iOS's and macOS's own test suites instead.
+
+Run the suite (swap the device/OS for whatever watchOS Simulator you have
+installed, as long as it satisfies the 10.0 deployment target):
+```
+xcodebuild -project ios/WeatherStation.xcodeproj -scheme "WeatherStation Watch App" -destination 'platform=watchOS Simulator,name=Apple Watch Series 9 (45mm),OS=10.5' test
+```

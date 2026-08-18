@@ -37,7 +37,7 @@ struct ForecastView: View {
     private let airQualityClient = AirQualityClient()
 
     private var client: SenseCAPClient? {
-        credentialsStore.credentials.map(SenseCAPClient.init)
+        credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
 
     var body: some View {

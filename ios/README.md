@@ -295,3 +295,27 @@ this app's saved credentials to the watch over `WatchConnectivity` whenever
 `CredentialsStore`'s credentials change, since the watch app has no
 onboarding UI of its own — see `watchos/README.md`'s "Pairing" for the full
 mechanism.
+
+## Unit tests
+
+`WeatherStationTests/` (XCTest, no third-party test packages) mirrors
+`WeatherStation/`'s layout and covers `Formatting/`, `Models/`, and
+`Networking/` — `Views/` is intentionally not unit tested (no first-party way
+to unit test a SwiftUI view body without a snapshot/inspection library, which
+would violate the no-third-party-dependency rule). `SenseCAPClient`,
+`NWSClient`, `OpenMeteoForecastClient`, `AirQualityClient`, and
+`ForecastService` each take an injectable `urlSession:` parameter (defaulting
+to `.shared` for every real caller) so tests can exercise their actual
+request-building/response-parsing code offline, via the stub
+`Support/MockURLProtocol.swift`. `WatchConnectivityManagerTests` is limited
+to a smoke test — see its doc comment for why there's nothing more
+meaningful to assert without a real device pairing.
+
+Run the suite:
+```
+xcodebuild -project ios/WeatherStation.xcodeproj -scheme WeatherStation -destination 'platform=iOS Simulator,name=iPhone 17' test
+```
+Don't pass `CODE_SIGNING_ALLOWED=NO` here (unlike the plain compile-check
+command above) — an unsigned test bundle can't read/write the Simulator's
+Keychain, which `KeychainStoreTests`/`CredentialsStoreTests` need; automatic
+Simulator signing needs no paid developer account.

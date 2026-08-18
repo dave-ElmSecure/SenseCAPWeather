@@ -24,6 +24,14 @@ enum AirQualityError: LocalizedError {
 /// (see watchos/README.md).
 actor AirQualityClient {
     private let host = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    private let urlSession: URLSession
+
+    /// `urlSession` defaults to `.shared` for every real caller; tests
+    /// inject a session backed by a stub `URLProtocol` so the request-
+    /// building/response-parsing code below can be exercised offline.
+    init(urlSession: URLSession = .shared) {
+        self.urlSession = urlSession
+    }
 
     func fetchCurrent(latitude: Double, longitude: Double) async throws -> AirQualityReading {
         let data = try await fetch(query: [
@@ -69,7 +77,7 @@ actor AirQualityClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await urlSession.data(for: request)
         } catch let urlError as URLError where urlError.code == .cancelled {
             // See SenseCAPClient.send()'s matching catch — a superseded
             // request isn't a real failure, so rethrow Swift's own

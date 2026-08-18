@@ -35,3 +35,22 @@ targets:
         GENERATE_INFOPLIST_FILE: true
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: true
+    scheme:
+      testTargets:
+        - WeatherStationTests
+
+  WeatherStationTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: WeatherStationTests
+    dependencies:
+      - target: WeatherStation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.tests
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 439DFSB44F
+        GENERATE_INFOPLIST_FILE: true

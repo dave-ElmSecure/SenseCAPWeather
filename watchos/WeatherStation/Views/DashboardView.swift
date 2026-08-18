@@ -22,7 +22,7 @@ struct DashboardView: View {
     private let autoRefreshTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
 
     private var client: SenseCAPClient? {
-        credentialsStore.credentials.map(SenseCAPClient.init)
+        credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
 
     var body: some View {

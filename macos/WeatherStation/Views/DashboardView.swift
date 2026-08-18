@@ -44,7 +44,7 @@ struct DashboardView: View {
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
     private var client: SenseCAPClient? {
-        credentialsStore.credentials.map(SenseCAPClient.init)
+        credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
 
     var body: some View {

@@ -176,3 +176,16 @@ Each script is a normal CGI program, so it can be run directly by setting
 ```
 QUERY_STRING="device_eui=2CF7F1C0XXXXXXXX" python3 apache/cgi-bin/view_latest_telemetry_data.py
 ```
+
+## Unit tests
+
+`apache/tests/` holds a stdlib-`unittest` suite (no third-party test
+packages) covering every `_*.py` helper module and every endpoint script —
+network calls are stubbed via `unittest.mock.patch("urllib.request.urlopen")`,
+`apache/cache/` is never touched (a `tempfile.TemporaryDirectory()` stands in
+for it), and each endpoint script is driven end-to-end through a fake
+`QUERY_STRING` with `sys.stdout` captured, asserting on the emitted
+status/header lines and JSON/HTML body. Run the whole suite with:
+```
+python3 -m unittest discover -s apache/tests -v
+```
