@@ -146,16 +146,27 @@ section — each page keeps its own `NavigationStack`/title, the same way
 `DashboardView` was already structured before `HomeView` wrapped it in a
 pager.
 
-`ForecastView` mirrors `render_forecast_section()`: a wrapping grid of
-hourly cards (time, icon, temperature, precipitation chance) for the next
-24 hours, and the same kind of grid of daily cards (day name, icon,
-high/low, short description) for the next 7 days — both `LazyVGrid`s with
-`.adaptive` columns, same as the web's `.hourly-row`/`.daily-grid`, so
-hourly cards wrap onto additional rows instead of requiring horizontal
-scrolling. Both are fetched from the National Weather Service via
-`NWSClient` — free, no API key, US-only, same as the Python side. `NWSClient.fetchHourly()`/`fetchDaily()`
-mirror `get_hourly_forecast()`/`get_daily_forecast()` exactly, including
-the day/night period-pairing logic for daily highs/lows and the
+Unlike `render_forecast_section()` on the web (a standing 24-Hour Forecast
+row above the 7-Day Forecast, both always visible), `ForecastView` shows
+only the 7-day grid — daily cards (day name, icon, high/low, short
+description) in a `LazyVGrid` with `.adaptive` columns, same as the web's
+`.daily-grid`. **Tapping a day's card opens that day's own 24-hour
+breakdown in a sheet** (`DayHourlyForecastView`, styled like
+`HistoryChartView`'s modal — a `NavigationStack` with an inline title and a
+"Done" button), reusing `HourForecastCard`'s layout (time, icon,
+temperature, precipitation chance) for that day's own hours. The hourly
+data behind that sheet comes from the same `NWSClient.fetchHourly()` call
+`load()` already makes — just widened to `hours: 24 * 7` instead of the
+default 24, so tapping any of the 7 days can find its hours without a
+second network round trip; `hourlyPeriods(for:)` filters that array down
+to the tapped day via `Calendar.isDate(_:inSameDayAs:)`. NWS's own hourly
+forecast horizon is typically shorter than its 7-day outlook, so a day near
+the end of the week may have no hourly data at all — tapping one of those
+shows an alert ("No Forecast Available") instead of an empty sheet.
+
+`NWSClient.fetchHourly()`/`fetchDaily()` mirror
+`get_hourly_forecast()`/`get_daily_forecast()` in `_forecast.py` exactly,
+including the day/night period-pairing logic for daily highs/lows and the
 `shortForecast`-keyword-to-icon mapping (`WeatherIconKey.forCondition()`
 mirrors `_condition_icon()`, mapped onto SF Symbols instead of the web's
 hand-drawn SVGs). Both calls need the station's position, resolved via
@@ -164,12 +175,13 @@ Quality tile does — `ForecastView` fetches its own copy independently
 rather than sharing `DashboardView`'s, since the two are sibling pages, not
 parent/child.
 
-Each card also shows an AQI figure where Open-Meteo's forecast covers that
-period, from `AirQualityClient.fetchForecast()` (mirrors
-`get_air_quality_forecast()`) — fetched in its own `try?` alongside the NWS
-calls so an Open-Meteo failure degrades to "no AQI figures" rather than
-taking down the whole forecast screen, matching `render_forecast_section()`'s
-same isolation on the web. `AQIForecast.nearestHourlyAQI()`/`dailyAQI()`
+Each card — daily and hourly alike — also shows an AQI figure where
+Open-Meteo's forecast covers that period, from
+`AirQualityClient.fetchForecast()` (mirrors `get_air_quality_forecast()`)
+— fetched in its own `try?` alongside the NWS calls so an Open-Meteo
+failure degrades to "no AQI figures" rather than taking down the whole
+forecast screen, matching `render_forecast_section()`'s same isolation on
+the web. `AQIForecast.nearestHourlyAQI()`/`dailyAQI()`
 (`Models/AirQuality.swift`) mirror `nearest_hourly_aqi()`'s tolerance-based
 lookup for the hourly cards and the local-calendar-date bucketing for the
 daily cards — using the device's current timezone (`TimeZone.current`)

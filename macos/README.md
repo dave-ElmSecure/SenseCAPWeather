@@ -31,14 +31,16 @@ APIs that simply don't exist on macOS:
   modifier doesn't exist on macOS (typing with a physical keyboard has no
   on-screen-keyboard shift state to control). Uses `.formStyle(.grouped)`
   for a more native-looking Mac form.
-- **`DashboardView`/`HistoryChartView`**: `ToolbarItemPlacement.topBarTrailing`
-  doesn't exist on macOS — `.primaryAction`/`.confirmationAction` are the
-  cross-platform placements that land in the window toolbar's trailing
-  area. `HistoryChartView` also drops `.navigationBarTitleDisplayMode`
-  (iOS-only, no large-vs-inline title distinction in a sheet's title bar
-  here) and `.presentationDetents` (no visual effect on a macOS sheet,
-  which is a fixed-size modal window, not something that snaps to
-  fractions of the screen) in favor of an explicit `.frame`.
+- **`DashboardView`/`HistoryChartView`/`ForecastView`**:
+  `ToolbarItemPlacement.topBarTrailing` doesn't exist on macOS —
+  `.primaryAction`/`.confirmationAction` are the cross-platform placements
+  that land in the window toolbar's trailing area. `HistoryChartView` and
+  `ForecastView`'s day-detail sheet (`DayHourlyForecastView`) also drop
+  `.navigationBarTitleDisplayMode` (iOS-only, no large-vs-inline title
+  distinction in a sheet's title bar here) and `.presentationDetents` (no
+  visual effect on a macOS sheet, which is a fixed-size modal window, not
+  something that snaps to fractions of the screen) in favor of an explicit
+  `.frame`.
 
 Everything else — the data models, the networking layer, the unit
 conversions, the tile/badge/chart views, the theme picker, the Air Quality

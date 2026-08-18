@@ -1,13 +1,23 @@
 import SwiftUI
 
-/// The "Forecast" tab of HomeView — a 24-hour/7-day National Weather
-/// Service forecast, with an AQI figure on each card where Open-Meteo's
-/// forecast covers it. Mirrors render_forecast_section() in
+/// The "Forecast" tab of HomeView — a 7-day National Weather Service
+/// forecast, with an AQI figure on each card where Open-Meteo's forecast
+/// covers it. Mirrors render_forecast_section() in
 /// apache/cgi-bin/current_weather.py, laid out as its own screen (a tab
 /// alongside the dashboard) rather than a section below the tiles, mostly
 /// for parity with the iOS app this was ported from — this window has
 /// plenty of room for both, but splitting them keeps the two platforms'
 /// navigation structure, and this file, identical.
+///
+/// Unlike the web page (which shows a standing 24-Hour Forecast row above
+/// the 7-Day Forecast, both always visible), this screen shows only the
+/// 7-day grid — tap a day's card to see that day's own 24-hour breakdown in
+/// a sheet. The hourly data behind that comes from the same fetch as
+/// before, just widened to a full week (see `load()`) rather than a second
+/// network round trip per tap. NWS's own hourly forecast horizon is
+/// typically shorter than its 7-day outlook, so a day near the end of the
+/// week may have no hourly data at all — tapping one of those raises an
+/// alert instead of opening an empty sheet.
 struct ForecastView: View {
     @Environment(CredentialsStore.self) private var credentialsStore
 
@@ -16,6 +26,8 @@ struct ForecastView: View {
     @State private var aqiForecast = AQIForecast.empty
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var selectedDay: DailyForecastPeriod?
+    @State private var showingNoHourlyForecastAlert = false
 
     private let nwsClient = NWSClient()
     private let airQualityClient = AirQualityClient()
@@ -32,12 +44,11 @@ struct ForecastView: View {
                         Label("Forecast unavailable: \(errorMessage)", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
                             .font(.footnote)
-                    } else if isLoading && hourly.isEmpty && daily.isEmpty {
+                    } else if isLoading && daily.isEmpty {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.top, 60)
                     } else {
-                        hourlySection
                         dailySection
                     }
                 }
@@ -47,17 +58,11 @@ struct ForecastView: View {
             .navigationTitle("Forecast")
             .refreshable { await loadDetached() }
             .task { await loadDetached() }
-        }
-    }
-
-    private var hourlySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("24-Hour Forecast")
-                .font(.headline)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
-                ForEach(hourly) { hour in
-                    HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
-                }
+            .sheet(item: $selectedDay) { day in
+                DayHourlyForecastView(day: day, hours: hourlyPeriods(for: day), aqiForecast: aqiForecast)
+            }
+            .alert("No Forecast Available", isPresented: $showingNoHourlyForecastAlert) {
+                Button("OK", role: .cancel) {}
             }
         }
     }
@@ -68,9 +73,29 @@ struct ForecastView: View {
                 .font(.headline)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 10)], spacing: 10) {
                 ForEach(daily) { day in
-                    DayForecastCard(period: day, aqi: aqiForecast.dailyAQI(for: day.date))
+                    Button {
+                        selectDay(day)
+                    } label: {
+                        DayForecastCard(period: day, aqi: aqiForecast.dailyAQI(for: day.date))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    /// Hours from the widened weekly fetch (see `load()`) that fall on the
+    /// same calendar day as `day` — same same-day comparison every other
+    /// per-day grouping in this app uses.
+    private func hourlyPeriods(for day: DailyForecastPeriod) -> [HourlyForecastPeriod] {
+        hourly.filter { Calendar.current.isDate($0.time, inSameDayAs: day.date) }
+    }
+
+    private func selectDay(_ day: DailyForecastPeriod) {
+        if hourlyPeriods(for: day).isEmpty {
+            showingNoHourlyForecastAlert = true
+        } else {
+            selectedDay = day
         }
     }
 
@@ -91,7 +116,13 @@ struct ForecastView: View {
         defer { isLoading = false }
         do {
             let info = try await client.fetchDeviceInfo()
-            async let hourlyResult = nwsClient.fetchHourly(latitude: info.position.latitude, longitude: info.position.longitude)
+            // Widened to a full week — NWS's own hourly horizon is usually
+            // shorter than that, but asking for more than it has just
+            // returns whatever's available (see NWSClient.fetchHourly's
+            // .prefix(hours)) rather than erroring. This lets any of the
+            // 7-Day Forecast's cards show its own hourly breakdown without
+            // a second network round trip — see hourlyPeriods(for:).
+            async let hourlyResult = nwsClient.fetchHourly(latitude: info.position.latitude, longitude: info.position.longitude, hours: 24 * 7)
             async let dailyResult = nwsClient.fetchDaily(latitude: info.position.latitude, longitude: info.position.longitude)
             let (fetchedHourly, fetchedDaily) = try await (hourlyResult, dailyResult)
             hourly = fetchedHourly
@@ -114,8 +145,51 @@ struct ForecastView: View {
     }
 }
 
-/// One card in the 24-Hour Forecast row — mirrors render_hour_card() in
-/// current_weather.py.
+/// The sheet opened by clicking a day in the 7-Day Forecast — that single
+/// day's own 24-hour breakdown, reusing HourForecastCard's layout. Styled
+/// like HistoryChartView's modal (NavigationStack, a "Done" button) for
+/// consistency with this app's other tap-a-tile sheets. Two iOS-only pieces
+/// don't carry over, same reasoning as HistoryChartView.swift:
+/// `.navigationBarTitleDisplayMode` doesn't exist on macOS, and
+/// `.presentationDetents` has no effect on a macOS sheet — an explicit
+/// `.frame` instead gives the window a sensible fixed size.
+private struct DayHourlyForecastView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let day: DailyForecastPeriod
+    let hours: [HourlyForecastPeriod]
+    let aqiForecast: AQIForecast
+
+    private var dayLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day.date) { return "Today" }
+        if calendar.isDateInTomorrow(day.date) { return "Tomorrow" }
+        return day.date.formatted(.dateTime.weekday(.wide).month().day())
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                    ForEach(hours) { hour in
+                        HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(dayLabel)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .frame(minWidth: 480, minHeight: 420)
+    }
+}
+
+/// One card in a day's 24-Hour Forecast sheet — mirrors render_hour_card()
+/// in current_weather.py.
 private struct HourForecastCard: View {
     let period: HourlyForecastPeriod
     let aqi: Int?
