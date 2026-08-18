@@ -25,7 +25,7 @@ struct LocalForecastView: View {
     @State private var selectedDay: DailyForecastPeriod?
     @State private var showingNoHourlyForecastAlert = false
 
-    private let nwsClient = NWSClient()
+    private let forecastService = ForecastService()
     private let airQualityClient = AirQualityClient()
 
     var body: some View {
@@ -111,8 +111,8 @@ struct LocalForecastView: View {
             // load() — lets any of the 7-Day Forecast's cards show its own
             // hourly breakdown without a second location fix or network
             // round trip.
-            async let hourlyResult = nwsClient.fetchHourly(latitude: coordinate.latitude, longitude: coordinate.longitude, hours: 24 * 7)
-            async let dailyResult = nwsClient.fetchDaily(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            async let hourlyResult = forecastService.fetchHourly(latitude: coordinate.latitude, longitude: coordinate.longitude, hours: 24 * 7)
+            async let dailyResult = forecastService.fetchDaily(latitude: coordinate.latitude, longitude: coordinate.longitude)
             let (fetchedHourly, fetchedDaily) = try await (hourlyResult, dailyResult)
             hourly = fetchedHourly
             daily = fetchedDaily

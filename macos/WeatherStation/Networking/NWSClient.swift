@@ -21,9 +21,13 @@ enum NWSError: LocalizedError {
 }
 
 /// National Weather Service (api.weather.gov) forecast — mirrors
-/// apache/cgi-bin/_forecast.py. Free, no API key, US-only. Sourced from the
-/// station's own SenseCAP position (see DevicePosition), not the Mac's own
-/// location, matching the web dashboard.
+/// apache/cgi-bin/_forecast.py. Free, no API key, **US-only** — callers
+/// don't use this directly; ForecastService wraps it with an
+/// OpenMeteoForecastClient fallback for locations (or NWS outages) this
+/// can't serve. ForecastView sources coordinates from the station's own
+/// SenseCAP position (see DevicePosition); LocalForecastView sources them
+/// from the device's own location instead (see LocationProvider) — this
+/// client itself is agnostic to which.
 actor NWSClient {
     private let host = "https://api.weather.gov"
     // NWS asks API consumers to identify themselves; mirrors _forecast.py's USER_AGENT.

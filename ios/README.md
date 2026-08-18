@@ -70,7 +70,11 @@ clear saved credentials and go through onboarding again.
   same for `view_devices`. `AirQualityClient`, a second `actor`, talks to
   Open-Meteo directly the same way — mirrors `_air_quality.py`. `NWSClient`,
   a third `actor`, talks to `api.weather.gov` the same way — mirrors
-  `_forecast.py`.
+  `_forecast.py` — but it's US-only (see "Forecast" below), so callers use
+  `ForecastService` instead: it wraps `NWSClient` with `OpenMeteoForecastClient`
+  (a fourth `actor`, Open-Meteo's global forecast API — no Python-side
+  equivalent, since the web dashboard has no non-US fallback) as a fallback
+  for any location or outage NWS can't cover.
 - `Formatting/UnitConversion.swift` — the same conversion constants as
   `apache/cgi-bin/_weather_readings.py` (°C→°F, Pa→mmHg, m/s→knots), plus
   `ReadingFormatter` for tile display strings and chart values.
@@ -85,10 +89,11 @@ clear saved credentials and go through onboarding again.
   line chart with Catmull-Rom smoothing and a built-in crosshair/tooltip via
   `chartXSelection` — takes a `ChartSource` so it can plot either a
   SenseCAP measurement or the Air Quality tile with the same chart code),
-  `ForecastView` (station-position NWS forecast — see "Forecast" below),
-  `LocalForecastView` (device-position NWS forecast — see "Local forecast"
-  below), `ForecastCards.swift` (the 7-Day Forecast grid / day-detail sheet
-  views both forecast screens share).
+  `ForecastView` (station-position forecast — see "Forecast" below),
+  `LocalForecastView` (device-position forecast — see "Local forecast"
+  below; both go through `ForecastService`, NWS with an Open-Meteo
+  fallback), `ForecastCards.swift` (the 7-Day Forecast grid / day-detail
+  sheet views both forecast screens share).
 
 ## Air Quality tile
 
@@ -164,25 +169,37 @@ breakdown in a sheet** (`DayHourlyForecastView`, styled like
 `HistoryChartView`'s modal — a `NavigationStack` with an inline title and a
 "Done" button), reusing `HourForecastCard`'s layout (time, icon,
 temperature, precipitation chance) for that day's own hours. The hourly
-data behind that sheet comes from the same `NWSClient.fetchHourly()` call
-`load()` already makes — just widened to `hours: 24 * 7` instead of the
-default 24, so tapping any of the 7 days can find its hours without a
+data behind that sheet comes from the same `ForecastService.fetchHourly()`
+call `load()` already makes — just widened to `hours: 24 * 7` instead of
+the default 24, so tapping any of the 7 days can find its hours without a
 second network round trip; `hourlyPeriods(for:)` filters that array down
-to the tapped day via `Calendar.isDate(_:inSameDayAs:)`. NWS's own hourly
-forecast horizon is typically shorter than its 7-day outlook, so a day near
-the end of the week may have no hourly data at all — tapping one of those
-shows an alert ("No Forecast Available") instead of an empty sheet.
+to the tapped day via `Calendar.isDate(_:inSameDayAs:)`. A source's own
+hourly forecast horizon can be shorter than its 7-day outlook, so a day
+near the end of the week may have no hourly data at all — tapping one of
+those shows an alert ("No Forecast Available") instead of an empty sheet.
 
-`NWSClient.fetchHourly()`/`fetchDaily()` mirror
-`get_hourly_forecast()`/`get_daily_forecast()` in `_forecast.py` exactly,
-including the day/night period-pairing logic for daily highs/lows and the
-`shortForecast`-keyword-to-icon mapping (`WeatherIconKey.forCondition()`
+`ForecastView`/`LocalForecastView` both go through `Networking/ForecastService.swift`
+rather than calling `NWSClient` directly — **NWS (`api.weather.gov`) only
+covers the US** (mirrors `_forecast.py`'s same limitation), so
+`ForecastService.fetchHourly()`/`fetchDaily()` try `NWSClient` first and
+fall back to `OpenMeteoForecastClient` (Open-Meteo's global forecast API,
+free, no API key — same host `AirQualityClient` already talks to, just a
+different endpoint) for any failure other than cancellation: an
+out-of-coverage location, but just as usefully an NWS outage, since
+Open-Meteo is a fully independent service. `NWSClient.fetchHourly()`/`fetchDaily()`
+mirror `get_hourly_forecast()`/`get_daily_forecast()` in `_forecast.py`
+exactly, including the day/night period-pairing logic for daily highs/lows
+and the `shortForecast`-keyword-to-icon mapping (`WeatherIconKey.forCondition()`
 mirrors `_condition_icon()`, mapped onto SF Symbols instead of the web's
-hand-drawn SVGs). Both calls need the station's position, resolved via
-`SenseCAPClient.fetchDeviceInfo()` the same way `DashboardView`'s Air
-Quality tile does — `ForecastView` fetches its own copy independently
-rather than sharing `DashboardView`'s, since the two are sibling pages, not
-parent/child.
+hand-drawn SVGs); `OpenMeteoForecastClient` builds the same
+`HourlyForecastPeriod`/`DailyForecastPeriod` models from Open-Meteo's own
+numeric WMO weather-code vocabulary instead (`WeatherIconKey.forWMOCode()`,
+a parallel mapping alongside `forCondition()` since Open-Meteo has no
+free-text condition string to match keywords against). Both calls need the
+station's position, resolved via `SenseCAPClient.fetchDeviceInfo()` the
+same way `DashboardView`'s Air Quality tile does — `ForecastView` fetches
+its own copy independently rather than sharing `DashboardView`'s, since the
+two are sibling pages, not parent/child.
 
 Each card — daily and hourly alike — also shows an AQI figure where
 Open-Meteo's forecast covers that period, from
@@ -210,7 +227,11 @@ station's SenseCAP position. This is the one place in the app that asks
 CoreLocation for a coordinate — the dashboard's Air Quality tile
 deliberately uses the SenseCAP position instead (see "Air Quality tile"
 above), so this page's CoreLocation use is scoped narrowly to itself rather
-than reintroduced app-wide.
+than reintroduced app-wide. Since a phone can obviously be somewhere NWS
+doesn't cover (see "Forecast" above), this page is exactly why
+`ForecastService`'s Open-Meteo fallback exists — `ForecastView`'s
+station position is far more likely to already be a US address, but
+`LocalForecastView`'s live coordinate has no such guarantee.
 
 `Models/LocationProvider.swift` (`@Observable`, wraps `CLLocationManager`)
 requests one location fix per refresh — not a continuous stream, since a

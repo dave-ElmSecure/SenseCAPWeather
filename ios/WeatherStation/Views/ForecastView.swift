@@ -32,7 +32,7 @@ struct ForecastView: View {
     @State private var showingNoHourlyForecastAlert = false
     @State private var deviceName: String?
 
-    private let nwsClient = NWSClient()
+    private let forecastService = ForecastService()
     private let airQualityClient = AirQualityClient()
 
     private var client: SenseCAPClient? {
@@ -126,12 +126,12 @@ struct ForecastView: View {
             deviceName = info.name
             // Widened to a full week — NWS's own hourly horizon is usually
             // shorter than that, but asking for more than it has just
-            // returns whatever's available (see NWSClient.fetchHourly's
+            // returns whatever's available (see ForecastService.fetchHourly's
             // .prefix(hours)) rather than erroring. This lets any of the
             // 7-Day Forecast's cards show its own hourly breakdown without
             // a second network round trip — see hourlyPeriods(for:).
-            async let hourlyResult = nwsClient.fetchHourly(latitude: info.position.latitude, longitude: info.position.longitude, hours: 24 * 7)
-            async let dailyResult = nwsClient.fetchDaily(latitude: info.position.latitude, longitude: info.position.longitude)
+            async let hourlyResult = forecastService.fetchHourly(latitude: info.position.latitude, longitude: info.position.longitude, hours: 24 * 7)
+            async let dailyResult = forecastService.fetchDaily(latitude: info.position.latitude, longitude: info.position.longitude)
             let (fetchedHourly, fetchedDaily) = try await (hourlyResult, dailyResult)
             hourly = fetchedHourly
             daily = fetchedDaily
