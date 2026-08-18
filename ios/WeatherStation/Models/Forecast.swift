@@ -36,6 +36,25 @@ enum WeatherIconKey {
         }
         return isDaytime ? .sun : .moon
     }
+
+    /// WMO weather-code -> icon key, for Open-Meteo's forecast API
+    /// (OpenMeteoForecastClient, NWSClient's fallback for locations outside
+    /// NWS's US-only coverage — see NWSClient's doc comment). Open-Meteo has
+    /// no free-text shortForecast the way NWS does, just this numeric
+    /// vocabulary (https://open-meteo.com/en/docs's "WMO Weather interpretation
+    /// codes" table), so this is a parallel mapping to forCondition(_:isDaytime:)
+    /// above rather than a reuse of it.
+    static func forWMOCode(_ code: Int, isDaytime: Bool) -> WeatherIconKey {
+        switch code {
+        case 95, 96, 99: return .storm
+        case 71, 73, 75, 77, 85, 86: return .snow
+        case 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82: return .rain
+        case 45, 48: return .fog
+        case 3: return isDaytime ? .cloud : .cloudMoon
+        case 2: return isDaytime ? .cloudSun : .cloudMoon
+        default: return isDaytime ? .sun : .moon // 0 (clear), 1 (mainly clear), and any unrecognized code
+        }
+    }
 }
 
 /// One hourly forecast period from the National Weather Service — mirrors
