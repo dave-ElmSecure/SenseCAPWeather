@@ -2,10 +2,14 @@
 
 A native SwiftUI app for Mac (macOS 26.0+), ported from the iOS app in
 `ios/` — the same tile dashboard and NWS forecast as
-`apache/cgi-bin/current_weather.py`, in a resizable window instead of a
-phone screen. Like the iOS app, it's its own independent platform target:
+`apache/cgi-bin/current_weather.py`, plus a Local Forecast tab (sourced
+from the Mac's own current location via Location Services, rather than the
+SenseCAP station's position) that the web dashboard has no equivalent of —
+see [`ios/README.md`](../ios/README.md)'s "Local forecast" — all in a
+resizable window instead of a phone screen. Like the iOS app, it's its own
+independent platform target:
 it talks to the SenseCAP API directly, with no server in between (see the
-root [CLAUDE.md](../CLAUDE.md)'s "Planned architecture").
+root [CLAUDE.md](../CLAUDE.md)'s "Architecture").
 
 No third-party dependencies — only Apple frameworks (SwiftUI, Charts,
 Security, Foundation), matching the rest of this repo's no-third-party-packages
@@ -26,16 +30,26 @@ APIs that simply don't exist on macOS:
   doesn't exist on macOS (there's no swipe-between-screens gesture on a
   Mac). This app uses a plain `TabView`, which renders as a native top tab
   strip — the same pattern System Settings and many other Mac apps use for
-  "a few top-level panes in one window."
+  "a few top-level panes in one window." Three tabs either way: Dashboard,
+  Forecast, and Local Forecast.
+- **`Models/LocationProvider.swift`** (used by `LocalForecastView` — see
+  [`ios/README.md`](../ios/README.md)'s "Local forecast"): byte-for-byte
+  identical to iOS's copy, but the one file in `Models/` whose behavior
+  actually differs per platform — `CLAuthorizationStatus.authorizedWhenInUse`
+  doesn't exist on macOS (no foreground/background distinction the way
+  there is on iOS), so a granted request lands on `.authorizedAlways`
+  instead. Handled with a `#if os(macOS)` branch inside the one shared
+  file rather than the two copies diverging.
 - **`OnboardingView`**: no `.textInputAutocapitalization()` — that
   modifier doesn't exist on macOS (typing with a physical keyboard has no
   on-screen-keyboard shift state to control). Uses `.formStyle(.grouped)`
   for a more native-looking Mac form.
-- **`DashboardView`/`HistoryChartView`/`ForecastView`**:
+- **`DashboardView`/`HistoryChartView`/`ForecastCards.swift`**:
   `ToolbarItemPlacement.topBarTrailing` doesn't exist on macOS —
   `.primaryAction`/`.confirmationAction` are the cross-platform placements
   that land in the window toolbar's trailing area. `HistoryChartView` and
-  `ForecastView`'s day-detail sheet (`DayHourlyForecastView`) also drop
+  `ForecastCards.swift`'s day-detail sheet (`DayHourlyForecastView`, shared
+  by `ForecastView` and `LocalForecastView`) also drop
   `.navigationBarTitleDisplayMode` (iOS-only, no large-vs-inline title
   distinction in a sheet's title bar here) and `.presentationDetents` (no
   visual effect on a macOS sheet, which is a fixed-size modal window, not
