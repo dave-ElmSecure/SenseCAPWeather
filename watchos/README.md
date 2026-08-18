@@ -2,7 +2,7 @@
 
 A native SwiftUI Apple Watch app (watchOS 10.0+ — see "Minimum OS" below;
 notably *not* the watchOS 26.0+ the rest of this repo's Swift targets
-require) that compliments the iOS app in `ios/` — one glanceable screen
+require) that complements the iOS app in `ios/` — one glanceable screen
 showing the same latest-reading data as `ios/`'s tile dashboard, on the
 wrist. Like `macos/`, it isn't designed from scratch: most of `Models/`,
 `Networking/`, and `Formatting/` started as copies of their

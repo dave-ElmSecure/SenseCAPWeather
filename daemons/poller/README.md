@@ -1,6 +1,6 @@
 # SenseCAP Weather Poller Daemon
 
-The purpose of the SenseCAP Poller is to periodically poll the SenseCAP portal for data applicable to a configureable Application ID and EUI and to write the data to a file for consumptions by other daemons.
+The purpose of the SenseCAP Poller is to periodically poll the SenseCAP portal for data applicable to a configurable Application ID and EUI, and to write the data to a file for consumption by other daemons.
 
 See [REQUIREMENTS.md](REQUIREMENTS.md) for the formal requirements this implementation satisfies, and the common [daemons requirements](../REQUIREMENTS.md) for what it shares with every other daemon in this repo (logging, status reporting, install/uninstall, etc.).
 

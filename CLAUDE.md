@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Poller daemon, the SenseCAP Weather Underground Publisher daemon, and the SenseCAP CWOP Publisher daemon (see below) have code so far. Raspberry Pi standalone support is not yet started.
+The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Poller daemon, the SenseCAP Weather Underground Publisher daemon, and the SenseCAP CWOP Publisher daemon (see below) have code so far.
 
 ## Commands (Apache implementation)
 
@@ -36,7 +36,7 @@ Also no third-party dependencies. A native port of the iOS app (see below) — m
 
 ## Commands (watchOS implementation)
 
-Also no third-party dependencies. Compliments (doesn't replace) the iOS app — and unlike macOS, it isn't a separate Xcode project: its code lives in `watchos/`, but it's built as an **embedded target inside `ios/WeatherStation.xcodeproj`** (`ios/project.yml` defines both targets — see [watchos/README.md](watchos/README.md)'s "Embedded target" — so that installing the iOS app on a device also installs the paired watch app automatically, the way Apple's own watch-app template works). There's no `watchos/project.yml`/`.xcodeproj`.
+Also no third-party dependencies. Complements (doesn't replace) the iOS app — and unlike macOS, it isn't a separate Xcode project: its code lives in `watchos/`, but it's built as an **embedded target inside `ios/WeatherStation.xcodeproj`** (`ios/project.yml` defines both targets — see [watchos/README.md](watchos/README.md)'s "Embedded target" — so that installing the iOS app on a device also installs the paired watch app automatically, the way Apple's own watch-app template works). There's no `watchos/project.yml`/`.xcodeproj`.
 
 - Regenerate the Xcode project after editing `ios/project.yml` (which now includes the `WeatherStation Watch App` target): `cd ios && xcodegen generate` — same command as the iOS section above, since it's the same project.
 - Compile-check the watch target from the command line: `xcodebuild -project ios/WeatherStation.xcodeproj -target "WeatherStation Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build`. Use `-destination` here, not a plain `-sdk` override — an explicit `-sdk` on a target with cross-platform dependencies forces *every* target in the graph (including this one) to resolve into the same platform's build directory, which fails with "Multiple commands produce ... WeatherStation.app", and separately makes the watch target's asset catalog require a watchOS Simulator runtime installed locally just to compile a device build. `-destination` avoids both problems.

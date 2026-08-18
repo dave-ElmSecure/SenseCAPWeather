@@ -128,6 +128,22 @@ CWOP relays weather reports over **APRS-IS** — the APRS-over-TCP/IP network CW
 
 Because CWOP is fire-and-forget for a client that's only *sending* (not relaying/receiving) traffic, there's no per-packet delivery confirmation the way Weather Underground's `"success"` response body gives — "the publish succeeded" here means the TCP connection, login, and packet send all completed without a transport-level error, not that CWOP's downstream analysis confirmed receipt of a well-formed report. An "unverified" login (see "Station ID and passcode" above) is still a successfully-sent report — it's logged as a WARNING, not raised as a failure.
 
+### Protocol references
+
+Pinning down an authoritative APRS spec is harder than it should be. The [official version](https://www.aprs.org/doc/APRS101.PDF) on the APRS site is confusingly titled "1.0.1" even though the document itself says "1.0" — and the [wb2osz/aprsspec](https://github.com/wb2osz/aprsspec) GitHub repo argues that version is obsolete, collecting two later revisions instead: [v1.2b](https://github.com/wb2osz/aprsspec/blob/main/APRS12b.pdf) and [v1.2c](https://github.com/wb2osz/aprsspec/blob/main/APRS12c.pdf). That repo is worth a look regardless of which version you settle on — it's full of useful background the specs themselves don't explain well. This implementation follows the official 1.0.1 version; all three PDFs are stored locally in [`protocol_docs/`](./protocol_docs/) for reference. The packet format itself is laid out in Chapter 12 of whichever spec you choose.
+
+A second sample, to make the position-field width concrete:
+
+```
+YOUR_STATION_ID>APRS,TCPIP*:@172342z5717.50N/13257.00E_154/005g007t078r000P000h54b09982.SenseCAP-CWOP-Publisher
+```
+
+Latitude (`5717.50N`) is a fixed 8-character `ddmm.mmN/S` field — here, 57 degrees and 17.50 minutes North (equivalently, 57°17'30"N). Longitude (`13257.00E`) uses the same `dddmm.mmE/W` shape but is 9 characters, one digit wider to fit three digits of degrees.
+
+## Verifying it's working
+
+After the daemon posts its first report, wait a minute or so, then check it landed at CWOP via [findU](http://www.findu.com/cgi-bin/wx.cgi?call=YOUR_STATION_ID) — substitute your own `station_id` for `YOUR_STATION_ID` in that URL.
+
 ## Unit conversion
 
 `unit_conversion.py`'s `MEASUREMENT_TO_APRS_FIELD` maps each SenseCAP `measurement_id` this daemon knows how to publish to an internal field name and a converter function; `aprs_client.py` then formats those into the fixed-width APRS field their letter code needs:
@@ -152,22 +168,4 @@ Unlike the WU publisher, this daemon doesn't compute a derived dew point — the
 ## Sharing a host with other daemons
 
 `/opt/sensecap-weather`, `/etc/sensecap-weather`, and `/var/log/sensecap-weather` are host-wide, shared by every daemon in `daemons/` (daemons/REQUIREMENTS.md's log/config directories are "well known," not per-daemon — see [`../../README.md`](../../README.md)), and this daemon's installer defaults to the same `sensecap` service account the poller's and WU publisher's installers use. Installing all three on the same host is expected and safe: whichever installer runs re-syncs the same `daemons/` tree and reuses the shared account/directories rather than creating a second, conflicting copy. `uninstall.sh` is the corresponding careful half of that: it only ever deletes this daemon's *own* files (its code subtree, `cwop_publisher.ini`, its own log/status/state files) unconditionally; the shared account and directories are only removed entirely if no other `sensecap-*.service` systemd unit is still installed — otherwise a still-installed poller or WU publisher would be left without its config, logs, or service account out from under it.
-
-# Checking If It Is Actually Working
-
-After the CWOP Daemon posts its first data wat a minute of so and visit ```http://www.findu.com/cgi-bin/wx.cgi?call=YOUR_STATION_ID```
-
-# How Does The CWOP Protocol Work
-
-Well, finding definative answer to this is confusing at best.  The official APARS 1.0.1 spec is confusingly titled 1.0 and is located [here](https://www.aprs.org/doc/APRS101.PDF).
-
-[This](https://github.com/wb2osz/aprsspec) GitHub repo claims that the spec on the APRS site is obsolete and vas at lease two additional versions of it: [v1.2b](https://github.com/wb2osz/aprsspec/blob/main/APRS12b.pdf) and [v1.2c](https://github.com/wb2osz/aprsspec/blob/main/APRS12c.pdf). So, get out your random number generator and pick one.  Regardless, the [GitHub repo](https://github.com/wb2osz/aprsspec) is full of great information.
-
-When Claude wrote this code it seems to have used the [```official version```]((https://www.aprs.org/doc/APRS101.PDF) from the APRS site which I have stored locally [here](./protocol_docs/APRS101.pdf).
-
-The formatting of the APRS packet is laid out in Chapter 12 of whatever spec you choose.  A sample of what this daemon sends is:
-
-YOUR_STATION_ID>APRS,TCPIP*:@172342z5717.50N/13257.0E_154/005g007t078r000P000h54b09982.SenseCAP-CWOP-Publisher
-
-Note that Lat is expressed as an 8 character field in ddmm.mm followed by N or S.  Fo the above lat would read as 57 degrees, 17 minutes 30 seconds North.  A likewise format is used for Longitude but its a 9 character sequence.
 
