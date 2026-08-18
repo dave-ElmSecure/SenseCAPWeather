@@ -144,7 +144,11 @@ forecast is a section below the tiles on the same page; there's no room
 for both on an iPhone screen, so here it's a swipe away instead of a
 section — each page keeps its own `NavigationStack`/title, the same way
 `DashboardView` was already structured before `HomeView` wrapped it in a
-pager.
+pager. Its title bar shows a `deviceName`-sourced "at \<name\>" subtitle
+below "Forecast", the same `DeviceInfo.name` (via `fetchDeviceInfo()`)
+`DashboardView` shows below "SenseCAP Weather" — fetched independently
+here since the two pager pages are siblings, not parent/child, but the
+same `.navigationSubtitle(...)` empty-string-collapses-cleanly approach.
 
 Unlike `render_forecast_section()` on the web (a standing 24-Hour Forecast
 row above the 7-Day Forecast, both always visible), `ForecastView` shows

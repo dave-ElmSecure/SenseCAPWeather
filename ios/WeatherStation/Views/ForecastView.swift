@@ -6,7 +6,10 @@ import SwiftUI
 /// apache/cgi-bin/current_weather.py, laid out as its own screen instead of
 /// a section below the tiles since there's no room for both on one iPhone
 /// screen — reached the same way the web page shows it: alongside the
-/// dashboard, one swipe away rather than a separate navigation push.
+/// dashboard, one swipe away rather than a separate navigation push. The
+/// title bar's "at <device name>" subtitle mirrors DashboardView's own
+/// deviceName subtitle — same `DeviceInfo.name`, fetched independently
+/// here since the two pager pages are siblings, not parent/child.
 ///
 /// Unlike the web page (which shows a standing 24-Hour Forecast row above
 /// the 7-Day Forecast, both always visible), this screen shows only the
@@ -27,6 +30,7 @@ struct ForecastView: View {
     @State private var errorMessage: String?
     @State private var selectedDay: DailyForecastPeriod?
     @State private var showingNoHourlyForecastAlert = false
+    @State private var deviceName: String?
 
     private let nwsClient = NWSClient()
     private let airQualityClient = AirQualityClient()
@@ -55,6 +59,7 @@ struct ForecastView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("Forecast")
+            .navigationSubtitle(deviceName.map { "at \($0)" } ?? "")
             .refreshable { await loadDetached() }
             .task { await loadDetached() }
             .sheet(item: $selectedDay) { day in
@@ -115,6 +120,10 @@ struct ForecastView: View {
         defer { isLoading = false }
         do {
             let info = try await client.fetchDeviceInfo()
+            // Set as soon as we have it, same as DashboardView's own
+            // deviceName — a later NWS/AQI failure shouldn't blank out a
+            // subtitle this screen already has.
+            deviceName = info.name
             // Widened to a full week — NWS's own hourly horizon is usually
             // shorter than that, but asking for more than it has just
             // returns whatever's available (see NWSClient.fetchHourly's
