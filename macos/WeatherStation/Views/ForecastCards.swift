@@ -1,0 +1,141 @@
+import SwiftUI
+
+/// Card views shared by ForecastView (station-position forecast) and
+/// LocalForecastView (device-position forecast) — both screens show the
+/// same 7-Day Forecast grid / tap-a-day-for-its-24-hours sheet shape, just
+/// sourced from a different position, so the presentation layer is shared
+/// rather than duplicated between the two files.
+
+/// The sheet opened by clicking a day in either forecast's 7-Day Forecast —
+/// that single day's own 24-hour breakdown. Styled like HistoryChartView's
+/// modal (NavigationStack, a "Done" button) for consistency with this app's
+/// other tap-a-tile sheets. Two iOS-only pieces don't carry over, same
+/// reasoning as HistoryChartView.swift: `.navigationBarTitleDisplayMode`
+/// doesn't exist on macOS, and `.presentationDetents` has no effect on a
+/// macOS sheet — an explicit `.frame` instead gives the window a sensible
+/// fixed size.
+struct DayHourlyForecastView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let day: DailyForecastPeriod
+    let hours: [HourlyForecastPeriod]
+    let aqiForecast: AQIForecast
+
+    private var dayLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day.date) { return "Today" }
+        if calendar.isDateInTomorrow(day.date) { return "Tomorrow" }
+        return day.date.formatted(.dateTime.weekday(.wide).month().day())
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                    ForEach(hours) { hour in
+                        HourForecastCard(period: hour, aqi: aqiForecast.nearestHourlyAQI(for: hour.time))
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(dayLabel)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .frame(minWidth: 480, minHeight: 420)
+    }
+}
+
+/// One card in a day's 24-Hour Forecast sheet — mirrors render_hour_card()
+/// in current_weather.py.
+struct HourForecastCard: View {
+    let period: HourlyForecastPeriod
+    let aqi: Int?
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(period.time, format: .dateTime.hour().minute())
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Image(systemName: period.iconKey.systemImage)
+                .foregroundStyle(Color.accentColor)
+                .frame(height: 20)
+            if let temperature = period.temperature {
+                Text("\(temperature)°\(period.unit)")
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                Text("—")
+                    .font(.subheadline)
+            }
+            if let pop = period.pop, pop > 0 {
+                Text("\(pop)%")
+                    .font(.caption2)
+                    .foregroundStyle(Color.accentColor)
+            }
+            if let aqi {
+                Text("AQI \(aqi)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AQIRisk.tier(forAQI: aqi).severity.badgeColor)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.forecastHourCardHeight, alignment: .top)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
+    }
+}
+
+/// One card in a 7-Day Forecast grid — mirrors render_day_card() in
+/// current_weather.py.
+struct DayForecastCard: View {
+    let period: DailyForecastPeriod
+    let aqi: Int?
+
+    private var dayLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(period.date) { return "Today" }
+        if calendar.isDateInTomorrow(period.date) { return "Tomorrow" }
+        return period.date.formatted(.dateTime.weekday(.abbreviated))
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(dayLabel)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Image(systemName: period.iconKey.systemImage)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+            HStack(spacing: 6) {
+                if let high = period.high {
+                    Text("\(high)°").fontWeight(.semibold)
+                } else {
+                    Text("—")
+                }
+                if let low = period.low {
+                    Text("\(low)°").foregroundStyle(.tertiary)
+                }
+            }
+            .font(.subheadline)
+            if let aqi {
+                SeverityBadge(text: "AQI \(aqi)", severity: AQIRisk.tier(forAQI: aqi).severity)
+            }
+            Text(period.shortForecast)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: TileMetrics.forecastDayCardHeight, alignment: .top)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 1))
+    }
+}

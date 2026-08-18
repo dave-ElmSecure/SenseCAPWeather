@@ -29,18 +29,23 @@
 		A957868A22CDF35929E13F19 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841AC0BF53924C895233538B /* KeychainStore.swift */; };
 		ACDD3D2981206ADD9E5145D8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 65B0768A556B18A037D697CC /* Assets.xcassets */; };
 		BAD7E75BD5EBF35D95410D13 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02AC8A8B7BBDF288ABAAE9E8 /* AppTheme.swift */; };
+		C27056F3A8D4A1F6E18FF82B /* ForecastCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F47AB2058E1050578F4B697C /* ForecastCards.swift */; };
 		C3877421388A83C0E7E225B0 /* WeatherStationApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A4790B60F7987726D7D7B /* WeatherStationApp.swift */; };
 		C902DF81B8AED5BF1AE8E53B /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AF60F19A61221CDA3F56D99 /* AirQuality.swift */; };
 		DACC7018193DD93A18213146 /* DevicePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D062BD3DCF7E57D5E85DC5 /* DevicePosition.swift */; };
+		DD90A0D03E35494345695153 /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5951BECE9511E6ADADE6549F /* LocationProvider.swift */; };
+		F046C860CB5AE5E49169B66F /* LocalForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF787F9ED3A1F7A3A947922 /* LocalForecastView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		02AC8A8B7BBDF288ABAAE9E8 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		0324C7B588C065A90421F9A0 /* SeverityBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeverityBadge.swift; sourceTree = "<group>"; };
 		065B9F699CCA0159CA760090 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		1EF787F9ED3A1F7A3A947922 /* LocalForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalForecastView.swift; sourceTree = "<group>"; };
 		4927BC3A2E5F059610BAA918 /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
 		4AF60F19A61221CDA3F56D99 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
 		4D816D603E5B09752F3DE4AD /* Severity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Severity.swift; sourceTree = "<group>"; };
+		5951BECE9511E6ADADE6549F /* LocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationProvider.swift; sourceTree = "<group>"; };
 		5B755BF9A40C7B900DAB7610 /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
 		5F610379E085F4973E47DC0E /* Forecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Forecast.swift; sourceTree = "<group>"; };
 		613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityTileView.swift; sourceTree = "<group>"; };
@@ -61,6 +66,7 @@
 		EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
 		EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryChartView.swift; sourceTree = "<group>"; };
 		F13C2E989EFD2B7B7578805C /* TileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileView.swift; sourceTree = "<group>"; };
+		F47AB2058E1050578F4B697C /* ForecastCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastCards.swift; sourceTree = "<group>"; };
 		FD5BAA1EAC83DE668985D77F /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -111,9 +117,11 @@
 			children = (
 				613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */,
 				FD5BAA1EAC83DE668985D77F /* DashboardView.swift */,
+				F47AB2058E1050578F4B697C /* ForecastCards.swift */,
 				86C0CD27825C075B16E92800 /* ForecastView.swift */,
 				EEB44DE406F28A6B50EBA7AD /* HistoryChartView.swift */,
 				065B9F699CCA0159CA760090 /* HomeView.swift */,
+				1EF787F9ED3A1F7A3A947922 /* LocalForecastView.swift */,
 				619C7D5DF4C43D54C7BE7C5E /* OnboardingView.swift */,
 				0324C7B588C065A90421F9A0 /* SeverityBadge.swift */,
 				B125E6CC093447361CB3A2B6 /* TileMetrics.swift */,
@@ -131,6 +139,7 @@
 				D3D062BD3DCF7E57D5E85DC5 /* DevicePosition.swift */,
 				5F610379E085F4973E47DC0E /* Forecast.swift */,
 				841AC0BF53924C895233538B /* KeychainStore.swift */,
+				5951BECE9511E6ADADE6549F /* LocationProvider.swift */,
 				8743A8C31D6E536CC973F153 /* Measurement.swift */,
 				4927BC3A2E5F059610BAA918 /* Reading.swift */,
 				4D816D603E5B09752F3DE4AD /* Severity.swift */,
@@ -225,10 +234,13 @@
 				6E03A0290023D589568CA7D6 /* DashboardView.swift in Sources */,
 				DACC7018193DD93A18213146 /* DevicePosition.swift in Sources */,
 				95B0EB666A5CA70A8AC77E89 /* Forecast.swift in Sources */,
+				C27056F3A8D4A1F6E18FF82B /* ForecastCards.swift in Sources */,
 				038582D9B042FB98F33AB21B /* ForecastView.swift in Sources */,
 				07854FF36B4DA2DCC64E9331 /* HistoryChartView.swift in Sources */,
 				8731E373219380021707BA78 /* HomeView.swift in Sources */,
 				A957868A22CDF35929E13F19 /* KeychainStore.swift in Sources */,
+				F046C860CB5AE5E49169B66F /* LocalForecastView.swift in Sources */,
+				DD90A0D03E35494345695153 /* LocationProvider.swift in Sources */,
 				844A71B6AE96CA537847CC19 /* Measurement.swift in Sources */,
 				49FA4C96CD0159729CBFE465 /* NWSClient.swift in Sources */,
 				57B80C6BE8EEBB1B5FA700A2 /* OnboardingView.swift in Sources */,

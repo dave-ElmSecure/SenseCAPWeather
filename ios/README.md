@@ -6,7 +6,7 @@ latest-reading tiles you tap for a smoothed history chart, and (swipe left)
 the same NWS forecast that page shows below its tiles. Unlike the Apache
 implementation, this app is its own independent platform target: it talks to
 the SenseCAP API directly, with no server in between (see the root
-[CLAUDE.md](../CLAUDE.md)'s "Planned architecture").
+[CLAUDE.md](../CLAUDE.md)'s "Architecture").
 
 No third-party dependencies — only Apple frameworks (SwiftUI, Charts,
 Security, Foundation), matching the rest of this repo's no-third-party-packages
@@ -54,8 +54,9 @@ clear saved credentials and go through onboarding again.
   `_AQI_TIERS`/`get_air_quality_forecast()`/`nearest_hourly_aqi()`),
   `DevicePosition` (the station's SenseCAP position — see below), `Forecast`
   (`HourlyForecastPeriod`/`DailyForecastPeriod`/`WeatherIconKey` — mirrors
-  `_forecast.py`, see "Forecast" below), `AppTheme` (Light/Dark/System — see
-  "Display theme" below).
+  `_forecast.py`, see "Forecast" below), `LocationProvider` (one-shot
+  CoreLocation fix for LocalForecastView — see "Local forecast" below),
+  `AppTheme` (Light/Dark/System — see "Display theme" below).
 - `Networking/` — `SenseCAPClient`, an `actor` that calls SenseCAP's
   `view_latest_telemetry_data`, `list_telemetry_data`, and `view_devices`
   directly over HTTPS with HTTP Basic auth (mirrors `apache/cgi-bin/_common.py`'s
@@ -76,15 +77,18 @@ clear saved credentials and go through onboarding again.
 - `Connectivity/WatchConnectivityManager.swift` — pushes this app's saved
   credentials to the paired Apple Watch app over `WatchConnectivity`
   whenever they change (see "Apple Watch companion" below).
-- `Views/` — `OnboardingView`, `HomeView` (the swipeable two-page pager —
-  see "Forecast" below), `DashboardView` (tile grid, pull-to-refresh,
-  5-minute auto-refresh matching SenseCAP's own update cadence),
-  `TileView`, `AirQualityTileView`, `SeverityBadge` (shared risk-tier pill),
-  `HistoryChartView` (range picker + native Swift Charts line chart with
-  Catmull-Rom smoothing and a built-in crosshair/tooltip via
+- `Views/` — `OnboardingView`, `HomeView` (the swipeable three-page pager —
+  see "Forecast" and "Local forecast" below), `DashboardView` (tile grid,
+  pull-to-refresh, 5-minute auto-refresh matching SenseCAP's own update
+  cadence), `TileView`, `AirQualityTileView`, `SeverityBadge` (shared
+  risk-tier pill), `HistoryChartView` (range picker + native Swift Charts
+  line chart with Catmull-Rom smoothing and a built-in crosshair/tooltip via
   `chartXSelection` — takes a `ChartSource` so it can plot either a
   SenseCAP measurement or the Air Quality tile with the same chart code),
-  `ForecastView` (24h/7d NWS forecast — see below).
+  `ForecastView` (station-position NWS forecast — see "Forecast" below),
+  `LocalForecastView` (device-position NWS forecast — see "Local forecast"
+  below), `ForecastCards.swift` (the 7-Day Forecast grid / day-detail sheet
+  views both forecast screens share).
 
 ## Air Quality tile
 
@@ -138,13 +142,14 @@ has.
 ## Forecast
 
 `WeatherStationApp` shows `HomeView` once onboarding is done — a
-horizontally swipeable two-page `TabView(.page)` pager: the tile dashboard
-first, then (swipe left) `ForecastView`. On `current_weather.py` the
-forecast is a section below the tiles on the same page; there's no room
-for both on an iPhone screen, so here it's a swipe away instead of a
-section — each page keeps its own `NavigationStack`/title, the same way
-`DashboardView` was already structured before `HomeView` wrapped it in a
-pager. Its title bar shows a `deviceName`-sourced "at \<name\>" subtitle
+horizontally swipeable three-page `TabView(.page)` pager: the tile
+dashboard first, then (swipe left) `ForecastView`, then (swipe left again)
+`LocalForecastView` — see "Local forecast" below for the third page. On
+`current_weather.py` the forecast is a section below the tiles on the same
+page; there's no room for that on an iPhone screen, so here it's a swipe
+away instead of a section — each page keeps its own `NavigationStack`/title,
+the same way `DashboardView` was already structured before `HomeView`
+wrapped it in a pager. Its title bar shows a `deviceName`-sourced "at \<name\>" subtitle
 below "Forecast", the same `DeviceInfo.name` (via `fetchDeviceInfo()`)
 `DashboardView` shows below "SenseCAP Weather" — fetched independently
 here since the two pager pages are siblings, not parent/child, but the
@@ -194,6 +199,34 @@ rather than a configured `tz_name`, since this app has no equivalent of
 horizon (~4-5 days) than NWS's 7-day one means the last day or two
 legitimately has no AQI badge — the cards just omit it, not a placeholder,
 same as the web.
+
+## Local forecast
+
+Third page of the pager, `LocalForecastView` — the same 7-day grid /
+tap-a-day-for-its-24-hours layout as `ForecastView` (both screens' card
+views live in `Views/ForecastCards.swift`, shared rather than duplicated),
+but sourced from **the phone's own current location** instead of the
+station's SenseCAP position. This is the one place in the app that asks
+CoreLocation for a coordinate — the dashboard's Air Quality tile
+deliberately uses the SenseCAP position instead (see "Air Quality tile"
+above), so this page's CoreLocation use is scoped narrowly to itself rather
+than reintroduced app-wide.
+
+`Models/LocationProvider.swift` (`@Observable`, wraps `CLLocationManager`)
+requests one location fix per refresh — not a continuous stream, since a
+forecast only needs "where are we right now," not live tracking. It
+requests when-in-use authorization the first time it's asked
+(`NSLocationWhenInUseUsageDescription` in `project.yml`) and waits briefly
+for the system prompt to be answered; a denial surfaces as the same
+"Forecast unavailable: ..." banner `ForecastView` shows for a SenseCAP
+fetch failure, just with location-specific wording
+(`LocationProvider.LocationError`). macOS has no `CLAuthorizationStatus
+.authorizedWhenInUse` case — no foreground/background distinction there the
+way there is on iOS, so a granted request always lands on
+`.authorizedAlways` instead — but `LocationProvider.swift` stays
+byte-for-byte identical with its macOS counterpart anyway: the platform
+difference is handled with a `#if os(macOS)` branch inside the one shared
+file, rather than the two copies diverging.
 
 ## Display theme
 

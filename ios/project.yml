@@ -19,6 +19,10 @@ targets:
       path: WeatherStation/Info.plist
       properties:
         CFBundleDisplayName: SenseCAP Weather
+        NSLocationWhenInUseUsageDescription: >-
+          Used to show a local forecast for where you are — the station
+          forecast tab uses the SenseCAP device's own registered location
+          instead.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
