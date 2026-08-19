@@ -5,9 +5,14 @@ import SwiftUI
 /// or the Air Quality tile (not a SenseCAP measurement, so it isn't a
 /// `Reading`; see ChartSource in HistoryChartView.swift).
 private enum SelectedTile: Identifiable {
+    /// A SenseCAP measurement tile was tapped.
     case reading(Reading)
+    /// The Air Quality tile was tapped; carries the station position its
+    /// history chart should query.
     case airQuality(DevicePosition)
 
+    /// Stable identity for `.sheet(item:)` — the measurement_id for a
+    /// reading, or the fixed "air_quality" key for the Air Quality tile.
     var id: String {
         switch self {
         case .reading(let reading): return reading.measurementID
@@ -23,26 +28,44 @@ private enum SelectedTile: Identifiable {
 /// exist on macOS; `.primaryAction` is the cross-platform equivalent that
 /// lands it in the window toolbar's trailing area).
 struct DashboardView: View {
+    /// Supplies the credentials used to build a `SenseCAPClient`.
     @Environment(CredentialsStore.self) private var credentialsStore
+    /// The user's chosen display theme, persisted under the "appTheme" key.
     @AppStorage("appTheme") private var theme = AppTheme.system
 
+    /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
+    /// Whether a refresh is currently in flight.
     @State private var isLoading = false
+    /// Message to show if the last SenseCAP refresh failed, or nil.
     @State private var errorMessage: String?
+    /// Which tile's history chart sheet is open, or nil.
     @State private var selectedTile: SelectedTile?
+    /// Whether to show the "reset credentials" confirmation dialog.
     @State private var showingResetConfirmation = false
 
+    /// Fetches Open-Meteo air-quality data.
     private let airQualityClient = AirQualityClient()
+    /// The current Air Quality tile's reading, or nil if unavailable.
     @State private var airQualityReading: AirQualityReading?
+    /// The station's position, used both for the Air Quality tile's fetch
+    /// and its history-chart source.
     @State private var devicePosition: DevicePosition?
+    /// The station's display name, shown in the navigation subtitle.
     @State private var deviceName: String?
 
     // SenseCAP only refreshes "latest telemetry" every ~5 minutes; matches
     // the cadence the Apache backend's own cache uses (see _cache.py).
+    /// Fires every 5 minutes to trigger a background refresh, matching how
+    /// often SenseCAP's own "latest telemetry" data actually changes.
     private let autoRefreshTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
 
+    /// Grid column layout for the tile grid: as many 150pt-minimum columns
+    /// as fit, each spaced 12pt apart.
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
+    /// A SenseCAP client built from the current credentials, or nil if none
+    /// are set.
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
@@ -169,6 +192,8 @@ struct DashboardView: View {
         await Task { await refreshAll() }.value
     }
 
+    /// Fetches the latest SenseCAP readings, updating `readings` on success
+    /// or `errorMessage` on failure.
     private func refreshReadings() async {
         guard let client else { return }
         isLoading = true

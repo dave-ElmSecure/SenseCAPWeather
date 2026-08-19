@@ -8,7 +8,9 @@ import SwiftUI
 /// measurement, so it charts via AirQualityClient instead, using the
 /// station's position (DevicePosition) rather than a measurement ID.
 enum ChartSource {
+    /// A SenseCAP measurement's history, fetched by measurement_id.
     case sensecap(measurementID: String)
+    /// The Air Quality tile's history, fetched by station position.
     case airQuality(DevicePosition)
 }
 
@@ -23,23 +25,38 @@ enum ChartSource {
 /// that can snap to fractions of the screen) — an explicit `.frame` instead
 /// gives the window a sensible fixed size.
 struct HistoryChartView: View {
+    /// Supplies the credentials used to build a `SenseCAPClient` for the
+    /// `.sensecap` chart source.
     @Environment(CredentialsStore.self) private var credentialsStore
+    /// Dismisses this sheet, bound to the "Done" toolbar button.
     @Environment(\.dismiss) private var dismiss
 
+    /// Which data source (and, for SenseCAP, which measurement) to chart.
     let source: ChartSource
+    /// The chart's navigation title (the tile's label).
     let label: String
 
+    /// The currently-selected preset lookback window.
     @State private var range: HistoryRange = .day
+    /// The loaded chart points for `range`.
     @State private var points: [HistoryPoint] = []
+    /// Display unit for `points`' values, set once the load completes.
     @State private var unit: String = ""
+    /// Whether a load is currently in flight.
     @State private var isLoading = false
+    /// Message to show if the last load failed, or nil.
     @State private var errorMessage: String?
+    /// The date currently under the crosshair/tooltip, or nil.
     @State private var selectedDate: Date?
 
+    /// A SenseCAP client built from the current credentials, or nil if none
+    /// are set; used only for the `.sensecap` chart source.
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
 
+    /// Fetches Open-Meteo air-quality history; used only for the
+    /// `.airQuality` chart source.
     private let airQualityClient = AirQualityClient()
 
     var body: some View {
@@ -84,6 +101,7 @@ struct HistoryChartView: View {
         .frame(minWidth: 480, minHeight: 420)
     }
 
+    /// The smoothed line+area chart, with a tap-to-inspect crosshair/tooltip.
     private var chart: some View {
         Chart(points) { point in
             AreaMark(x: .value("Time", point.date), y: .value("Value", point.value))
@@ -120,6 +138,10 @@ struct HistoryChartView: View {
         .frame(minHeight: 260)
     }
 
+    /// The floating tooltip shown for the point nearest the current crosshair position.
+    ///
+    /// - Parameter point: The history point to describe.
+    /// - Returns: A small card showing `point`'s time and formatted value.
     private func tooltip(for point: HistoryPoint) -> some View {
         VStack(spacing: 2) {
             Text(point.date.formatted(date: .abbreviated, time: .shortened))
@@ -134,10 +156,16 @@ struct HistoryChartView: View {
         .fixedSize()
     }
 
+    /// Finds the plotted point closest in time to `date`, for crosshair snapping.
+    ///
+    /// - Parameter date: The target date (from `chartXSelection`).
+    /// - Returns: The nearest `HistoryPoint`, or nil if `points` is empty.
     private func nearestPoint(to date: Date) -> HistoryPoint? {
         points.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
     }
 
+    /// The x-axis tick label format, chosen by the selected range (time of
+    /// day for 24h, weekday+date for 7d, month+day for 30d).
     private var xAxisFormat: Date.FormatStyle {
         switch range {
         case .day: return .dateTime.hour().minute()
@@ -146,6 +174,8 @@ struct HistoryChartView: View {
         }
     }
 
+    /// Fetches chart points for the current `source`/`range`, updating
+    /// `points`/`unit` on success or `errorMessage` on failure.
     private func load() async {
         isLoading = true
         defer { isLoading = false }

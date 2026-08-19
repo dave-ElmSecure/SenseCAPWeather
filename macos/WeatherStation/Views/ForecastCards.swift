@@ -15,12 +15,17 @@ import SwiftUI
 /// macOS sheet — an explicit `.frame` instead gives the window a sensible
 /// fixed size.
 struct DayHourlyForecastView: View {
+    /// Dismisses this sheet, bound to the "Done" toolbar button.
     @Environment(\.dismiss) private var dismiss
 
+    /// The day this sheet is showing an hourly breakdown for.
     let day: DailyForecastPeriod
+    /// The full set of hourly periods to filter down to `day`'s date.
     let hours: [HourlyForecastPeriod]
+    /// AQI figures used to annotate each hour card, when available.
     let aqiForecast: AQIForecast
 
+    /// The sheet's navigation title: "Today"/"Tomorrow" or a weekday/date.
     private var dayLabel: String {
         let calendar = Calendar.current
         if calendar.isDateInToday(day.date) { return "Today" }
@@ -52,7 +57,9 @@ struct DayHourlyForecastView: View {
 /// One card in a day's 24-Hour Forecast sheet — mirrors render_hour_card()
 /// in current_weather.py.
 struct HourForecastCard: View {
+    /// The hourly forecast period this card displays.
     let period: HourlyForecastPeriod
+    /// The AQI value nearest this hour, or nil if none is close enough / available.
     let aqi: Int?
 
     var body: some View {
@@ -93,9 +100,12 @@ struct HourForecastCard: View {
 /// One card in a 7-Day Forecast grid — mirrors render_day_card() in
 /// current_weather.py.
 struct DayForecastCard: View {
+    /// The daily forecast period this card displays.
     let period: DailyForecastPeriod
+    /// This date's max AQI value, or nil if unavailable.
     let aqi: Int?
 
+    /// The card's day label: "Today"/"Tomorrow" or an abbreviated weekday.
     private var dayLabel: String {
         let calendar = Calendar.current
         if calendar.isDateInToday(period.date) { return "Today" }
