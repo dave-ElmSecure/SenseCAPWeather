@@ -90,6 +90,15 @@ struct HourlyForecastPeriod: Identifiable {
     let shortForecast: String
     /// Probability of precipitation, percent, or nil if not reported.
     let pop: Int?
+    /// Sustained wind speed, as free text (e.g. "10 mph" or "10 to 15 mph"),
+    /// or nil if not reported.
+    let windSpeed: String?
+    /// Wind direction as a 16-point compass label (e.g. "NW"), or nil if not reported.
+    let windDirection: String?
+    /// Peak wind gust, as free text (e.g. "20 mph"), or nil if NWS didn't
+    /// report a gust for this period (typically: gusts weren't notably
+    /// higher than the sustained speed above).
+    let windGust: String?
 }
 
 /// One daily forecast entry — one calendar day, pairing NWS's day/night
@@ -110,4 +119,13 @@ struct DailyForecastPeriod: Identifiable {
     let iconKey: WeatherIconKey
     /// NWS's free-text condition summary (e.g. "Sunny").
     let shortForecast: String
+    /// Sustained wind speed, as free text (e.g. "10 mph" or "10 to 15 mph"),
+    /// or nil if not reported.
+    let windSpeed: String?
+    /// Wind direction as a 16-point compass label (e.g. "NW"), or nil if not reported.
+    let windDirection: String?
+    /// Peak wind gust, as free text (e.g. "20 mph"), or nil if NWS didn't
+    /// report a gust for this period (typically: gusts weren't notably
+    /// higher than the sustained speed above).
+    let windGust: String?
 }

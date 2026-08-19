@@ -91,7 +91,10 @@ actor NWSClient {
                 unit: period["temperatureUnit"] as? String ?? "F",
                 iconKey: WeatherIconKey.forCondition(shortForecast, isDaytime: isDaytime),
                 shortForecast: shortForecast,
-                pop: pop?.intValue
+                pop: pop?.intValue,
+                windSpeed: period["windSpeed"] as? String,
+                windDirection: period["windDirection"] as? String,
+                windGust: period["windGust"] as? String
             )
         }
     }
@@ -126,6 +129,12 @@ actor NWSClient {
             var iconKey: WeatherIconKey?
             /// Condition summary for this date, from whichever period set it first.
             var shortForecast = ""
+            /// Sustained wind speed, from whichever period set it first (same priority as iconKey).
+            var windSpeed: String?
+            /// Wind direction, from whichever period set it first (same priority as iconKey).
+            var windDirection: String?
+            /// Peak wind gust, from whichever period set it first (same priority as iconKey).
+            var windGust: String?
         }
 
         var buckets: [String: Bucket] = [:]
@@ -151,11 +160,18 @@ actor NWSClient {
                 order.append(dateKey)
             }
 
+            let windSpeed = period["windSpeed"] as? String
+            let windDirection = period["windDirection"] as? String
+            let windGust = period["windGust"] as? String
+
             if isDaytime {
                 buckets[dateKey]?.high = temperature
                 buckets[dateKey]?.unit = unit
                 buckets[dateKey]?.iconKey = WeatherIconKey.forCondition(shortForecast, isDaytime: true)
                 buckets[dateKey]?.shortForecast = shortForecast
+                buckets[dateKey]?.windSpeed = windSpeed
+                buckets[dateKey]?.windDirection = windDirection
+                buckets[dateKey]?.windGust = windGust
             } else {
                 buckets[dateKey]?.low = temperature
                 // Only night data so far (e.g. "Tonight" as the first period).
@@ -163,6 +179,9 @@ actor NWSClient {
                     buckets[dateKey]?.unit = unit
                     buckets[dateKey]?.iconKey = WeatherIconKey.forCondition(shortForecast, isDaytime: false)
                     buckets[dateKey]?.shortForecast = shortForecast
+                    buckets[dateKey]?.windSpeed = windSpeed
+                    buckets[dateKey]?.windDirection = windDirection
+                    buckets[dateKey]?.windGust = windGust
                 }
             }
         }
@@ -175,7 +194,10 @@ actor NWSClient {
                 low: bucket.low,
                 unit: bucket.unit,
                 iconKey: bucket.iconKey ?? .sun,
-                shortForecast: bucket.shortForecast
+                shortForecast: bucket.shortForecast,
+                windSpeed: bucket.windSpeed,
+                windDirection: bucket.windDirection,
+                windGust: bucket.windGust
             )
         }
     }

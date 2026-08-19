@@ -82,6 +82,16 @@ struct HourForecastCard: View {
                     .font(.caption2)
                     .foregroundStyle(Color.accentColor)
             }
+            if let windSpeed = period.windSpeed {
+                Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            if let windGust = period.windGust {
+                Text("G \(windGust)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
             if let aqi {
                 Text("AQI \(aqi)")
                     .font(.caption2.weight(.semibold))
@@ -132,6 +142,16 @@ struct DayForecastCard: View {
                 }
             }
             .font(.subheadline)
+            if let windSpeed = period.windSpeed {
+                Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            if let windGust = period.windGust {
+                Text("Gusts \(windGust)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
             if let aqi {
                 SeverityBadge(text: "AQI \(aqi)", severity: AQIRisk.tier(forAQI: aqi).severity)
             }

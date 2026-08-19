@@ -35,7 +35,8 @@ final class NWSClientTests: XCTestCase {
             periodsJSON += """
             {"startTime": "2024-01-01T\(String(format: "%02d", hour)):00:00+00:00", "temperature": 50,
              "temperatureUnit": "F", "shortForecast": "Sunny", "isDaytime": true,
-             "probabilityOfPrecipitation": {"value": 10}},
+             "probabilityOfPrecipitation": {"value": 10},
+             "windSpeed": "10 mph", "windDirection": "NW", "windGust": "20 mph"},
             """
         }
         periodsJSON.removeLast()
@@ -56,17 +57,22 @@ final class NWSClientTests: XCTestCase {
         XCTAssertEqual(periods.count, 24)
         XCTAssertEqual(periods[0].iconKey, .sun)
         XCTAssertEqual(periods[0].pop, 10)
+        XCTAssertEqual(periods[0].windSpeed, "10 mph")
+        XCTAssertEqual(periods[0].windDirection, "NW")
+        XCTAssertEqual(periods[0].windGust, "20 mph")
         XCTAssertEqual(callCount.value, 2)
     }
 
-    /// A day period and its matching night period must merge into one daily entry with both high and low set.
+    /// A day period and its matching night period must merge into one daily entry with both high and low set, wind sourced from the day period.
     func testFetchDailyPairsDayAndNightPeriods() async throws {
         let periodsJSON = """
         [
             {"startTime": "2024-01-01T06:00:00+00:00", "temperature": 70, "temperatureUnit": "F",
-             "shortForecast": "Sunny", "isDaytime": true},
+             "shortForecast": "Sunny", "isDaytime": true,
+             "windSpeed": "10 mph", "windDirection": "NW", "windGust": "20 mph"},
             {"startTime": "2024-01-01T18:00:00+00:00", "temperature": 50, "temperatureUnit": "F",
-             "shortForecast": "Clear", "isDaytime": false}
+             "shortForecast": "Clear", "isDaytime": false,
+             "windSpeed": "5 mph", "windDirection": "N"}
         ]
         """
         let dailyBody = "{\"properties\": {\"periods\": \(periodsJSON)}}".data(using: .utf8)!
@@ -82,6 +88,9 @@ final class NWSClientTests: XCTestCase {
         XCTAssertEqual(days.count, 1)
         XCTAssertEqual(days[0].high, 70)
         XCTAssertEqual(days[0].low, 50)
+        XCTAssertEqual(days[0].windSpeed, "10 mph")
+        XCTAssertEqual(days[0].windDirection, "NW")
+        XCTAssertEqual(days[0].windGust, "20 mph")
     }
 
     /// A /points response with no forecast URLs (out-of-coverage coordinate) must throw NWSError.noForecastForLocation.

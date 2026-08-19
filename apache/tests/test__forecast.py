@@ -128,6 +128,9 @@ class GetHourlyForecastTests(unittest.TestCase):
                 "shortForecast": "Sunny",
                 "isDaytime": True,
                 "probabilityOfPrecipitation": {"value": 10},
+                "windSpeed": "10 mph",
+                "windDirection": "NW",
+                "windGust": "20 mph",
             }
             for h in range(30)
         ]
@@ -137,18 +140,34 @@ class GetHourlyForecastTests(unittest.TestCase):
         self.assertEqual(len(result), 24)
         self.assertEqual(result[0]["icon_key"], "sun")
         self.assertEqual(result[0]["pop"], 10)
+        self.assertEqual(result[0]["wind_speed"], "10 mph")
+        self.assertEqual(result[0]["wind_direction"], "NW")
+        self.assertEqual(result[0]["wind_gust"], "20 mph")
+
+    def test_missing_wind_gust_is_none(self):
+        """A period with no windGust field must map to wind_gust: None rather than raising."""
+        periods = [{
+            "startTime": "2024-01-01T00:00:00+00:00", "temperature": 50, "temperatureUnit": "F",
+            "shortForecast": "Sunny", "isDaytime": True, "windSpeed": "2 mph", "windDirection": "NW",
+        }]
+        with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
+             mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
+            result = forecast.get_hourly_forecast(1.0, 2.0, hours=1)
+        self.assertIsNone(result[0]["wind_gust"])
 
 
 class GetDailyForecastTests(unittest.TestCase):
     """Unit tests for _forecast.get_daily_forecast()."""
 
     def test_pairs_day_and_night_periods_by_date(self):
-        """A day period and its matching night period must merge into one entry with both high and low set."""
+        """A day period and its matching night period must merge into one entry with both high and low set, wind sourced from the day period."""
         periods = [
             {"startTime": "2024-01-01T06:00:00+00:00", "temperature": 70, "temperatureUnit": "F",
-             "shortForecast": "Sunny", "isDaytime": True},
+             "shortForecast": "Sunny", "isDaytime": True,
+             "windSpeed": "10 mph", "windDirection": "NW", "windGust": "20 mph"},
             {"startTime": "2024-01-01T18:00:00+00:00", "temperature": 50, "temperatureUnit": "F",
-             "shortForecast": "Clear", "isDaytime": False},
+             "shortForecast": "Clear", "isDaytime": False,
+             "windSpeed": "5 mph", "windDirection": "N"},
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
@@ -156,18 +175,24 @@ class GetDailyForecastTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["high"], 70)
         self.assertEqual(result[0]["low"], 50)
+        self.assertEqual(result[0]["wind_speed"], "10 mph")
+        self.assertEqual(result[0]["wind_direction"], "NW")
+        self.assertEqual(result[0]["wind_gust"], "20 mph")
 
     def test_night_only_first_period_still_sets_icon(self):
-        """When the very first period is a night period (e.g. "Tonight"), its icon/short_forecast must still populate the bucket."""
+        """When the very first period is a night period (e.g. "Tonight"), its icon/short_forecast/wind must still populate the bucket."""
         periods = [
             {"startTime": "2024-01-01T23:00:00+00:00", "temperature": 40, "temperatureUnit": "F",
-             "shortForecast": "Clear", "isDaytime": False},
+             "shortForecast": "Clear", "isDaytime": False,
+             "windSpeed": "5 mph", "windDirection": "N"},
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
             result = forecast.get_daily_forecast(1.0, 2.0, days=7)
         self.assertEqual(result[0]["icon_key"], "moon")
         self.assertIsNone(result[0]["high"])
+        self.assertEqual(result[0]["wind_speed"], "5 mph")
+        self.assertEqual(result[0]["wind_direction"], "N")
 
     def test_truncates_to_days(self):
         """More calendar dates than requested must be truncated to `days`."""

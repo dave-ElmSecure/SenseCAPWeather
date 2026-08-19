@@ -135,6 +135,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .hour-card .h-icon {{ color: var(--accent); margin: 2px auto; width: 24px; height: 24px; }}
   .hour-card .h-temp {{ font-weight: 600; font-size: 0.95em; }}
   .hour-card .h-pop {{ color: var(--accent); font-size: 0.72em; }}
+  .hour-card .h-wind {{ color: var(--ink-secondary); font-size: 0.7em; }}
+  .hour-card .h-gust {{ color: var(--ink-muted); font-size: 0.68em; }}
   .hour-card .h-aqi {{ font-size: 0.72em; font-weight: 600; }}
   .daily-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; }}
   .day-card {{
@@ -146,6 +148,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .day-card .d-temps {{ font-size: 0.95em; }}
   .day-card .d-temps .hi {{ font-weight: 600; color: var(--ink-primary); }}
   .day-card .d-temps .lo {{ color: var(--ink-muted); margin-left: 5px; }}
+  .day-card .d-wind {{ color: var(--ink-secondary); font-size: 0.78em; }}
+  .day-card .d-gust {{ color: var(--ink-muted); font-size: 0.72em; }}
   .day-card .badge {{ margin: 0 auto; }}
   .day-card .d-desc {{ color: var(--ink-muted); font-size: 0.72em; line-height: 1.3; }}
 
@@ -669,13 +673,30 @@ def _nws_time_to_local_date(iso_time, tz_name):
     return dt.date().isoformat()
 
 
+def _wind_text(entry):
+    """Combine an hourly/daily forecast entry's wind direction and speed into one label.
+
+    Args:
+        entry: an hourly or daily forecast entry (as produced by
+            `_forecast.get_hourly_forecast`/`get_daily_forecast`) with
+            "wind_speed"/"wind_direction" keys.
+
+    Returns:
+        "<direction> <speed>" (e.g. "NW 10 mph"), or just the speed alone if
+        no direction was reported. Caller is expected to have already
+        checked `entry["wind_speed"]` is truthy.
+    """
+    direction = entry.get("wind_direction") or ""
+    return f'{direction} {entry["wind_speed"]}'.strip()
+
+
 def render_hour_card(h, tz_name, aqi_hourly):
     """Render one card in the 24-hour forecast strip.
 
     Args:
         h: one hourly-forecast entry as produced by
             `_forecast.get_hourly_forecast` (keys: time, temperature, unit,
-            icon_key, short_forecast, pop).
+            icon_key, short_forecast, pop, wind_speed, wind_direction, wind_gust).
         tz_name: IANA timezone name used to format the card's time label via
             `_forecast.format_hour_label`.
         aqi_hourly: {epoch_hour_ms: aqi} dict (the "hourly" half of
@@ -690,6 +711,8 @@ def render_hour_card(h, tz_name, aqi_hourly):
     icon = render_icon(h["icon_key"], size=24)
     temp = html.escape(f'{h["temperature"]}°{h["unit"]}') if h["temperature"] is not None else "—"
     pop = f'<div class="h-pop">{h["pop"]}%</div>' if h["pop"] else ""
+    wind = f'<div class="h-wind">{html.escape(_wind_text(h))}</div>' if h.get("wind_speed") else ""
+    gust = f'<div class="h-gust">G {html.escape(h["wind_gust"])}</div>' if h.get("wind_gust") else ""
 
     aqi = None
     epoch_ms = _nws_time_to_epoch_ms(h["time"])
@@ -702,7 +725,7 @@ def render_hour_card(h, tz_name, aqi_hourly):
         f'<div class="h-time">{time_label}</div>'
         f'<div class="h-icon">{icon}</div>'
         f'<div class="h-temp">{temp}</div>'
-        f"{pop}{aqi_html}"
+        f"{wind}{gust}{pop}{aqi_html}"
         "</div>"
     )
 
@@ -713,7 +736,7 @@ def render_day_card(d, tz_name, aqi_daily):
     Args:
         d: one daily-forecast entry as produced by
             `_forecast.get_daily_forecast` (keys: date, high, low, unit,
-            icon_key, short_forecast).
+            icon_key, short_forecast, wind_speed, wind_direction, wind_gust).
         tz_name: IANA timezone name used both to format the card's day label
             via `_forecast.format_day_label` and to bucket `aqi_daily`
             lookups by local calendar date.
@@ -730,6 +753,8 @@ def render_day_card(d, tz_name, aqi_daily):
     hi = f'{d["high"]}°' if d["high"] is not None else "—"
     lo = f'{d["low"]}°' if d["low"] is not None else "—"
     desc = html.escape(d["short_forecast"])
+    wind = f'<div class="d-wind">{html.escape(_wind_text(d))}</div>' if d.get("wind_speed") else ""
+    gust = f'<div class="d-gust">Gusts {html.escape(d["wind_gust"])}</div>' if d.get("wind_gust") else ""
 
     aqi_html = ""
     local_date = _nws_time_to_local_date(d["date"], tz_name)
@@ -743,7 +768,7 @@ def render_day_card(d, tz_name, aqi_daily):
         f'<div class="d-name">{day_label}</div>'
         f'<div class="d-icon">{icon}</div>'
         f'<div class="d-temps"><span class="hi">{hi}</span><span class="lo">{lo}</span></div>'
-        f"{aqi_html}"
+        f"{wind}{gust}{aqi_html}"
         f'<div class="d-desc">{desc}</div>'
         "</div>"
     )

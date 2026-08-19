@@ -184,7 +184,10 @@ def get_hourly_forecast(lat, lon, hours=24):
 
     Returns:
         Up to `hours` entries: {time (ISO), temperature, unit, icon_key,
-        short_forecast, pop (precip % or None)}, already in chronological order.
+        short_forecast, pop (precip % or None), wind_speed (NWS's own text,
+        e.g. "10 mph", or None), wind_direction (16-point compass label,
+        e.g. "NW", or None), wind_gust (NWS's own text, or None if NWS
+        didn't report a gust for this period)}, already in chronological order.
     """
     _, hourly_url = _grid_urls(lat, lon)
     data = _fetch_json(hourly_url)
@@ -197,6 +200,9 @@ def get_hourly_forecast(lat, lon, hours=24):
             "icon_key": _condition_icon(p.get("shortForecast"), p.get("isDaytime", True)),
             "short_forecast": p.get("shortForecast", ""),
             "pop": (p.get("probabilityOfPrecipitation") or {}).get("value"),
+            "wind_speed": p.get("windSpeed"),
+            "wind_direction": p.get("windDirection"),
+            "wind_gust": p.get("windGust"),
         }
         for p in periods
     ]
@@ -214,7 +220,10 @@ def get_daily_forecast(lat, lon, days=7):
 
     Returns:
         Up to `days` entries: {date (ISO), high, low, unit, icon_key,
-        short_forecast}, one per calendar date, pairing NWS's day/night periods.
+        short_forecast, wind_speed, wind_direction, wind_gust}, one per
+        calendar date, pairing NWS's day/night periods. The wind fields
+        (NWS's own text, e.g. "10 mph"/"NW", or None if unreported) follow
+        the same day-period-wins-ties priority as icon_key/short_forecast below.
     """
     forecast_url, _ = _grid_urls(lat, lon)
     data = _fetch_json(forecast_url)
@@ -229,7 +238,10 @@ def get_daily_forecast(lat, lon, days=7):
         start = p.get("startTime", "")
         date_key = start[:10]  # YYYY-MM-DD
         if date_key not in by_date:
-            by_date[date_key] = {"date": start, "high": None, "low": None, "unit": "F", "icon_key": None, "short_forecast": ""}
+            by_date[date_key] = {
+                "date": start, "high": None, "low": None, "unit": "F", "icon_key": None, "short_forecast": "",
+                "wind_speed": None, "wind_direction": None, "wind_gust": None,
+            }
             order.append(date_key)
         bucket = by_date[date_key]
         temp = p.get("temperature")
@@ -238,11 +250,17 @@ def get_daily_forecast(lat, lon, days=7):
             bucket["unit"] = p.get("temperatureUnit", bucket["unit"])
             bucket["icon_key"] = _condition_icon(p.get("shortForecast"), True)
             bucket["short_forecast"] = p.get("shortForecast", "")
+            bucket["wind_speed"] = p.get("windSpeed")
+            bucket["wind_direction"] = p.get("windDirection")
+            bucket["wind_gust"] = p.get("windGust")
         else:
             bucket["low"] = temp
             if bucket["icon_key"] is None:  # only night data so far (e.g. "Tonight" as the first period)
                 bucket["unit"] = p.get("temperatureUnit", bucket["unit"])
                 bucket["icon_key"] = _condition_icon(p.get("shortForecast"), False)
                 bucket["short_forecast"] = p.get("shortForecast", "")
+                bucket["wind_speed"] = p.get("windSpeed")
+                bucket["wind_direction"] = p.get("windDirection")
+                bucket["wind_gust"] = p.get("windGust")
 
     return [by_date[date_key] for date_key in order[:days]]

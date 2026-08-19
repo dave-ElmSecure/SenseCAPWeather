@@ -60,8 +60,9 @@ actor OpenMeteoForecastClient {
         let data = try await fetch(query: [
             "latitude": String(latitude),
             "longitude": String(longitude),
-            "hourly": "temperature_2m,precipitation_probability,weather_code,is_day",
+            "hourly": "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m",
             "temperature_unit": "fahrenheit",
+            "wind_speed_unit": "mph",
             "forecast_days": "7",
             "timezone": "UTC",
         ])
@@ -77,11 +78,16 @@ actor OpenMeteoForecastClient {
             throw OpenMeteoForecastError.malformedResponse
         }
         let pops = hourly["precipitation_probability"] as? [Any]
+        let windSpeeds = hourly["wind_speed_10m"] as? [Any]
+        let windGusts = hourly["wind_gusts_10m"] as? [Any]
+        let windDirections = hourly["wind_direction_10m"] as? [Any]
 
         let periods: [HourlyForecastPeriod] = times.indices.compactMap { index in
             guard let time = Self.parseOpenMeteoTime(times[index]) else { return nil }
             let code = (codes[safe: index] as? NSNumber)?.intValue ?? 0
             let isDaytime = ((isDayFlags[safe: index] as? NSNumber)?.intValue ?? 1) == 1
+            let windSpeed = (windSpeeds?[safe: index] as? NSNumber)?.doubleValue
+            let windGust = (windGusts?[safe: index] as? NSNumber)?.doubleValue
 
             return HourlyForecastPeriod(
                 time: time,
@@ -89,7 +95,10 @@ actor OpenMeteoForecastClient {
                 unit: "F",
                 iconKey: WeatherIconKey.forWMOCode(code, isDaytime: isDaytime),
                 shortForecast: Self.shortForecast(forWMOCode: code),
-                pop: (pops?[safe: index] as? NSNumber)?.intValue
+                pop: (pops?[safe: index] as? NSNumber)?.intValue,
+                windSpeed: Self.windText(windSpeed),
+                windDirection: (windDirections?[safe: index] as? NSNumber).map { MeasurementInfo.compassLabel(forDegrees: $0.doubleValue) },
+                windGust: Self.gustText(windGust, sustained: windSpeed)
             )
         }
         return Array(periods.prefix(hours))
@@ -107,8 +116,9 @@ actor OpenMeteoForecastClient {
         let data = try await fetch(query: [
             "latitude": String(latitude),
             "longitude": String(longitude),
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant",
             "temperature_unit": "fahrenheit",
+            "wind_speed_unit": "mph",
             "forecast_days": "7",
             "timezone": "UTC",
         ])
@@ -123,6 +133,9 @@ actor OpenMeteoForecastClient {
         else {
             throw OpenMeteoForecastError.malformedResponse
         }
+        let windSpeeds = daily["wind_speed_10m_max"] as? [Any]
+        let windGusts = daily["wind_gusts_10m_max"] as? [Any]
+        let windDirections = daily["wind_direction_10m_dominant"] as? [Any]
 
         let periods: [DailyForecastPeriod] = times.indices.compactMap { index in
             // Daily "time" values are bare dates ("2026-08-18"), not
@@ -131,6 +144,8 @@ actor OpenMeteoForecastClient {
             // the device's own timezone offset.
             guard let date = Self.parseOpenMeteoDate(times[index]) else { return nil }
             let code = (codes[safe: index] as? NSNumber)?.intValue ?? 0
+            let windSpeed = (windSpeeds?[safe: index] as? NSNumber)?.doubleValue
+            let windGust = (windGusts?[safe: index] as? NSNumber)?.doubleValue
 
             return DailyForecastPeriod(
                 date: date,
@@ -138,7 +153,10 @@ actor OpenMeteoForecastClient {
                 low: (lows[safe: index] as? NSNumber)?.intValue,
                 unit: "F",
                 iconKey: WeatherIconKey.forWMOCode(code, isDaytime: true),
-                shortForecast: Self.shortForecast(forWMOCode: code)
+                shortForecast: Self.shortForecast(forWMOCode: code),
+                windSpeed: Self.windText(windSpeed),
+                windDirection: (windDirections?[safe: index] as? NSNumber).map { MeasurementInfo.compassLabel(forDegrees: $0.doubleValue) },
+                windGust: Self.gustText(windGust, sustained: windSpeed)
             )
         }
         return Array(periods.prefix(days))
@@ -196,6 +214,35 @@ actor OpenMeteoForecastClient {
         case 96, 99: return "Thunderstorm, Hail"
         default: return "Mixed"
         }
+    }
+
+    /// Formats a wind speed (already fetched in mph, via `wind_speed_unit=mph`)
+    /// as free text matching NWSClient's own format (e.g. "10 mph"), so
+    /// ForecastCards.swift's rendering doesn't need to know which source
+    /// produced a period.
+    ///
+    /// - Parameter mph: Wind speed in miles per hour, or nil if not reported.
+    /// - Returns: "<rounded> mph", or nil if `mph` is nil.
+    private static func windText(_ mph: Double?) -> String? {
+        guard let mph else { return nil }
+        return "\(Int(mph.rounded())) mph"
+    }
+
+    /// Formats a wind gust as free text, but only when it's notably higher
+    /// than the sustained speed — Open-Meteo always reports a gust value,
+    /// even a calm one equal to the sustained speed, unlike NWS's own
+    /// windGust field (which is only present for a genuinely gusty period).
+    /// A 10 mph margin approximates that same "notably gustier" threshold.
+    ///
+    /// - Parameters:
+    ///   - mph: Gust speed in miles per hour, or nil if not reported.
+    ///   - sustained: This period's sustained wind speed in miles per hour,
+    ///     for comparison.
+    /// - Returns: "<rounded> mph", or nil if `mph`/`sustained` is nil or the
+    ///   gust isn't at least 10 mph above the sustained speed.
+    private static func gustText(_ mph: Double?, sustained: Double?) -> String? {
+        guard let mph, let sustained, mph >= sustained + 10 else { return nil }
+        return "\(Int(mph.rounded())) mph"
     }
 
     /// Builds and sends a GET request against the Open-Meteo forecast API.

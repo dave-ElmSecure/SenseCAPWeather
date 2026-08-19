@@ -88,7 +88,8 @@ class RenderHourCardTests(unittest.TestCase):
     def test_renders_temperature_and_pop(self):
         """A card with a temperature and precipitation probability must show both."""
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
-                "icon_key": "sun", "short_forecast": "Sunny", "pop": 20}
+                "icon_key": "sun", "short_forecast": "Sunny", "pop": 20,
+                "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_hour_card(hour, "UTC", {})
         self.assertIn("72°F", html)
         self.assertIn("20%", html)
@@ -96,7 +97,8 @@ class RenderHourCardTests(unittest.TestCase):
     def test_missing_temperature_shows_dash(self):
         """A missing temperature must render as "—", and a missing/zero pop must omit the pop line."""
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": None, "unit": "F",
-                 "icon_key": "sun", "short_forecast": "Sunny", "pop": None}
+                 "icon_key": "sun", "short_forecast": "Sunny", "pop": None,
+                 "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_hour_card(hour, "UTC", {})
         self.assertIn(">—<", html)
         self.assertNotIn("h-pop", html)
@@ -105,9 +107,35 @@ class RenderHourCardTests(unittest.TestCase):
         """An hourly AQI value close enough to this period's time must render as an "AQI <value>" line."""
         epoch_ms = endpoint._nws_time_to_epoch_ms("2024-01-01T12:00:00+00:00")
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
-                "icon_key": "sun", "short_forecast": "Sunny", "pop": None}
+                "icon_key": "sun", "short_forecast": "Sunny", "pop": None,
+                "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_hour_card(hour, "UTC", {epoch_ms: 40})
         self.assertIn("AQI 40", html)
+
+    def test_wind_speed_and_direction_are_shown(self):
+        """A card with wind speed/direction must show them combined as "<direction> <speed>"."""
+        hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
+                "icon_key": "sun", "short_forecast": "Sunny", "pop": None,
+                "wind_speed": "10 mph", "wind_direction": "NW", "wind_gust": None}
+        html = endpoint.render_hour_card(hour, "UTC", {})
+        self.assertIn('<div class="h-wind">NW 10 mph</div>', html)
+        self.assertNotIn("h-gust", html)
+
+    def test_wind_gust_is_shown_when_present(self):
+        """A card with a wind gust must show a "G <gust>" line."""
+        hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
+                "icon_key": "sun", "short_forecast": "Sunny", "pop": None,
+                "wind_speed": "10 mph", "wind_direction": "NW", "wind_gust": "25 mph"}
+        html = endpoint.render_hour_card(hour, "UTC", {})
+        self.assertIn('<div class="h-gust">G 25 mph</div>', html)
+
+    def test_missing_wind_speed_omits_wind_line(self):
+        """No wind_speed must omit the wind line entirely (even if direction is somehow set)."""
+        hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
+                "icon_key": "sun", "short_forecast": "Sunny", "pop": None,
+                "wind_speed": None, "wind_direction": "NW", "wind_gust": None}
+        html = endpoint.render_hour_card(hour, "UTC", {})
+        self.assertNotIn("h-wind", html)
 
 
 class RenderDayCardTests(unittest.TestCase):
@@ -116,7 +144,8 @@ class RenderDayCardTests(unittest.TestCase):
     def test_renders_high_low_and_description(self):
         """A card with high/low temperatures and a description must show all three."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
-               "icon_key": "sun", "short_forecast": "Sunny"}
+               "icon_key": "sun", "short_forecast": "Sunny",
+               "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_day_card(day, "UTC", {})
         self.assertIn("75°", html)
         self.assertIn("55°", html)
@@ -125,17 +154,37 @@ class RenderDayCardTests(unittest.TestCase):
     def test_missing_high_low_shows_dash(self):
         """A missing high/low value must render as "—"."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": None, "low": None, "unit": "F",
-               "icon_key": "moon", "short_forecast": ""}
+               "icon_key": "moon", "short_forecast": "",
+               "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_day_card(day, "UTC", {})
         self.assertIn(">—<", html)
 
     def test_matching_daily_aqi_adds_badge(self):
         """A daily-max AQI value for this card's local date must render as an "AQI <value>" severity badge."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
-               "icon_key": "sun", "short_forecast": "Sunny"}
+               "icon_key": "sun", "short_forecast": "Sunny",
+               "wind_speed": None, "wind_direction": None, "wind_gust": None}
         html = endpoint.render_day_card(day, "UTC", {"2024-01-01": 120})
         self.assertIn("AQI 120", html)
         self.assertIn("badge serious", html)
+
+    def test_wind_speed_and_gust_are_shown(self):
+        """A card with wind speed/direction/gust must show a wind line and a "Gusts <gust>" line."""
+        day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
+               "icon_key": "sun", "short_forecast": "Sunny",
+               "wind_speed": "10 mph", "wind_direction": "NW", "wind_gust": "25 mph"}
+        html = endpoint.render_day_card(day, "UTC", {})
+        self.assertIn('<div class="d-wind">NW 10 mph</div>', html)
+        self.assertIn('<div class="d-gust">Gusts 25 mph</div>', html)
+
+    def test_missing_wind_speed_omits_wind_line(self):
+        """No wind_speed must omit both the wind and gust lines."""
+        day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
+               "icon_key": "sun", "short_forecast": "Sunny",
+               "wind_speed": None, "wind_direction": None, "wind_gust": None}
+        html = endpoint.render_day_card(day, "UTC", {})
+        self.assertNotIn("d-wind", html)
+        self.assertNotIn("d-gust", html)
 
 
 class RenderForecastSectionTests(unittest.TestCase):
