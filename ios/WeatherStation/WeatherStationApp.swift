@@ -1,9 +1,16 @@
 import SwiftUI
 
+/// App entry point: owns the top-level `@State` (credentials, watch sync,
+/// theme) and picks between `OnboardingView` and `HomeView` based on whether
+/// credentials are already on file.
 @main
 struct WeatherStationApp: App {
+    /// Persisted SenseCAP credentials; also gates whether onboarding or the
+    /// main app is shown.
     @State private var credentialsStore = CredentialsStore()
+    /// Pushes credential changes to the paired Apple Watch app.
     @State private var watchConnectivity = WatchConnectivityManager()
+    /// The user's chosen display theme, persisted under the "appTheme" key.
     @AppStorage("appTheme") private var theme = AppTheme.system
 
     var body: some Scene {

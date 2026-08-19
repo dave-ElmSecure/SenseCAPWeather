@@ -1,9 +1,15 @@
 import Foundation
 
+/// Failure modes `NWSClient`'s methods can throw.
 enum NWSError: LocalizedError {
+    /// NWS responded with a non-200 HTTP status; carries the status code.
     case http(Int)
+    /// The request couldn't be completed at all (network-level failure).
     case network(Error)
+    /// The response wasn't shaped the way this client expects.
     case malformedResponse
+    /// NWS's /points response had no forecast URLs for the requested
+    /// coordinate (typically: the location is outside NWS's US-only coverage).
     case noForecastForLocation
 
     var errorDescription: String? {
@@ -29,14 +35,19 @@ enum NWSError: LocalizedError {
 /// from the device's own location instead (see LocationProvider) — this
 /// client itself is agnostic to which.
 actor NWSClient {
+    /// Base URL for every National Weather Service API call in this client.
     private let host = "https://api.weather.gov"
     // NWS asks API consumers to identify themselves; mirrors _forecast.py's USER_AGENT.
+    /// Identifies this app to NWS in every request's User-Agent header.
     private let userAgent = "WeatherStationApp-iOS/1.0 (self-hosted personal weather dashboard)"
+    /// The URLSession used to perform requests — real callers use `.shared`;
+    /// tests inject a session backed by a stub `URLProtocol`.
     private let urlSession: URLSession
 
     // Instance property, not static — ISO8601DateFormatter isn't Sendable,
     // so under Swift 6 strict concurrency it needs to live inside this
     // actor's own isolation rather than as shared static state.
+    /// Parses NWS's ISO-8601 period start-time strings.
     private let isoFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
@@ -46,10 +57,21 @@ actor NWSClient {
     /// `urlSession` defaults to `.shared` for every real caller; tests
     /// inject a session backed by a stub `URLProtocol` so the request-
     /// building/response-parsing code below can be exercised offline.
+    ///
+    /// - Parameter urlSession: Session to perform requests on. Defaults to `.shared`.
     init(urlSession: URLSession = .shared) {
         self.urlSession = urlSession
     }
 
+    /// Fetches the next `hours` hourly forecast periods for a coordinate.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - hours: How many upcoming hourly periods to return. Defaults to 24.
+    /// - Returns: Up to `hours` hourly forecast periods, in chronological order.
+    /// - Throws: `NWSError` on any request/response failure, including
+    ///   `.noForecastForLocation` for out-of-coverage coordinates.
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         let urls = try await gridURLs(latitude: latitude, longitude: longitude)
         let periods = try await periods(at: urls.hourly)
@@ -74,16 +96,35 @@ actor NWSClient {
         }
     }
 
+    /// Fetches the next `days` calendar days of daily (high/low) forecast
+    /// for a coordinate, pairing NWS's day/night periods.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - days: How many upcoming calendar dates to return. Defaults to 7.
+    /// - Returns: Up to `days` daily forecast entries, in chronological order.
+    /// - Throws: `NWSError` on any request/response failure, including
+    ///   `.noForecastForLocation` for out-of-coverage coordinates.
     func fetchDaily(latitude: Double, longitude: Double, days: Int = 7) async throws -> [DailyForecastPeriod] {
         let urls = try await gridURLs(latitude: latitude, longitude: longitude)
         let periods = try await periods(at: urls.forecast)
 
+        /// Accumulates one calendar date's day/night period data as it's
+        /// walked below, before being converted to a `DailyForecastPeriod`.
         struct Bucket {
+            /// Anchor timestamp for this calendar date (the day period's
+            /// start time, or the night period's if no day period exists yet).
             var date: Date
+            /// High temperature from the day period, if seen yet.
             var high: Int?
+            /// Low temperature from the night period, if seen yet.
             var low: Int?
+            /// Temperature unit for `high`/`low`.
             var unit = "F"
+            /// Icon key for this date, from whichever period set it first.
             var iconKey: WeatherIconKey?
+            /// Condition summary for this date, from whichever period set it first.
             var shortForecast = ""
         }
 
@@ -139,6 +180,12 @@ actor NWSClient {
         }
     }
 
+    /// Fetches and extracts the `properties.periods` array from one NWS
+    /// forecast-grid URL.
+    ///
+    /// - Parameter url: The forecast or forecastHourly URL to fetch.
+    /// - Returns: The raw period dictionaries.
+    /// - Throws: `NWSError.malformedResponse` if the expected fields are missing.
     private func periods(at url: URL) async throws -> [[String: Any]] {
         let data = try await fetchJSON(url)
         guard
@@ -154,6 +201,15 @@ actor NWSClient {
     /// a coordinate to its office + grid forecast URLs. Called fresh each
     /// time (once per fetchHourly/fetchDaily call), same as _grid_urls() in
     /// _forecast.py — neither side caches it.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    /// - Returns: The daily (`forecast`) and hourly (`hourly`) grid URLs for
+    ///   this coordinate's grid cell.
+    /// - Throws: `NWSError.noForecastForLocation` if either URL is missing
+    ///   (out-of-coverage coordinate), `NWSError.malformedResponse` if the
+    ///   /points URL itself is invalid.
     private func gridURLs(latitude: Double, longitude: Double) async throws -> (forecast: URL, hourly: URL) {
         guard let pointsURL = URL(string: "\(host)/points/\(latitude),\(longitude)") else {
             throw NWSError.malformedResponse
@@ -171,6 +227,14 @@ actor NWSClient {
         return (forecastURL, hourlyURL)
     }
 
+    /// GETs one NWS URL and parses its JSON response body.
+    ///
+    /// - Parameter url: The URL to fetch.
+    /// - Returns: The parsed top-level JSON object.
+    /// - Throws: `CancellationError` if the request was cancelled,
+    ///   `NWSError.network` for any other transport failure,
+    ///   `NWSError.malformedResponse` if the response isn't HTTP or isn't
+    ///   parseable JSON, `NWSError.http` for a non-200 status.
     private func fetchJSON(_ url: URL) async throws -> [String: Any] {
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")

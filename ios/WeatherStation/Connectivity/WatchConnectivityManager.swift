@@ -25,6 +25,9 @@ import WatchConnectivity
 @MainActor
 @Observable
 final class WatchConnectivityManager: NSObject, WCSessionDelegate {
+    /// The most recently requested credentials to push (or nil, meaning
+    /// "clear the watch's copy too"). Re-pushed by the delegate callbacks
+    /// below whenever the session (re)activates.
     private var lastSynced: Credentials?
 
     override init() {
@@ -37,11 +40,17 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     /// Called whenever CredentialsStore's credentials change (see
     /// WeatherStationApp.swift's `.onChange`) — `nil` after a reset clears
     /// the watch's copy too.
+    ///
+    /// - Parameter credentials: The credentials to push, or nil to clear
+    ///   the watch's copy.
     func sync(_ credentials: Credentials?) {
         lastSynced = credentials
         pushContext()
     }
 
+    /// Sends `lastSynced` to the paired watch via `updateApplicationContext`,
+    /// if the session is supported and activated; a no-op otherwise (the
+    /// delegate callbacks below retry once activation completes).
     private func pushContext() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         guard let credentials = lastSynced else {
@@ -55,6 +64,13 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
         ])
     }
 
+    /// `WCSessionDelegate` callback: pushes the pending context once
+    /// activation completes, in case `sync(_:)` was called before then.
+    ///
+    /// - Parameters:
+    ///   - session: The session that finished activating.
+    ///   - activationState: The resulting activation state.
+    ///   - error: An error describing why activation failed, if it did.
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         // In case sync(_:) was called before activation finished (e.g. the
         // very first launch), push once activation completes.
@@ -63,13 +79,27 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
         }
     }
 
+    /// `WCSessionDelegate` callback: no action needed when the session
+    /// becomes temporarily inactive.
+    ///
+    /// - Parameter session: The session that became inactive.
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
 
+    /// `WCSessionDelegate` callback: reactivates the session, required when
+    /// switching between multiple paired watches.
+    ///
+    /// - Parameter session: The session that deactivated.
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         // Required when switching between multiple paired watches.
         WCSession.default.activate()
     }
 
+    /// `WCSessionDelegate` callback: re-pushes the pending context when the
+    /// watch app state changes (freshly installed, or a different watch
+    /// paired), so it doesn't have to wait for the next credentials change
+    /// on the phone.
+    ///
+    /// - Parameter session: The session reporting the watch-state change.
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         // The watch app was just installed, or a different watch got
         // paired — resend so it doesn't have to wait for the next

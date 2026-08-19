@@ -1,8 +1,12 @@
 import Foundation
 
+/// Failure modes `OpenMeteoForecastClient`'s methods can throw.
 enum OpenMeteoForecastError: LocalizedError {
+    /// Open-Meteo responded with a non-200 HTTP status; carries the status code.
     case http(Int)
+    /// The request couldn't be completed at all (network-level failure).
     case network(Error)
+    /// The response wasn't shaped the way this client expects.
     case malformedResponse
 
     var errorDescription: String? {
@@ -29,16 +33,29 @@ enum OpenMeteoForecastError: LocalizedError {
 /// shortForecast), so ForecastView/LocalForecastView and their card views
 /// don't need to know which source produced them.
 actor OpenMeteoForecastClient {
+    /// Open-Meteo forecast API base URL used by every request in this client.
     private let host = "https://api.open-meteo.com/v1/forecast"
+    /// The URLSession used to perform requests — real callers use `.shared`;
+    /// tests inject a session backed by a stub `URLProtocol`.
     private let urlSession: URLSession
 
     /// `urlSession` defaults to `.shared` for every real caller; tests
     /// inject a session backed by a stub `URLProtocol` so the request-
     /// building/response-parsing code below can be exercised offline.
+    ///
+    /// - Parameter urlSession: Session to perform requests on. Defaults to `.shared`.
     init(urlSession: URLSession = .shared) {
         self.urlSession = urlSession
     }
 
+    /// Fetches the next `hours` hourly forecast periods for a coordinate.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - hours: How many upcoming hourly periods to return. Defaults to 24.
+    /// - Returns: Up to `hours` hourly forecast periods, in chronological order.
+    /// - Throws: `OpenMeteoForecastError` on any request/response failure.
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         let data = try await fetch(query: [
             "latitude": String(latitude),
@@ -78,6 +95,14 @@ actor OpenMeteoForecastClient {
         return Array(periods.prefix(hours))
     }
 
+    /// Fetches the next `days` calendar days of daily (high/low) forecast for a coordinate.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - days: How many upcoming calendar dates to return. Defaults to 7.
+    /// - Returns: Up to `days` daily forecast entries, in chronological order.
+    /// - Throws: `OpenMeteoForecastError` on any request/response failure.
     func fetchDaily(latitude: Double, longitude: Double, days: Int = 7) async throws -> [DailyForecastPeriod] {
         let data = try await fetch(query: [
             "latitude": String(latitude),
@@ -123,6 +148,9 @@ actor OpenMeteoForecastClient {
     /// requested timezone (we always request UTC) — no seconds, no offset —
     /// so append both before handing to ISO8601DateFormatter. Same approach
     /// as AirQualityClient.parseOpenMeteoTime().
+    ///
+    /// - Parameter string: Open-Meteo's naive hourly timestamp string.
+    /// - Returns: The parsed `Date`, or nil if `string` couldn't be parsed.
     private static func parseOpenMeteoTime(_ string: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
@@ -133,6 +161,10 @@ actor OpenMeteoForecastClient {
     /// hourly timestamps above — anchor to noon UTC rather than midnight so
     /// the resulting Date can't drift into the adjacent calendar day once
     /// interpreted in the device's own timezone.
+    ///
+    /// - Parameter string: Open-Meteo's bare daily date string.
+    /// - Returns: The parsed `Date`, anchored to noon UTC, or nil if
+    ///   `string` couldn't be parsed.
     private static func parseOpenMeteoDate(_ string: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
@@ -142,6 +174,9 @@ actor OpenMeteoForecastClient {
     /// Open-Meteo has no free-text equivalent of NWS's shortForecast — just
     /// numeric WMO weather codes — so this is the closest match to what a
     /// card's caption line shows on the NWS-backed path.
+    ///
+    /// - Parameter code: The WMO weather interpretation code reported by Open-Meteo.
+    /// - Returns: A short human-readable condition summary.
     private static func shortForecast(forWMOCode code: Int) -> String {
         switch code {
         case 0: return "Clear"
@@ -163,6 +198,14 @@ actor OpenMeteoForecastClient {
         }
     }
 
+    /// Builds and sends a GET request against the Open-Meteo forecast API.
+    ///
+    /// - Parameter query: Query parameters to send.
+    /// - Returns: The raw response body.
+    /// - Throws: `CancellationError` if the request was cancelled,
+    ///   `OpenMeteoForecastError.network` for any other transport failure,
+    ///   `OpenMeteoForecastError.malformedResponse` if the response isn't
+    ///   HTTP, `OpenMeteoForecastError.http` for a non-200 status.
     private func fetch(query: [String: String]) async throws -> Data {
         var components = URLComponents(string: host)!
         components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -198,6 +241,9 @@ private extension Array {
     /// back with mismatched lengths between fields — same spirit as the
     /// compactMap/guard-let patterns NWSClient and AirQualityClient already
     /// use rather than force-unwrapping parsed JSON.
+    ///
+    /// - Parameter index: The index to look up.
+    /// - Returns: The element at `index`, or nil if it's out of bounds.
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
     }

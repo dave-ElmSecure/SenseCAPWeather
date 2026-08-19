@@ -3,6 +3,7 @@ import SwiftUI
 /// Same 4-color palette as the `.badge` CSS classes in
 /// apache/cgi-bin/current_weather.py (hex values match exactly).
 extension Severity {
+    /// The badge's background color for this severity tier.
     var badgeColor: Color {
         switch self {
         case .good: return Color(red: 0.047, green: 0.639, blue: 0.047) // #0ca30c
@@ -12,6 +13,8 @@ extension Severity {
         }
     }
 
+    /// The badge's text color for this severity tier, chosen for contrast
+    /// against `badgeColor`.
     var badgeTextColor: Color {
         switch self {
         case .good, .critical: return .white
@@ -23,7 +26,9 @@ extension Severity {
 /// Small colored pill — mirrors the `.badge` CSS class on current_weather.py's
 /// tiles (UV Index risk tier, Air Quality risk tier).
 struct SeverityBadge: View {
+    /// The label text shown inside the pill (e.g. "Moderate").
     let text: String
+    /// Determines the pill's background/text color.
     let severity: Severity
 
     var body: some View {

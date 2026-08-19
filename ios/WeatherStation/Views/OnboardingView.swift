@@ -4,14 +4,23 @@ import SwiftUI
 /// persists to Keychain/UserDefaults, so WeatherStationApp switches straight
 /// to DashboardView on every later launch.
 struct OnboardingView: View {
+    /// Shared credentials store; `save(_:)` here triggers the app to swap
+    /// this view out for `HomeView`.
     @Environment(CredentialsStore.self) private var credentialsStore
 
+    /// User-entered device EUI, trimmed before use.
     @State private var deviceEUI = ""
+    /// User-entered SenseCAP application/API ID, trimmed before use.
     @State private var apiID = ""
+    /// User-entered SenseCAP API key, trimmed before use.
     @State private var apiKey = ""
+    /// Whether a verify-and-save attempt is currently in flight (disables
+    /// the submit button and shows a spinner in its place).
     @State private var isVerifying = false
+    /// Message to show if the last verify attempt failed, or nil.
     @State private var errorMessage: String?
 
+    /// Whether all three fields have non-blank content, enabling the submit button.
     private var canSubmit: Bool {
         !deviceEUI.trimmingCharacters(in: .whitespaces).isEmpty
             && !apiID.trimmingCharacters(in: .whitespaces).isEmpty
@@ -73,6 +82,9 @@ struct OnboardingView: View {
         }
     }
 
+    /// Validates the entered credentials by attempting a live SenseCAP
+    /// fetch, and saves them (advancing past onboarding) only if it
+    /// succeeds; otherwise populates `errorMessage`.
     private func verifyAndSave() async {
         errorMessage = nil
         isVerifying = true

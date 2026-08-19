@@ -17,18 +17,34 @@ import Foundation
 /// pull-to-refresh racing the initial load) doesn't trigger a pointless
 /// retry against the fallback too.
 actor ForecastService {
+    /// Primary (US-only) forecast source, tried first.
     private let nwsClient: NWSClient
+    /// Global fallback forecast source, used when `nwsClient` fails for any
+    /// reason other than cancellation.
     private let openMeteoClient: OpenMeteoForecastClient
 
     /// `urlSession` defaults to `.shared` for every real caller (passed
     /// through to both wrapped clients); tests inject a session backed by a
     /// stub `URLProtocol` so the NWS-then-Open-Meteo fallback logic above
     /// can be exercised offline.
+    ///
+    /// - Parameter urlSession: Session both wrapped clients perform
+    ///   requests on. Defaults to `.shared`.
     init(urlSession: URLSession = .shared) {
         nwsClient = NWSClient(urlSession: urlSession)
         openMeteoClient = OpenMeteoForecastClient(urlSession: urlSession)
     }
 
+    /// Fetches the hourly forecast for a coordinate, trying NWS first and
+    /// falling back to Open-Meteo on any non-cancellation failure.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - hours: How many upcoming hourly periods to return. Defaults to 24.
+    /// - Returns: Hourly forecast periods from whichever source succeeded.
+    /// - Throws: `CancellationError` if the NWS request was cancelled;
+    ///   otherwise whatever error the Open-Meteo fallback raises if it also fails.
     func fetchHourly(latitude: Double, longitude: Double, hours: Int = 24) async throws -> [HourlyForecastPeriod] {
         do {
             return try await nwsClient.fetchHourly(latitude: latitude, longitude: longitude, hours: hours)
@@ -39,6 +55,16 @@ actor ForecastService {
         }
     }
 
+    /// Fetches the daily forecast for a coordinate, trying NWS first and
+    /// falling back to Open-Meteo on any non-cancellation failure.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - days: How many upcoming calendar days to return. Defaults to 7.
+    /// - Returns: Daily forecast periods from whichever source succeeded.
+    /// - Throws: `CancellationError` if the NWS request was cancelled;
+    ///   otherwise whatever error the Open-Meteo fallback raises if it also fails.
     func fetchDaily(latitude: Double, longitude: Double, days: Int = 7) async throws -> [DailyForecastPeriod] {
         do {
             return try await nwsClient.fetchDaily(latitude: latitude, longitude: longitude, days: days)

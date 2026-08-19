@@ -15,17 +15,28 @@ import SwiftUI
 /// screen is the one place in the app that does ask CoreLocation for it,
 /// scoped narrowly to this one page rather than reintroducing it dashboard-wide.
 struct LocalForecastView: View {
+    /// Supplies the device's current one-shot location.
     @State private var locationProvider = LocationProvider()
 
+    /// Hourly forecast periods for the current location, widened to a full
+    /// week so any day's sheet can show its own hourly breakdown.
     @State private var hourly: [HourlyForecastPeriod] = []
+    /// Daily forecast periods for the current location.
     @State private var daily: [DailyForecastPeriod] = []
+    /// AQI figures for the current location, or `.empty` if unavailable.
     @State private var aqiForecast = AQIForecast.empty
+    /// Whether a load is currently in flight.
     @State private var isLoading = false
+    /// Message to show if the last load failed, or nil.
     @State private var errorMessage: String?
+    /// The day currently selected for its hourly-breakdown sheet, or nil.
     @State private var selectedDay: DailyForecastPeriod?
+    /// Whether to show the "no hourly data for this day" alert.
     @State private var showingNoHourlyForecastAlert = false
 
+    /// Fetches the NWS (or Open-Meteo fallback) forecast.
     private let forecastService = ForecastService()
+    /// Fetches Open-Meteo air-quality data.
     private let airQualityClient = AirQualityClient()
 
     var body: some View {
@@ -59,6 +70,7 @@ struct LocalForecastView: View {
         }
     }
 
+    /// The 7-Day Forecast grid section, tapping a card to open its hourly sheet.
     private var dailySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("7-Day Forecast")
@@ -79,10 +91,17 @@ struct LocalForecastView: View {
     /// Hours from the widened weekly fetch (see `load()`) that fall on the
     /// same calendar day as `day` — same same-day comparison ForecastView
     /// uses.
+    ///
+    /// - Parameter day: The daily period to find matching hourly periods for.
+    /// - Returns: The hourly periods that fall on `day`'s calendar date.
     private func hourlyPeriods(for day: DailyForecastPeriod) -> [HourlyForecastPeriod] {
         hourly.filter { Calendar.current.isDate($0.time, inSameDayAs: day.date) }
     }
 
+    /// Handles tapping a day card: opens its hourly sheet, or shows an
+    /// alert if no hourly data is available for it.
+    ///
+    /// - Parameter day: The tapped daily forecast period.
     private func selectDay(_ day: DailyForecastPeriod) {
         if hourlyPeriods(for: day).isEmpty {
             showingNoHourlyForecastAlert = true
@@ -102,6 +121,9 @@ struct LocalForecastView: View {
         await Task { await load() }.value
     }
 
+    /// Requests the device's current location, then fetches the hourly/
+    /// daily forecast and (best-effort) AQI forecast for it, updating
+    /// state on success or `errorMessage` on failure.
     private func load() async {
         isLoading = true
         defer { isLoading = false }
