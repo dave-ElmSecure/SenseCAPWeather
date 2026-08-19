@@ -1,8 +1,16 @@
 import SwiftUI
 
+/// App entry point: owns the top-level `@State` (credentials, theme) and
+/// picks between `OnboardingView` and `HomeView` based on whether
+/// credentials are already on file. Unlike the iOS app, there's no
+/// `WatchConnectivityManager` here — macOS has no paired Apple Watch to
+/// push credentials to.
 @main
 struct WeatherStationApp: App {
+    /// Persisted SenseCAP credentials; also gates whether onboarding or the
+    /// main app is shown.
     @State private var credentialsStore = CredentialsStore()
+    /// The user's chosen display theme, persisted under the "appTheme" key.
     @AppStorage("appTheme") private var theme = AppTheme.system
 
     var body: some Scene {

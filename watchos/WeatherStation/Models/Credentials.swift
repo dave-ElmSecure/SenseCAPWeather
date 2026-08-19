@@ -8,8 +8,11 @@ import Foundation
 /// the watch keeps working (on cached readings' worth of setup, at least)
 /// even when the phone isn't nearby.
 struct Credentials: Equatable, Sendable {
+    /// The SenseCAP device EUI identifying which station this app talks to.
     var deviceEUI: String
+    /// SenseCAP application/API ID, used for HTTP Basic auth.
     var apiID: String
+    /// SenseCAP API key, used for HTTP Basic auth.
     var apiKey: String
 }
 
@@ -21,20 +24,37 @@ struct Credentials: Equatable, Sendable {
 /// own copy, even though both are "the same app" conceptually.
 @Observable
 final class CredentialsStore {
+    /// UserDefaults/Keychain key names, namespaced here so they can't be
+    /// mistyped inline at each call site below.
     private enum Key {
+        /// UserDefaults key the device EUI is stored under (not a secret).
         static let deviceEUI = "deviceEUI"
+        /// Keychain key the SenseCAP API ID is stored under.
         static let apiID = "apiID"
+        /// Keychain key the SenseCAP API key is stored under.
         static let apiKey = "apiKey"
     }
 
+    /// The currently-saved credentials, or nil if none have been received/
+    /// saved yet (or `clear()` was called). Read-only from outside this
+    /// class; only `save(_:)`/`clear()` may change it.
     private(set) var credentials: Credentials?
 
+    /// Creates the store, loading any previously-saved credentials from
+    /// UserDefaults/Keychain immediately.
     init() {
         credentials = Self.load()
     }
 
+    /// Whether credentials have been received from the phone and are on file.
     var hasCredentials: Bool { credentials != nil }
 
+    /// Persists `credentials` (device EUI to UserDefaults, API ID/key to the
+    /// Keychain) and updates the in-memory `credentials` property to match.
+    /// A no-op if `credentials` already matches what's saved, avoiding a
+    /// redundant Keychain write on every duplicate WatchConnectivity sync.
+    ///
+    /// - Parameter credentials: The values to save.
     func save(_ credentials: Credentials) {
         guard credentials != self.credentials else { return }
         UserDefaults.standard.set(credentials.deviceEUI, forKey: Key.deviceEUI)
@@ -51,6 +71,11 @@ final class CredentialsStore {
         credentials = nil
     }
 
+    /// Loads a `Credentials` value from UserDefaults/Keychain, if a complete
+    /// set is present.
+    ///
+    /// - Returns: The saved credentials, or nil if any of the three pieces
+    ///   is missing or empty.
     private static func load() -> Credentials? {
         guard
             let deviceEUI = UserDefaults.standard.string(forKey: Key.deviceEUI), !deviceEUI.isEmpty,

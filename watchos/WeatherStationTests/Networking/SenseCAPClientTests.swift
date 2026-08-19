@@ -1,21 +1,32 @@
 import XCTest
 @testable import WeatherStation
 
+/// Tests for SenseCAPClient (Networking/SenseCAPClient.swift), against a
+/// mocked URLSession: fetchLatestReadings()'s parsing/sorting/auth-header/
+/// error paths (mirrors ios/'s equivalent suite), plus parseDeviceInfo()'s
+/// position/name parsing and error paths tested directly as a pure
+/// function rather than through fetchDeviceInfo() end-to-end — see
+/// MockURLProtocol's doc comment for why the POST leg isn't mocked here.
 final class SenseCAPClientTests: XCTestCase {
+    /// Fake credentials used to construct `client` in each test.
     private var credentials: Credentials!
+    /// The client under test, backed by MockURLProtocol.
     private var client: SenseCAPClient!
 
+    /// Creates fresh credentials and a SenseCAPClient backed by a mocked URLSession for each test.
     override func setUp() {
         super.setUp()
         credentials = Credentials(deviceEUI: "EUI123", apiID: "id", apiKey: "key")
         client = SenseCAPClient(credentials: credentials, urlSession: MockURLProtocol.makeSession())
     }
 
+    /// Clears the shared mock request handler after each test.
     override func tearDown() {
         MockURLProtocol.requestHandler = nil
         super.tearDown()
     }
 
+    /// Multiple channels' readings must be flattened, formatted, and sorted into the app's preferred display order.
     func testFetchLatestReadingsParsesAndSortsReadings() async throws {
         let body = """
         {"code": "0", "data": [
@@ -30,6 +41,7 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(readings[0].display, "20 °C / 68 °F")
     }
 
+    /// The outgoing request must include the device EUI in its URL and a Basic-auth Authorization header.
     func testFetchLatestReadingsRequestIncludesBasicAuthAndDeviceEUI() async throws {
         let captured = Box<URLRequest>()
         MockURLProtocol.requestHandler = { request in
@@ -44,6 +56,7 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertTrue(authHeader.hasPrefix("Basic "))
     }
 
+    /// A SenseCAP application-level error response (non-"0" code) must throw SenseCAPError.api carrying SenseCAP's own message.
     func testFetchLatestReadingsApiErrorCode() async throws {
         let body = #"{"code": "1", "msg": "device not found"}"#.data(using: .utf8)!
         MockURLProtocol.requestHandler = { _ in (200, body, [:]) }
@@ -60,6 +73,7 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
+    /// A non-200 HTTP response must throw SenseCAPError.http carrying that status code.
     func testFetchLatestReadingsHTTPErrorStatus() async throws {
         MockURLProtocol.requestHandler = { _ in (500, Data(), [:]) }
 
@@ -80,6 +94,7 @@ final class SenseCAPClientTests: XCTestCase {
     // comment for why the POST leg specifically isn't mocked end-to-end on
     // watchOS. parseDeviceInfo() is pure and covers all the same branches.
 
+    /// A complete view_devices record must parse into a DeviceInfo with matching position and name.
     func testParseDeviceInfoParsesPositionAndName() throws {
         let body = """
         {"code": "0", "data": [
@@ -93,12 +108,14 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(info.name, "Backyard")
     }
 
+    /// A record with no device_name field must parse to a nil name (not an error).
     func testParseDeviceInfoMissingNameIsNil() throws {
         let body = #"{"code": "0", "data": [{"position": {"latitude": 1, "longitude": 2}}]}"#.data(using: .utf8)!
         let info = try SenseCAPClient.parseDeviceInfo(from: body, deviceEUI: "EUI123")
         XCTAssertNil(info.name)
     }
 
+    /// A record with no position field must throw SenseCAPError.api mentioning "no position on file".
     func testParseDeviceInfoMissingPositionThrowsAPIError() {
         let body = #"{"code": "0", "data": [{}]}"#.data(using: .utf8)!
         XCTAssertThrowsError(try SenseCAPClient.parseDeviceInfo(from: body, deviceEUI: "EUI123")) { error in
@@ -110,6 +127,7 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
+    /// A SenseCAP application-level error response (non-"0" code) must throw SenseCAPError.api carrying SenseCAP's own message.
     func testParseDeviceInfoErrorCodeThrowsAPIError() {
         let body = #"{"code": "1", "msg": "device not found"}"#.data(using: .utf8)!
         XCTAssertThrowsError(try SenseCAPClient.parseDeviceInfo(from: body, deviceEUI: "EUI123")) { error in
@@ -121,6 +139,7 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
+    /// A body that isn't valid JSON must throw SenseCAPError.malformedResponse.
     func testParseDeviceInfoMalformedBodyThrowsMalformedResponse() {
         XCTAssertThrowsError(try SenseCAPClient.parseDeviceInfo(from: "not json".data(using: .utf8)!, deviceEUI: "EUI123")) { error in
             guard let senseCAPError = error as? SenseCAPError, case .malformedResponse = senseCAPError else {
@@ -130,6 +149,7 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
+    /// An empty `data` array (SenseCAP knows nothing about this device) must throw SenseCAPError.api mentioning the device EUI.
     func testParseDeviceInfoNoDeviceRecordThrowsAPIError() {
         let body = #"{"code": "0", "data": []}"#.data(using: .utf8)!
         XCTAssertThrowsError(try SenseCAPClient.parseDeviceInfo(from: body, deviceEUI: "EUI123")) { error in

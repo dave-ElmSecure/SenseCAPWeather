@@ -4,18 +4,36 @@ import Foundation
 /// apache/cgi-bin/_weather_readings.py exactly (same constants), so a
 /// reading looks identical whether viewed on the web dashboard or here.
 enum UnitConversion {
+    /// Converts a Celsius temperature to Fahrenheit, rounded to 1 decimal place.
+    ///
+    /// - Parameter celsius: Temperature in degrees Celsius.
+    /// - Returns: The Fahrenheit value.
     static func celsiusToFahrenheit(_ celsius: Double) -> Double {
         round10(celsius * 9 / 5 + 32)
     }
 
+    /// Converts a pressure reading from pascals to millimeters of mercury,
+    /// rounded to 1 decimal place.
+    ///
+    /// - Parameter pascals: Pressure in pascals (Pa).
+    /// - Returns: The mmHg value.
     static func pascalsToMmHg(_ pascals: Double) -> Double {
         round10(pascals / 133.322)
     }
 
+    /// Converts a speed reading from meters/second to knots, rounded to 1
+    /// decimal place.
+    ///
+    /// - Parameter metersPerSecond: Speed in meters per second (m/s).
+    /// - Returns: The knots value.
     static func mpsToKnots(_ metersPerSecond: Double) -> Double {
         round10(metersPerSecond * 1.943844)
     }
 
+    /// Rounds `value` to 1 decimal place.
+    ///
+    /// - Parameter value: The value to round.
+    /// - Returns: `value` rounded to the nearest tenth.
     private static func round10(_ value: Double) -> Double {
         (value * 10).rounded() / 10
     }
@@ -25,6 +43,17 @@ enum UnitConversion {
 /// MEASUREMENT_FORMATTERS in _weather_readings.py. Temperature shows both
 /// units; pressure/wind show the converted unit only.
 enum ReadingFormatter {
+    /// Builds the combined display string for one reading's tile.
+    ///
+    /// - Parameters:
+    ///   - measurementID: SenseCAP measurement_id string identifying the
+    ///     reading type; determines which conversion (if any) is applied.
+    ///   - value: The raw measurement value, in SenseCAP's own unit.
+    ///   - unit: SenseCAP's own unit string, used for measurements with no
+    ///     registered conversion.
+    /// - Returns: e.g. "21.0 °C / 69.8 °F" for temperature, "760.0 mmHg"
+    ///   for pressure, "5.2 kn" for wind speed/gust, or "<value> <unit>"
+    ///   for anything else.
     static func displayString(measurementID: String, value: Double, unit: String) -> String {
         switch measurementID {
         case "4097": // Air Temperature
@@ -44,6 +73,15 @@ enum ReadingFormatter {
     /// (unlike displayString above, which combines C/F into one string —
     /// a chart needs one y-axis, so it picks the converted unit only).
     /// Mirrors MEASUREMENT_VALUE_CONVERTERS in _weather_readings.py.
+    ///
+    /// - Parameters:
+    ///   - measurementID: SenseCAP measurement_id string identifying the
+    ///     reading type; determines which conversion (if any) is applied.
+    ///   - rawValue: The raw measurement value, in SenseCAP's own unit.
+    ///   - fallbackUnit: Unit string to report when `measurementID` has no
+    ///     registered converter (`rawValue` is then used as-is).
+    /// - Returns: A `(value, unit)` tuple: the converted value and its
+    ///   display unit, or `(rawValue, fallbackUnit)` when unconverted.
     static func chartValue(measurementID: String, rawValue: Double, fallbackUnit: String) -> (value: Double, unit: String) {
         switch measurementID {
         case "4097":
@@ -59,6 +97,12 @@ enum ReadingFormatter {
 
     /// Trims to a sane number of decimals without dropping meaningful
     /// precision (mirrors Python's f"{value:g}" used throughout the web app).
+    ///
+    /// - Parameter value: The numeric value to format.
+    /// - Returns: `value` as a plain integer string if it's a whole number
+    ///   (and small enough to represent exactly), otherwise formatted to 2
+    ///   decimal places with trailing zeros (and a trailing decimal point)
+    ///   trimmed.
     static func formatValue(_ value: Double) -> String {
         if value == value.rounded() && abs(value) < 1e15 {
             return String(Int(value))

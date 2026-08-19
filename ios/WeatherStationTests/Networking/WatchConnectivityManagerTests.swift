@@ -12,6 +12,7 @@ import XCTest
 /// oversight.
 @MainActor
 final class WatchConnectivityManagerTests: XCTestCase {
+    /// Constructing a manager and calling sync() with both real credentials and nil must not crash.
     func testInitAndSyncDoNotCrash() {
         let manager = WatchConnectivityManager()
         manager.sync(Credentials(deviceEUI: "EUI", apiID: "id", apiKey: "key"))

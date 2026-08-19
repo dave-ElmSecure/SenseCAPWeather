@@ -1,19 +1,28 @@
 import XCTest
 @testable import WeatherStation
 
+/// Tests for AirQualityClient (Networking/AirQualityClient.swift), against
+/// a mocked URLSession: fetchCurrent()'s success/malformed-response/HTTP-error
+/// paths. Trimmed of fetchForecast()/fetchHistory() tests (present in ios/'s
+/// equivalent file) since this app's AirQualityClient has no such methods —
+/// see its doc comment.
 final class AirQualityClientTests: XCTestCase {
+    /// The client under test, backed by MockURLProtocol.
     private var client: AirQualityClient!
 
+    /// Creates a fresh AirQualityClient backed by a mocked URLSession for each test.
     override func setUp() {
         super.setUp()
         client = AirQualityClient(urlSession: MockURLProtocol.makeSession())
     }
 
+    /// Clears the shared mock request handler after each test.
     override func tearDown() {
         MockURLProtocol.requestHandler = nil
         super.tearDown()
     }
 
+    /// A successful "current" response must parse into an AirQualityReading with matching aqi/pm2_5/pm10.
     func testFetchCurrentParsesReading() async throws {
         let body = """
         {"current": {"us_aqi": 42, "pm2_5": 5.5, "pm10": 10.1, "time": "2024-01-01T00:00"}}
@@ -26,6 +35,7 @@ final class AirQualityClientTests: XCTestCase {
         XCTAssertEqual(reading.pm10, 10.1)
     }
 
+    /// A 200 response with no `us_aqi` value must throw AirQualityError.malformedResponse.
     func testFetchCurrentMalformedResponseThrows() async throws {
         MockURLProtocol.requestHandler = { _ in (200, #"{"current": {}}"#.data(using: .utf8)!, [:]) }
 
@@ -41,6 +51,7 @@ final class AirQualityClientTests: XCTestCase {
         }
     }
 
+    /// A non-200 HTTP response must throw AirQualityError.http carrying that status code.
     func testFetchCurrentHTTPErrorThrows() async throws {
         MockURLProtocol.requestHandler = { _ in (500, Data(), [:]) }
 

@@ -13,9 +13,12 @@ import XCTest
 /// which this suite doesn't exercise.
 @MainActor
 final class WatchConnectivityManagerTests: XCTestCase {
+    /// The store credentials are saved into by `manager` under test.
     private var store: CredentialsStore!
+    /// The manager under test.
     private var manager: WatchConnectivityManager!
 
+    /// Creates a cleared CredentialsStore and a WatchConnectivityManager wired to it for each test.
     override func setUp() {
         super.setUp()
         store = CredentialsStore()
@@ -23,6 +26,7 @@ final class WatchConnectivityManagerTests: XCTestCase {
         manager = WatchConnectivityManager(credentialsStore: store)
     }
 
+    /// Clears the store after each test so no test leaves state behind for the next.
     override func tearDown() {
         store.clear()
         super.tearDown()
@@ -37,6 +41,7 @@ final class WatchConnectivityManagerTests: XCTestCase {
         await Task.yield()
     }
 
+    /// A context with all three required fields present and non-empty must be saved into the store.
     func testValidContextSavesCredentials() async {
         manager.session(WCSession.default, didReceiveApplicationContext: [
             "deviceEUI": "EUI123", "apiID": "id", "apiKey": "key",
@@ -45,12 +50,14 @@ final class WatchConnectivityManagerTests: XCTestCase {
         XCTAssertEqual(store.credentials, Credentials(deviceEUI: "EUI123", apiID: "id", apiKey: "key"))
     }
 
+    /// A context missing a required field must leave the store's credentials untouched (still nil).
     func testMissingFieldLeavesCredentialsUntouched() async {
         manager.session(WCSession.default, didReceiveApplicationContext: ["deviceEUI": "EUI123"])
         await yieldForPendingTask()
         XCTAssertNil(store.credentials)
     }
 
+    /// A context with an empty-string field must be treated the same as a missing field — no save.
     func testEmptyStringFieldIsTreatedAsMissing() async {
         manager.session(WCSession.default, didReceiveApplicationContext: [
             "deviceEUI": "", "apiID": "id", "apiKey": "key",
@@ -59,6 +66,7 @@ final class WatchConnectivityManagerTests: XCTestCase {
         XCTAssertNil(store.credentials)
     }
 
+    /// A context with a non-string value for a required field must be treated as missing — no save.
     func testNonStringFieldIsTreatedAsMissing() async {
         manager.session(WCSession.default, didReceiveApplicationContext: [
             "deviceEUI": 12345, "apiID": "id", "apiKey": "key",
@@ -67,6 +75,7 @@ final class WatchConnectivityManagerTests: XCTestCase {
         XCTAssertNil(store.credentials)
     }
 
+    /// An entirely empty context must not crash and must not save anything.
     func testEmptyContextClearsNothingButDoesNotCrash() async {
         manager.session(WCSession.default, didReceiveApplicationContext: [:])
         await yieldForPendingTask()

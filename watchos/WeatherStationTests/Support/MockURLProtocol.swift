@@ -24,16 +24,24 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     /// completion before starting the next.
     nonisolated(unsafe) static var requestHandler: (@Sendable (URLRequest) throws -> (Int, Data, [String: String]))?
 
+    /// Builds an ephemeral `URLSession` configured to route every request
+    /// through this protocol, for a test to inject into the client under test.
+    ///
+    /// - Returns: A `URLSession` backed by `MockURLProtocol`.
     static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
         return URLSession(configuration: configuration)
     }
 
+    /// `URLProtocol` override: this protocol handles every request unconditionally.
     override class func canInit(with request: URLRequest) -> Bool { true }
 
+    /// `URLProtocol` override: no canonicalization needed; the request is used as-is.
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    /// `URLProtocol` override: invokes `requestHandler` and reports its
+    /// result (or a `.badURL` error if no handler is set) back to the client.
     override func startLoading() {
         guard let handler = MockURLProtocol.requestHandler else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -55,6 +63,7 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
         }
     }
 
+    /// `URLProtocol` override: no cleanup needed for this stub.
     override func stopLoading() {}
 }
 
@@ -67,5 +76,6 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 /// the next test starts" reasoning as `MockURLProtocol.requestHandler`
 /// itself.
 final class Box<Value>: @unchecked Sendable {
+    /// The captured value, set once by the request handler and read once by the test.
     var value: Value?
 }

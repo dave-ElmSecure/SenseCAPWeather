@@ -1,10 +1,19 @@
 import Foundation
 
+/// Failure modes `SenseCAPClient`'s methods can throw.
 enum SenseCAPError: LocalizedError {
+    /// SenseCAP responded with a non-200 HTTP status; carries the status
+    /// code and, when available, an error message parsed from the body.
     case http(Int, String?)
+    /// The request couldn't be completed at all (network-level failure).
     case network(Error)
+    /// The response body couldn't be decoded into the expected shape.
     case decoding(Error)
+    /// SenseCAP responded 200 but reported an application-level error
+    /// (its own `code`/`msg` fields).
     case api(String)
+    /// The response wasn't shaped the way this client expects at all
+    /// (missing top-level fields, unexpected types).
     case malformedResponse
 
     var errorDescription: String? {
@@ -29,14 +38,24 @@ enum SenseCAPError: LocalizedError {
 /// An actor because URLSession callbacks may resume on arbitrary threads,
 /// and because it's a natural fit for a single shared, reusable client.
 actor SenseCAPClient {
+    /// SenseCAP Open API base URL used by every request in this client.
     private let host = "https://sensecap.seeed.cc/openapi"
+    /// Device EUI/API ID/API key used to build the query string and
+    /// Authorization header for every request.
     private let credentials: Credentials
+    /// Parses SenseCAP's ISO-8601 (with fractional seconds) timestamps.
     private let isoFormatter: ISO8601DateFormatter
+    /// The URLSession used to perform requests — real callers use `.shared`;
+    /// tests inject a session backed by a stub `URLProtocol`.
     private let urlSession: URLSession
 
     /// `urlSession` defaults to `.shared` for every real caller; tests
     /// inject a session backed by a stub `URLProtocol` so the request-
     /// building/response-parsing code above can be exercised offline.
+    ///
+    /// - Parameters:
+    ///   - credentials: Device EUI/API ID/API key to authenticate requests with.
+    ///   - urlSession: Session to perform requests on. Defaults to `.shared`.
     init(credentials: Credentials, urlSession: URLSession = .shared) {
         self.credentials = credentials
         self.urlSession = urlSession
@@ -45,6 +64,12 @@ actor SenseCAPClient {
         self.isoFormatter = formatter
     }
 
+    /// Fetches the latest telemetry for the configured device, across every
+    /// channel/measurement SenseCAP has for it.
+    ///
+    /// - Returns: A list of `Reading`s, sorted into the app's preferred
+    ///   display order (see `MeasurementInfo.sortKey`).
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
     func fetchLatestReadings() async throws -> [Reading] {
         let data = try await fetch(endpoint: "view_latest_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
@@ -93,6 +118,10 @@ actor SenseCAPClient {
     /// intent). Position is this app's single source of truth for "where
     /// is the station," used for the Air Quality tile; name is used for
     /// the dashboard's title bar.
+    ///
+    /// - Returns: The station's position and (optional) display name.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure,
+    ///   including when SenseCAP has no position on file.
     func fetchDeviceInfo() async throws -> DeviceInfo {
         let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
         return try Self.parseDeviceInfo(from: data, deviceEUI: credentials.deviceEUI)
@@ -102,6 +131,16 @@ actor SenseCAPClient {
     /// out of `fetchDeviceInfo()` as a pure function (no network, no actor
     /// isolation needed) so it can be unit tested directly against crafted
     /// JSON, independent of `postFetch()`'s actual request/response cycle.
+    ///
+    /// - Parameters:
+    ///   - data: The raw `view_devices` response body.
+    ///   - deviceEUI: The device EUI the request was made for, used only to
+    ///     build a descriptive error message if SenseCAP has no record/position.
+    /// - Returns: The parsed `DeviceInfo`.
+    /// - Throws: `SenseCAPError.malformedResponse` if the body isn't
+    ///   parseable JSON with the expected top-level shape,
+    ///   `SenseCAPError.api` if SenseCAP reports an error code or has no
+    ///   device record/position for `deviceEUI`.
     static func parseDeviceInfo(from data: Data, deviceEUI: String) throws -> DeviceInfo {
         guard
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -136,6 +175,16 @@ actor SenseCAPClient {
         )
     }
 
+    /// Fetches history for one measurement over a preset range, converted
+    /// to its display unit.
+    ///
+    /// - Parameters:
+    ///   - measurementID: SenseCAP measurement_id string identifying which
+    ///     sensor reading to chart.
+    ///   - range: Preset lookback window/record-count cap to request.
+    /// - Returns: History points ascending by time, unit-converted per
+    ///   `ReadingFormatter.chartValue`.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
     func fetchHistory(measurementID: String, range: HistoryRange) async throws -> [HistoryPoint] {
         let now = Date()
         let start = now.addingTimeInterval(-range.spanSeconds)
@@ -188,12 +237,22 @@ actor SenseCAPClient {
         return points
     }
 
+    /// Attaches an HTTP Basic `Authorization` header built from `credentials`.
+    ///
+    /// - Parameter request: The request to add the header to, modified in place.
     private func authorize(_ request: inout URLRequest) {
         let credentialsString = "\(credentials.apiID):\(credentials.apiKey)"
         let encoded = Data(credentialsString.utf8).base64EncodedString()
         request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
     }
 
+    /// Builds and sends a GET request against one Device Data API endpoint.
+    ///
+    /// - Parameters:
+    ///   - endpoint: SenseCAP Device Data API path segment to call.
+    ///   - query: Query parameters to send.
+    /// - Returns: The raw response body.
+    /// - Throws: `SenseCAPError` on any request/HTTP-status failure.
     private func fetch(endpoint: String, query: [String: String]) async throws -> Data {
         var components = URLComponents(string: "\(host)/\(endpoint)")!
         components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -203,6 +262,14 @@ actor SenseCAPClient {
         return try await send(request)
     }
 
+    /// Builds and sends a POST request (JSON body) against one Device
+    /// Management API endpoint.
+    ///
+    /// - Parameters:
+    ///   - endpoint: SenseCAP Device Management API path segment to call.
+    ///   - jsonBody: Request body, encoded as JSON.
+    /// - Returns: The raw response body.
+    /// - Throws: `SenseCAPError` on any request/HTTP-status failure.
     private func postFetch(endpoint: String, jsonBody: [String: Any]) async throws -> Data {
         var request = URLRequest(url: URL(string: "\(host)/\(endpoint)")!)
         request.httpMethod = "POST"
@@ -212,6 +279,14 @@ actor SenseCAPClient {
         return try await send(request)
     }
 
+    /// Performs a fully-built request and validates its response status.
+    ///
+    /// - Parameter request: The request to send.
+    /// - Returns: The raw response body, only once a 200 status is confirmed.
+    /// - Throws: `CancellationError` if the request was cancelled (e.g. a
+    ///   superseded refresh), `SenseCAPError.network` for any other
+    ///   transport failure, `SenseCAPError.malformedResponse` if the
+    ///   response isn't HTTP, `SenseCAPError.http` for a non-200 status.
     private func send(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse

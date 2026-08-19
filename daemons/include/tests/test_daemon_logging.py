@@ -1,3 +1,11 @@
+"""Tests for daemons/include/src/daemon_logging.py.
+
+Covers DailyRotatingLogger's constructor validation and directory
+creation, each public logging method's prefix, timestamp formatting,
+close()'s idempotency, day-boundary rotation (renaming the previous
+file and starting a fresh one), and _purge_old_logs()'s retention-window
+deletion (including that it never touches another daemon's log files).
+"""
 import datetime
 import tempfile
 import unittest
@@ -8,24 +16,31 @@ import daemon_logging
 
 
 class DailyRotatingLoggerTests(unittest.TestCase):
+    """Unit tests for daemon_logging.DailyRotatingLogger."""
+
     def setUp(self):
+        """Create a fresh temporary directory to back each test's log files."""
         self._tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmpdir.cleanup)
 
     def _make_logger(self, **kwargs):
+        """Construct a DailyRotatingLogger rooted at this test's temporary directory, registering it for cleanup."""
         logger = daemon_logging.DailyRotatingLogger("testd", log_dir=self._tmpdir.name, **kwargs)
         self.addCleanup(logger.close)
         return logger
 
     def _read_active(self, logger):
+        """Return the full text currently written to `logger`'s active log file."""
         with open(logger.active_path, encoding="utf-8") as f:
             return f.read()
 
     def test_rejects_non_positive_retention(self):
+        """A retention_days of 0 (or less) must raise ValueError."""
         with self.assertRaises(ValueError):
             daemon_logging.DailyRotatingLogger("testd", log_dir=self._tmpdir.name, retention_days=0)
 
     def test_creates_log_dir(self):
+        """A log_dir that doesn't exist yet (including missing parents) must be created automatically."""
         nested = f"{self._tmpdir.name}/nested/deeper"
         logger = daemon_logging.DailyRotatingLogger("testd", log_dir=nested)
         self.addCleanup(logger.close)
@@ -34,31 +49,37 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         self.assertTrue(os.path.isdir(nested))
 
     def test_success_line_is_prefixed(self):
+        """success() must write a line prefixed "SUCCESS: "."""
         logger = self._make_logger()
         logger.success("all good")
         self.assertIn("SUCCESS: all good", self._read_active(logger))
 
     def test_failure_line_is_prefixed(self):
+        """failure() must write a line prefixed "FAILURE: "."""
         logger = self._make_logger()
         logger.failure("nope")
         self.assertIn("FAILURE: nope", self._read_active(logger))
 
     def test_error_line_is_prefixed(self):
+        """error() must write a line prefixed "ERROR: "."""
         logger = self._make_logger()
         logger.error("bad")
         self.assertIn("ERROR: bad", self._read_active(logger))
 
     def test_warning_line_is_prefixed(self):
+        """warning() must write a line prefixed "WARNING: "."""
         logger = self._make_logger()
         logger.warning("careful")
         self.assertIn("WARNING: careful", self._read_active(logger))
 
     def test_info_line_is_prefixed(self):
+        """info() must write a line prefixed "INFO: "."""
         logger = self._make_logger()
         logger.info("fyi")
         self.assertIn("INFO: fyi", self._read_active(logger))
 
     def test_lines_are_timestamped(self):
+        """Every log line must begin with a "YYYY-MM-DD HH:MM:SS.mmm" timestamp parseable by strptime."""
         logger = self._make_logger()
         logger.info("hi")
         content = self._read_active(logger)
@@ -67,6 +88,7 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         datetime.datetime.strptime(timestamp_part, "%Y-%m-%d %H:%M:%S.%f")
 
     def test_close_flushes_and_closes_handle(self):
+        """close() must close the underlying file handle, and calling it a second time must not raise."""
         logger = daemon_logging.DailyRotatingLogger("testd", log_dir=self._tmpdir.name)
         logger.info("before close")
         logger.close()
@@ -75,6 +97,7 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         logger.close()
 
     def test_rotation_renames_previous_day_and_starts_fresh_file(self):
+        """Once the logger's tracked date is stale, the next write must rename the old file to include that date and start a new active file."""
         logger = self._make_logger()
         logger.info("yesterday's line")
         yesterday = datetime.date.today() - datetime.timedelta(days=1)
@@ -91,6 +114,7 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         self.assertIn("today's line", self._read_active(logger))
 
     def test_purge_deletes_rotated_files_beyond_retention(self):
+        """A rotated log file older than the retention window must be deleted by _purge_old_logs()."""
         import os
 
         logger = self._make_logger(retention_days=2)
@@ -103,6 +127,7 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         self.assertFalse(os.path.exists(old_path))
 
     def test_purge_keeps_recent_rotated_files(self):
+        """A rotated log file within the retention window must be left alone by _purge_old_logs()."""
         import os
 
         logger = self._make_logger(retention_days=10)
@@ -115,6 +140,7 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         self.assertTrue(os.path.exists(recent_path))
 
     def test_purge_ignores_files_not_matching_this_daemons_pattern(self):
+        """A log file belonging to a different daemon name must never be touched by _purge_old_logs()."""
         import os
 
         logger = self._make_logger(retention_days=1)

@@ -12,10 +12,30 @@ import json
 import os
 import time
 
+# Directory the cache entries live under: <repo>/apache/cache/. Derived from
+# this file's own location (two levels up from apache/cgi-bin/_cache.py)
+# rather than hardcoded, so it works regardless of the CGI process's cwd.
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cache")
 
 
 def _cache_path(endpoint, query):
+    """Compute the on-disk file path for one (endpoint, query) cache entry.
+
+    Args:
+        endpoint: SenseCAP/Open-Meteo endpoint name the cached response
+            belongs to (e.g. "view_latest_telemetry_data").
+        query: dict of query parameters for the request; entries whose
+            value is None are dropped before hashing so that "param not
+            supplied" and "param explicitly None" hash identically.
+
+    Returns:
+        Absolute path to a "<sha256 hex digest>.json" file under
+        `CACHE_DIR`. The digest is taken over a canonical
+        "endpoint?k1=v1&k2=v2" string built from the query's non-None
+        entries sorted by key, so the same logical request always maps to
+        the same cache file regardless of the order its params were built
+        in.
+    """
     clean = {k: v for k, v in query.items() if v is not None}
     key = endpoint + "?" + "&".join(f"{k}={clean[k]}" for k in sorted(clean))
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
@@ -23,31 +43,64 @@ def _cache_path(endpoint, query):
 
 
 def read(endpoint, query):
-    """Returns (status, body_bytes) if a fresh entry exists, else None.
+    """Look up a still-fresh cache entry for one (endpoint, query) request.
 
-    Freshness is judged at read time — (now - freshness_ms) compared against
-    the max_age_ms recorded at write time — not by when it was fetched, so a
-    single write() stays valid across many reads as long as the underlying
-    data is still within its known update cadence. Any problem reading the
-    cache (missing file, corrupt JSON, bad permissions) is just a cache miss.
+    Args:
+        endpoint: SenseCAP/Open-Meteo endpoint name to look up (see
+            `_cache_path`).
+        query: dict of query parameters for the request (see `_cache_path`).
+
+    Returns:
+        (status, body_bytes) if a fresh entry exists, else None.
+
+        Freshness is judged at read time — (now - freshness_ms) compared against
+        the max_age_ms recorded at write time — not by when it was fetched, so a
+        single write() stays valid across many reads as long as the underlying
+        data is still within its known update cadence. Any problem reading the
+        cache (missing file, corrupt JSON, bad permissions) is just a cache miss.
     """
     path = _cache_path(endpoint, query)
     try:
         with open(path, "r", encoding="utf-8") as f:
             entry = json.load(f)
+        # Age is measured from the data's own freshness timestamp, not from
+        # when this file was written — see the write() docstring below.
         age_ms = round(time.time() * 1000) - entry["freshness_ms"]
         if age_ms >= entry["max_age_ms"]:
-            return None
+            return None  # entry has expired
         return entry["status"], bytes.fromhex(entry["body_hex"])
     except (OSError, ValueError, KeyError, TypeError):
+        # Missing file, corrupt/truncated JSON, or an entry missing an
+        # expected key — all treated identically as "no usable cache entry".
         return None
 
 
 def write(endpoint, query, status, body_bytes, freshness_ms, max_age_ms):
-    """`freshness_ms` is the timestamp the cache's age is measured from — the
-    data's own timestamp, not necessarily when it was fetched. A None
-    freshness_ms means the caller couldn't determine one, so nothing is
-    cached (there'd be no way to judge staleness on the next read).
+    """Persist one (endpoint, query) response to the on-disk cache.
+
+    Args:
+        endpoint: SenseCAP/Open-Meteo endpoint name the response belongs to.
+        query: dict of query parameters for the request.
+        status: HTTP status code of the response being cached (int).
+        body_bytes: raw response body to cache, as bytes; stored hex-encoded
+            since JSON can't hold arbitrary binary data directly.
+        freshness_ms: epoch-millisecond timestamp the cache's age is
+            measured from on a later `read()` — the data's own timestamp,
+            not necessarily the moment it was fetched (e.g. the reading's
+            own SenseCAP timestamp, so re-fetching the same still-current
+            reading doesn't reset the freshness clock). A None value means
+            the caller couldn't determine one, so nothing is cached (there'd
+            be no way to judge staleness on the next read) — see below.
+        max_age_ms: how long, in milliseconds, the entry stays fresh once
+            `freshness_ms` has elapsed; must be a non-negative number of
+            milliseconds appropriate to how often the underlying data
+            actually changes (e.g. 5 minutes for SenseCAP telemetry, 24
+            hours for the near-static device position/name lookup).
+
+    Returns:
+        None. Writing is best-effort: any failure is swallowed rather than
+        propagated, since caching is purely an optimization and must never
+        cause a request to fail.
     """
     if freshness_ms is None:
         return
@@ -60,6 +113,9 @@ def write(endpoint, query, status, body_bytes, freshness_ms, max_age_ms):
             "freshness_ms": freshness_ms,
             "max_age_ms": max_age_ms,
         }
+        # Write to a process-unique temp file first, then atomically rename
+        # it into place, so a concurrent CGI process reading the same cache
+        # file never observes a partially-written entry.
         tmp_path = f"{path}.{os.getpid()}.tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(entry, f)

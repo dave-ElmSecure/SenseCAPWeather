@@ -1,8 +1,12 @@
 import Foundation
 
+/// Failure modes `AirQualityClient`'s methods can throw.
 enum AirQualityError: LocalizedError {
+    /// Open-Meteo responded with a non-200 HTTP status; carries the status code.
     case http(Int)
+    /// The request couldn't be completed at all (network-level failure).
     case network(Error)
+    /// The response wasn't shaped the way this client expects.
     case malformedResponse
 
     var errorDescription: String? {
@@ -22,12 +26,17 @@ enum AirQualityError: LocalizedError {
 /// SenseCAP has no air-quality sensor data, so (like that Python module) this
 /// talks to an external, location-based source directly instead.
 actor AirQualityClient {
+    /// Open-Meteo air-quality API base URL used by every request in this client.
     private let host = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    /// The URLSession used to perform requests — real callers use `.shared`;
+    /// tests inject a session backed by a stub `URLProtocol`.
     private let urlSession: URLSession
 
     /// `urlSession` defaults to `.shared` for every real caller; tests
     /// inject a session backed by a stub `URLProtocol` so the request-
     /// building/response-parsing code below can be exercised offline.
+    ///
+    /// - Parameter urlSession: Session to perform requests on. Defaults to `.shared`.
     init(urlSession: URLSession = .shared) {
         self.urlSession = urlSession
     }
@@ -37,6 +46,9 @@ actor AirQualityClient {
     /// covered regardless of Open-Meteo's own day-boundary bucketing;
     /// results are trimmed to the exact window client-side. Same values as
     /// HISTORY_RANGES in _air_quality.py.
+    ///
+    /// - Parameter range: The preset lookback window to translate.
+    /// - Returns: The span (seconds) and `past_days` parameter to request.
     private func historyWindow(for range: HistoryRange) -> (span: TimeInterval, pastDays: Int) {
         switch range {
         case .day: return (24 * 3600, 2)
@@ -45,6 +57,13 @@ actor AirQualityClient {
         }
     }
 
+    /// Fetches the current AQI/PM reading for a coordinate.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    /// - Returns: The current air-quality reading.
+    /// - Throws: `AirQualityError` on any request/response failure.
     func fetchCurrent(latitude: Double, longitude: Double) async throws -> AirQualityReading {
         let data = try await fetch(query: [
             "latitude": String(latitude),
@@ -74,6 +93,15 @@ actor AirQualityClient {
     /// mirrors get_air_quality_forecast() in _air_quality.py. Deliberately
     /// uncached, same as the Apache side (a multi-point forecast has no
     /// single "the data" timestamp to key a cache entry's freshness off of).
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - timeZone: Timezone used to bucket the daily-max values by local
+    ///     calendar date. Defaults to the device's current timezone.
+    /// - Returns: Hourly and daily-max AQI figures for the next 7 days
+    ///   (Open-Meteo's own AQI forecast horizon may cover fewer).
+    /// - Throws: `AirQualityError` on any request/response failure.
     func fetchForecast(latitude: Double, longitude: Double, timeZone: TimeZone = .current) async throws -> AQIForecast {
         let data = try await fetch(query: [
             "latitude": String(latitude),
@@ -108,6 +136,15 @@ actor AirQualityClient {
         return AQIForecast(hourly: hourlyByEpoch, daily: dailyMax)
     }
 
+    /// Fetches a preset-range AQI history series for a coordinate.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    ///   - range: Preset lookback window to fetch.
+    /// - Returns: AQI history points, ascending by time, trimmed to exactly
+    ///   the requested window.
+    /// - Throws: `AirQualityError` on any request/response failure.
     func fetchHistory(latitude: Double, longitude: Double, range: HistoryRange) async throws -> [HistoryPoint] {
         let window = historyWindow(for: range)
         let data = try await fetch(query: [
@@ -147,12 +184,23 @@ actor AirQualityClient {
     /// Open-Meteo returns naive "YYYY-MM-DDTHH:mm" wall-clock strings in the
     /// requested timezone (we always request UTC) — no seconds, no offset —
     /// so append both before handing to ISO8601DateFormatter.
+    ///
+    /// - Parameter string: Open-Meteo's naive hourly timestamp string.
+    /// - Returns: The parsed `Date`, or nil if `string` couldn't be parsed.
     private static func parseOpenMeteoTime(_ string: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: string + ":00Z")
     }
 
+    /// Builds and sends a GET request against the Open-Meteo air-quality API.
+    ///
+    /// - Parameter query: Query parameters to send.
+    /// - Returns: The raw response body.
+    /// - Throws: `CancellationError` if the request was cancelled,
+    ///   `AirQualityError.network` for any other transport failure,
+    ///   `AirQualityError.malformedResponse` if the response isn't HTTP,
+    ///   `AirQualityError.http` for a non-200 status.
     private func fetch(query: [String: String]) async throws -> Data {
         var components = URLComponents(string: host)!
         components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }

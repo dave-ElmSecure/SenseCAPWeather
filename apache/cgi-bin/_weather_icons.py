@@ -6,6 +6,13 @@ access), stroke-based, 24x24 viewBox, colored via currentColor so the
 surrounding CSS controls color per light/dark mode.
 """
 
+# Maps an icon key (as used by _measurements.ICON_KEYS and the NWS
+# shortForecast-to-icon mapping in _forecast.py) to the inner SVG markup
+# (path/line/circle elements only — no <svg> wrapper) for that icon. Each
+# body is designed against a 24x24 viewBox with 1.8 stroke-width, and relies
+# on the wrapping <svg> (built by render_icon() below) for its stroke/fill
+# attributes. "circle" is the generic fallback icon used for any key not
+# present here.
 _ICON_BODIES = {
     "thermometer": (
         '<path d="M14 4a2 2 0 0 0-4 0v10.5a4 4 0 1 0 4 0V4Z"/>'
@@ -91,8 +98,25 @@ _ICON_BODIES = {
 
 
 def render_icon(key, rotation=None, size=28):
-    """Returns an inline <svg> string. `rotation` (degrees) spins it in place
-    around its center — used for the wind-direction compass needle."""
+    """Render one icon as a self-contained inline <svg> element.
+
+    Args:
+        key: which icon to render; must be a key in `_ICON_BODIES` (e.g.
+            "thermometer", "wind", "rain"). Any key not present falls back
+            to the generic "circle" icon rather than raising.
+        rotation: degrees (any numeric value; typically 0-360) to spin the
+            icon in place around its center via a CSS `transform: rotate()`
+            — used for the wind-direction compass needle. None (the
+            default) leaves the icon unrotated.
+        size: rendered width/height in CSS pixels, applied equally to both
+            dimensions since every icon body is drawn on a square 24x24
+            viewBox. Defaults to 28.
+
+    Returns:
+        A complete `<svg>...</svg>` string, filled with `fill="none"` and
+        outlined with `stroke="currentColor"` so the surrounding CSS
+        controls its color (enabling light/dark mode to just work).
+    """
     body = _ICON_BODIES.get(key, _ICON_BODIES["circle"])
     style = f' style="transform: rotate({rotation}deg)"' if rotation is not None else ""
     return (

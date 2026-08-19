@@ -5,9 +5,13 @@ import Foundation
 /// measurementID) — Open-Meteo has no per-device data, only location-based,
 /// so this pairs with a device location rather than the SenseCAP device.
 struct AirQualityReading {
+    /// Current U.S. Air Quality Index value.
     let aqi: Int
+    /// Current PM2.5 concentration, µg/m³, or nil if Open-Meteo doesn't report it.
     let pm2_5: Double?
+    /// Current PM10 concentration, µg/m³, or nil if Open-Meteo doesn't report it.
     let pm10: Double?
+    /// The timestamp this reading represents.
     let time: Date
 }
 
@@ -16,13 +20,20 @@ struct AirQualityReading {
 /// same 4-severity badge palette as UV risk (Unhealthy/Very Unhealthy/
 /// Hazardous all render "critical" but keep their own label text).
 enum AQIRisk: String {
+    /// AQI 0-50.
     case good = "Good"
+    /// AQI 51-100.
     case moderate = "Moderate"
+    /// AQI 101-150.
     case unhealthySensitive = "Unhealthy for Sensitive Groups"
+    /// AQI 151-200.
     case unhealthy = "Unhealthy"
+    /// AQI 201-300.
     case veryUnhealthy = "Very Unhealthy"
+    /// AQI 301 and above.
     case hazardous = "Hazardous"
 
+    /// The badge color tier this AQI category renders in.
     var severity: Severity {
         switch self {
         case .good: return .good
@@ -33,6 +44,10 @@ enum AQIRisk: String {
         }
     }
 
+    /// Classifies a raw AQI value into its EPA tier.
+    ///
+    /// - Parameter aqi: The U.S. Air Quality Index value to classify.
+    /// - Returns: The matching `AQIRisk` case.
     static func tier(forAQI aqi: Int) -> AQIRisk {
         switch aqi {
         case ..<51: return .good
@@ -56,11 +71,22 @@ struct AQIForecast {
     /// "yyyy-MM-dd" (device-local date) -> max AQI that day.
     let daily: [String: Int]
 
+    /// A forecast with no data at all, used as the fallback when the
+    /// Open-Meteo fetch itself fails (so the NWS forecast can still render
+    /// without any AQI figures rather than failing the whole section).
     static let empty = AQIForecast(hourly: [:], daily: [:])
 
     /// Looks up the AQI for the hour nearest `date`, within `toleranceSeconds`
     /// (handles the NWS and Open-Meteo hourly grids not landing on the exact
     /// same minute) — mirrors nearest_hourly_aqi() in _air_quality.py.
+    ///
+    /// - Parameters:
+    ///   - date: The target timestamp to find the nearest hourly AQI reading for.
+    ///   - toleranceSeconds: Maximum allowed distance, in seconds, between
+    ///     `date` and the nearest available hourly timestamp before giving
+    ///     up and returning nil. Defaults to 30 minutes.
+    /// - Returns: The AQI value for the closest hour within `toleranceSeconds`,
+    ///   or nil if nothing is close enough.
     func nearestHourlyAQI(for date: Date, toleranceSeconds: TimeInterval = 30 * 60) -> Int? {
         let epochMs = Int64((date.timeIntervalSince1970 * 1000).rounded())
         if let exact = hourly[epochMs] { return exact }
@@ -82,10 +108,25 @@ struct AQIForecast {
     /// `daily` dict, keyed by local date in the station's configured
     /// timezone there; this app has no equivalent config setting, so it
     /// uses the device's own current timezone instead.
+    ///
+    /// - Parameters:
+    ///   - date: The date to look up the day's max AQI for.
+    ///   - timeZone: Timezone used to resolve `date` to a calendar date.
+    ///     Defaults to the device's current timezone.
+    /// - Returns: That calendar date's max AQI, or nil if Open-Meteo's
+    ///   forecast horizon doesn't cover it.
     func dailyAQI(for date: Date, timeZone: TimeZone = .current) -> Int? {
         daily[Self.dateKey(for: date, timeZone: timeZone)]
     }
 
+    /// Formats `date` as a "yyyy-MM-dd" key in `timeZone`, matching the
+    /// format `daily`'s keys use.
+    ///
+    /// - Parameters:
+    ///   - date: The date to format.
+    ///   - timeZone: Timezone to resolve the calendar date in. Defaults to
+    ///     the device's current timezone.
+    /// - Returns: The "yyyy-MM-dd" string key.
     static func dateKey(for date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"

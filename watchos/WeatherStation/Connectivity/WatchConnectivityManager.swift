@@ -17,8 +17,12 @@ import WatchConnectivity
 @MainActor
 @Observable
 final class WatchConnectivityManager: NSObject, WCSessionDelegate {
+    /// The store credentials received over WatchConnectivity are saved into.
     private let credentialsStore: CredentialsStore
 
+    /// Creates the manager and activates the WatchConnectivity session.
+    ///
+    /// - Parameter credentialsStore: The store to save received credentials into.
     init(credentialsStore: CredentialsStore) {
         self.credentialsStore = credentialsStore
         super.init()
@@ -31,14 +35,30 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     /// context from before this delegate was attached (e.g. the phone sent
     /// credentials while the watch app wasn't running) — apply it here too,
     /// not just in didReceiveApplicationContext, so that case isn't missed.
+    ///
+    /// - Parameters:
+    ///   - session: The session that finished activating.
+    ///   - activationState: The resulting activation state.
+    ///   - error: An error describing why activation failed, if it did.
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         applyContext(session.receivedApplicationContext)
     }
 
+    /// `WCSessionDelegate` callback: applies a freshly-pushed application context.
+    ///
+    /// - Parameters:
+    ///   - session: The session that received the context.
+    ///   - applicationContext: The dictionary pushed by the phone app's
+    ///     `updateApplicationContext` call.
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         applyContext(applicationContext)
     }
 
+    /// Extracts and saves credentials from a WatchConnectivity application
+    /// context dictionary, if it contains a complete, non-empty set.
+    ///
+    /// - Parameter context: The raw application-context dictionary, as sent
+    ///   by the phone app (expected keys: "deviceEUI", "apiID", "apiKey").
     nonisolated private func applyContext(_ context: [String: Any]) {
         guard
             let deviceEUI = context["deviceEUI"] as? String, !deviceEUI.isEmpty,

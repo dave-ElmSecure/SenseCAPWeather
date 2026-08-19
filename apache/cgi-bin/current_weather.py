@@ -28,6 +28,9 @@ import os
 import sys
 from zoneinfo import ZoneInfo
 
+# Make sibling modules (the `_common`/`_air_quality`/`_device_position`/
+# `_forecast`/`_measurements`/`_weather_icons`/`_weather_readings` helpers,
+# etc.) importable regardless of the CGI process's working directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, nearest_hourly_aqi
@@ -37,6 +40,14 @@ from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
 from _weather_readings import as_float, fetch_current_readings, format_time, latest_time
 
+# Full HTML document template for the dashboard: page chrome, CSS custom
+# properties (light palette on :root, dark overrides under
+# prefers-color-scheme), the stat-tile/forecast-card layout, the history
+# chart modal markup, and the client-side JS that drives it (chart
+# rendering, tile click handling, range-button switching). Doubled `{{`/`}}`
+# throughout the CSS/JS are literal braces escaped for `str.format`; the
+# only real substitution points are `{page_title}`, `{body}`,
+# `{device_eui_json}`, `{tz_name_json}`, filled in by render_page() below.
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -124,6 +135,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .hour-card .h-icon {{ color: var(--accent); margin: 2px auto; width: 24px; height: 24px; }}
   .hour-card .h-temp {{ font-weight: 600; font-size: 0.95em; }}
   .hour-card .h-pop {{ color: var(--accent); font-size: 0.72em; }}
+  .hour-card .h-wind {{ color: var(--ink-secondary); font-size: 0.7em; }}
+  .hour-card .h-gust {{ color: var(--ink-muted); font-size: 0.68em; }}
   .hour-card .h-aqi {{ font-size: 0.72em; font-weight: 600; }}
   .daily-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; }}
   .day-card {{
@@ -135,6 +148,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .day-card .d-temps {{ font-size: 0.95em; }}
   .day-card .d-temps .hi {{ font-weight: 600; color: var(--ink-primary); }}
   .day-card .d-temps .lo {{ color: var(--ink-muted); margin-left: 5px; }}
+  .day-card .d-wind {{ color: var(--ink-secondary); font-size: 0.78em; }}
+  .day-card .d-gust {{ color: var(--ink-muted); font-size: 0.72em; }}
   .day-card .badge {{ margin: 0 auto; }}
   .day-card .d-desc {{ color: var(--ink-muted); font-size: 0.72em; line-height: 1.3; }}
 
@@ -213,9 +228,17 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 
 <script>
 (function () {{
+  // Device EUI and display timezone, injected server-side (JSON-encoded by
+  // render_page() below) so the chart-fetch URLs and tick-label formatting
+  // don't need a round trip back to the server to learn them.
   var DEVICE_EUI = {device_eui_json};
   var TZ_NAME = {tz_name_json};
+  // Logical SVG coordinate space for the chart; the viewBox uses these same
+  // dimensions, so CSS can scale the rendered element to any size while the
+  // math below stays in fixed units.
   var CHART_W = 640, CHART_H = 280;
+  // Chart canvas padding, in chart-coordinate units, reserved for axis
+  // labels around the plotted area.
   var MARGIN = {{ top: 16, right: 16, bottom: 28, left: 46 }};
 
   var overlay = document.getElementById('chartOverlay');
@@ -225,11 +248,22 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   var tooltip = document.getElementById('chartTooltip');
   var rangeButtons = Array.prototype.slice.call(document.querySelectorAll('.range-btn'));
 
+  // Which measurement (or "air_quality") the open modal is currently
+  // showing; null when the modal is closed.
   var currentMeasurementId = null;
+  // Which history endpoint to fetch from for the current modal: 'weather'
+  // (weather_history.py) or 'air-quality' (air_quality_history.py).
   var currentChartSource = 'weather';
+  // Selected time-range preset for the open modal: '24h', '7d', or '30d'.
   var currentRange = '24h';
+  // Monotonically-incrementing counter used to discard a chart-data fetch
+  // response that arrives after a newer request has already superseded it
+  // (e.g. the user clicks a different range button before the first one
+  // finishes loading).
   var requestToken = 0;
 
+  // Format a chart value for axis labels/tooltips: whole numbers once the
+  // magnitude reaches 100+, otherwise one decimal place.
   function fmtNum(v) {{
     if (Math.abs(v) >= 100) return String(Math.round(v));
     return String(Math.round(v * 10) / 10);
@@ -249,6 +283,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     return d.toLocaleDateString([], {{ month: 'short', day: 'numeric', timeZone: TZ_NAME }});
   }}
 
+  // Format a hover-tooltip timestamp with both date and time, always in the
+  // station's configured timezone.
   function formatTooltipTime(ms) {{
     return new Date(ms).toLocaleString([], {{
       month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ_NAME
@@ -257,6 +293,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 
   // Catmull-Rom -> cubic Bezier, so the line passes through every point smoothly
   // instead of the jagged straight-segment default.
+  // `pts` is an array of {{x, y}} chart-coordinate points, already sorted by x.
+  // Returns an SVG path `d` attribute string.
   function smoothPath(pts) {{
     if (pts.length < 2) return '';
     if (pts.length === 2) {{
@@ -277,6 +315,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     return d;
   }}
 
+  // Binary search for the plotted point whose x-coordinate is closest to
+  // `x` (the pointer's chart-space x position), used to snap the crosshair
+  // to the nearest data point on hover. `px` is the array of {{x, y}} points
+  // (sorted by x); returns its index.
   function nearestIndex(px, x) {{
     var lo = 0, hi = px.length - 1;
     while (lo < hi) {{
@@ -287,6 +329,11 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     return lo;
   }}
 
+  // Build and inject the chart's SVG content (grid lines, axis labels,
+  // smoothed line + filled area, and the invisible hit-area/crosshair/dot
+  // used for hover interaction) for one set of history points.
+  // `points` is an array of [epoch_ms, value] pairs, ascending by time;
+  // `unit` is the display unit string shown in the hover tooltip.
   function renderChart(points, unit) {{
     var innerW = CHART_W - MARGIN.left - MARGIN.right;
     var innerH = CHART_H - MARGIN.top - MARGIN.bottom;
@@ -345,6 +392,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     var hoverDot = document.getElementById('hoverDot');
     var hitArea = document.getElementById('hitArea');
 
+    // Pointer-move handler over the invisible hit-area: finds the nearest
+    // plotted point, moves the crosshair/dot to it, and positions+fills the
+    // floating tooltip. Handles both mouse (evt.clientX) and touch
+    // (evt.touches[0].clientX) input.
     function onMove(evt) {{
       var rect = svg.getBoundingClientRect();
       var clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
@@ -363,6 +414,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       tooltip.querySelector('.tt-value').textContent = fmtNum(pt.v) + (unit ? ' ' + unit : '');
       tooltip.style.display = 'block';
     }}
+    // Pointer-leave handler: hides the crosshair, dot, and tooltip.
     function onLeave() {{
       crosshair.style.opacity = 0;
       hoverDot.style.opacity = 0;
@@ -372,6 +424,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     hitArea.addEventListener('pointerleave', onLeave);
   }}
 
+  // Sync each range button's "active"/aria-selected state with `currentRange`.
   function updateRangeButtons() {{
     rangeButtons.forEach(function (btn) {{
       var active = btn.dataset.range === currentRange;
@@ -380,6 +433,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     }});
   }}
 
+  // Fetch history points for the currently-open modal (currentMeasurementId
+  // / currentChartSource / currentRange) and render them, or show a status
+  // message on empty/failed results. Uses `requestToken` to ignore a stale
+  // response if the user changes the range again before this fetch resolves.
   function loadChart() {{
     var token = ++requestToken;
     var hadData = svg.dataset.hasData === '1';
@@ -421,6 +478,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     }});
   }}
 
+  // Open the history-chart modal for one tile: sets the modal state
+  // (measurement id, chart source, reset to the default "24h" range),
+  // shows the overlay, wires up Escape-to-close, and kicks off the first
+  // chart-data fetch.
   function openChart(measurementId, label, chartSource) {{
     currentMeasurementId = measurementId;
     currentChartSource = chartSource || 'weather';
@@ -432,11 +493,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     loadChart();
   }}
 
+  // Hide the modal overlay and remove the Escape-key listener registered by
+  // openChart().
   function closeChart() {{
     overlay.hidden = true;
     document.removeEventListener('keydown', onKeydown);
   }}
 
+  // Escape-key handler registered while the modal is open; closes it.
   function onKeydown(evt) {{
     if (evt.key === 'Escape') closeChart();
   }}
@@ -472,6 +536,21 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 
 
 def render_tile(r):
+    """Render one clickable stat tile for a SenseCAP reading.
+
+    Args:
+        r: a reading dict as produced by
+            `_weather_readings.fetch_current_readings` (keys:
+            measurement_id, label, unit, value, display, time).
+
+    Returns:
+        An HTML `<div class="tile" ...>` string. Wind Direction
+        (measurement_id "4104") gets a rotated compass-needle icon plus a
+        compass-point sub-label; UV Index ("4190") gets a risk-tier badge;
+        every other measurement renders with a plain icon/label/value. The
+        tile carries `data-measurement-id`/`data-label` attributes the
+        page's JS reads to open the matching history-chart modal on click.
+    """
     icon_key = ICON_KEYS.get(r["measurement_id"], "circle")
     label = html.escape(r["label"])
     measurement_id = r["measurement_id"]
@@ -515,7 +594,17 @@ def render_air_quality_tile(lat, lon):
     or Open-Meteo can't be reached — a single missing tile is low-friction
     enough not to need its own error message, especially since the forecast
     section below already demonstrates what an external-source outage looks
-    like on this page."""
+    like on this page.
+
+    Args:
+        lat: station latitude, decimal degrees, or None if unknown.
+        lon: station longitude, decimal degrees, or None if unknown.
+
+    Returns:
+        An HTML `<div class="tile" ...>` string for the Air Quality tile, or
+        "" if `lat`/`lon` is None or the Open-Meteo fetch fails for any
+        reason.
+    """
     if lat is None or lon is None:
         return ""
     try:
@@ -541,6 +630,17 @@ def render_air_quality_tile(lat, lon):
 
 
 def _nws_time_to_epoch_ms(iso_time):
+    """Parse an NWS forecast period's ISO-8601 startTime to epoch milliseconds.
+
+    Args:
+        iso_time: ISO-8601 timestamp string as returned by NWS, or anything
+            that fails to parse (None, malformed string) — handled
+            gracefully.
+
+    Returns:
+        Epoch time in whole milliseconds (int), or None if `iso_time`
+        couldn't be parsed.
+    """
     try:
         return round(datetime.datetime.fromisoformat(iso_time).timestamp() * 1000)
     except (TypeError, ValueError):
@@ -548,6 +648,20 @@ def _nws_time_to_epoch_ms(iso_time):
 
 
 def _nws_time_to_local_date(iso_time, tz_name):
+    """Convert an NWS forecast period's ISO-8601 startTime to a local calendar date.
+
+    Args:
+        iso_time: ISO-8601 timestamp string as returned by NWS, or anything
+            that fails to parse (None, malformed string) — handled
+            gracefully.
+        tz_name: IANA timezone name to convert into before taking the date;
+            if invalid/unknown, the UTC-equivalent date from the unconverted
+            timestamp is used instead (no hard failure).
+
+    Returns:
+        An "YYYY-MM-DD" date string, or None if `iso_time` couldn't be
+        parsed.
+    """
     try:
         dt = datetime.datetime.fromisoformat(iso_time)
     except (TypeError, ValueError):
@@ -559,11 +673,46 @@ def _nws_time_to_local_date(iso_time, tz_name):
     return dt.date().isoformat()
 
 
+def _wind_text(entry):
+    """Combine an hourly/daily forecast entry's wind direction and speed into one label.
+
+    Args:
+        entry: an hourly or daily forecast entry (as produced by
+            `_forecast.get_hourly_forecast`/`get_daily_forecast`) with
+            "wind_speed"/"wind_direction" keys.
+
+    Returns:
+        "<direction> <speed>" (e.g. "NW 10 mph"), or just the speed alone if
+        no direction was reported. Caller is expected to have already
+        checked `entry["wind_speed"]` is truthy.
+    """
+    direction = entry.get("wind_direction") or ""
+    return f'{direction} {entry["wind_speed"]}'.strip()
+
+
 def render_hour_card(h, tz_name, aqi_hourly):
+    """Render one card in the 24-hour forecast strip.
+
+    Args:
+        h: one hourly-forecast entry as produced by
+            `_forecast.get_hourly_forecast` (keys: time, temperature, unit,
+            icon_key, short_forecast, pop, wind_speed, wind_direction, wind_gust).
+        tz_name: IANA timezone name used to format the card's time label via
+            `_forecast.format_hour_label`.
+        aqi_hourly: {epoch_hour_ms: aqi} dict (the "hourly" half of
+            `_air_quality.get_air_quality_forecast`'s result) used to find
+            and display the nearest-hour AQI reading for this period, if
+            any is close enough (see `_air_quality.nearest_hourly_aqi`).
+
+    Returns:
+        An HTML `<div class="hour-card">` string.
+    """
     time_label = html.escape(format_hour_label(h["time"], tz_name))
     icon = render_icon(h["icon_key"], size=24)
     temp = html.escape(f'{h["temperature"]}°{h["unit"]}') if h["temperature"] is not None else "—"
     pop = f'<div class="h-pop">{h["pop"]}%</div>' if h["pop"] else ""
+    wind = f'<div class="h-wind">{html.escape(_wind_text(h))}</div>' if h.get("wind_speed") else ""
+    gust = f'<div class="h-gust">G {html.escape(h["wind_gust"])}</div>' if h.get("wind_gust") else ""
 
     aqi = None
     epoch_ms = _nws_time_to_epoch_ms(h["time"])
@@ -576,17 +725,36 @@ def render_hour_card(h, tz_name, aqi_hourly):
         f'<div class="h-time">{time_label}</div>'
         f'<div class="h-icon">{icon}</div>'
         f'<div class="h-temp">{temp}</div>'
-        f"{pop}{aqi_html}"
+        f"{wind}{gust}{pop}{aqi_html}"
         "</div>"
     )
 
 
 def render_day_card(d, tz_name, aqi_daily):
+    """Render one card in the 7-day forecast grid.
+
+    Args:
+        d: one daily-forecast entry as produced by
+            `_forecast.get_daily_forecast` (keys: date, high, low, unit,
+            icon_key, short_forecast, wind_speed, wind_direction, wind_gust).
+        tz_name: IANA timezone name used both to format the card's day label
+            via `_forecast.format_day_label` and to bucket `aqi_daily`
+            lookups by local calendar date.
+        aqi_daily: {"YYYY-MM-DD": max_aqi} dict (the "daily" half of
+            `_air_quality.get_air_quality_forecast`'s result) used to show
+            that date's max AQI badge, if Open-Meteo's forecast horizon
+            covers it.
+
+    Returns:
+        An HTML `<div class="day-card">` string.
+    """
     day_label = html.escape(format_day_label(d["date"], tz_name))
     icon = render_icon(d["icon_key"], size=30)
     hi = f'{d["high"]}°' if d["high"] is not None else "—"
     lo = f'{d["low"]}°' if d["low"] is not None else "—"
     desc = html.escape(d["short_forecast"])
+    wind = f'<div class="d-wind">{html.escape(_wind_text(d))}</div>' if d.get("wind_speed") else ""
+    gust = f'<div class="d-gust">Gusts {html.escape(d["wind_gust"])}</div>' if d.get("wind_gust") else ""
 
     aqi_html = ""
     local_date = _nws_time_to_local_date(d["date"], tz_name)
@@ -600,7 +768,7 @@ def render_day_card(d, tz_name, aqi_daily):
         f'<div class="d-name">{day_label}</div>'
         f'<div class="d-icon">{icon}</div>'
         f'<div class="d-temps"><span class="hi">{hi}</span><span class="lo">{lo}</span></div>'
-        f"{aqi_html}"
+        f"{wind}{gust}{aqi_html}"
         f'<div class="d-desc">{desc}</div>'
         "</div>"
     )
@@ -609,7 +777,25 @@ def render_day_card(d, tz_name, aqi_daily):
 def render_forecast_section(lat, lon, tz_name, position_error=None):
     """Never raises — a forecast problem (no device position on file, NWS
     down, etc.) degrades to an inline message rather than breaking the
-    whole page."""
+    whole page.
+
+    Args:
+        lat: station latitude, decimal degrees, or None if unknown.
+        lon: station longitude, decimal degrees, or None if unknown.
+        tz_name: IANA timezone name used to format forecast card labels and
+            bucket the AQI-forecast daily lookup.
+        position_error: human-readable reason the position lookup failed
+            (from `_device_position.get_device_position`'s ApiError), shown
+            in the fallback message when `lat`/`lon` is None; ignored
+            otherwise. Defaults to None.
+
+    Returns:
+        An HTML string: either the full `<div class="forecast-section">`
+        with hourly-row and daily-grid cards, or a
+        `<div class="forecast-section"><p class="forecast-error">...` with
+        an explanatory message if the position is unknown or the NWS
+        fetch(es) failed.
+    """
     if lat is None or lon is None:
         message = position_error or "No device position available."
         return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
@@ -646,6 +832,31 @@ def render_forecast_section(lat, lon, tz_name, position_error=None):
 
 
 def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None):
+    """Render the full HTML dashboard page.
+
+    Args:
+        readings: list of reading dicts (see `render_tile`) to show as
+            tiles; ignored when `error` is set.
+        tz_name: IANA timezone name used to format the "As of ..." freshness
+            line and embedded (as JSON) for the client-side chart JS.
+            Defaults to "UTC".
+        device_eui: the station's device EUI, embedded (as JSON) for the
+            client-side chart JS to build its fetch URLs. Defaults to "".
+        forecast_html: pre-rendered forecast section HTML from
+            `render_forecast_section`, inserted after the tile grid.
+            Defaults to "".
+        air_quality_html: pre-rendered Air Quality tile HTML from
+            `render_air_quality_tile`, inserted as an extra tile in the grid.
+            Defaults to "".
+        error: human-readable error message to show instead of the
+            dashboard, or None for the success path.
+        device_name: the station's SenseCAP display name to append to the
+            page title as " - <device_name>", or None to omit the suffix.
+
+    Returns:
+        A complete HTML document as a string, ready to hand to
+        `common.respond_html`.
+    """
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -677,12 +888,28 @@ def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_qu
 
 
 def main():
+    """Handle one CGI invocation of this endpoint end to end.
+
+    Loads config, parses the query string, resolves the device EUI, fetches
+    the current readings plus (best-effort) the device's position/name,
+    renders the forecast and Air Quality sections, and writes the rendered
+    HTML dashboard as the HTTP response — either the successful page, a
+    structured error page for a known `common.ApiError`, or a generic 500
+    error page for anything unexpected. Takes no arguments and returns
+    nothing; all input/output happens through the CGI environment
+    (`common.get_query_params`) and stdout (`common.respond_html`).
+    """
+    # Defaults used if config loading itself fails before it can set real
+    # values, so the exception handlers below still have something valid to
+    # pass to render_page().
     tz_name = "UTC"
     device_eui = ""
     try:
         config = common.load_config()
         tz_name = config["timezone"]
         params = common.get_query_params()
+        # Required by SenseCAP; falls back to config.ini's `device_eui`
+        # when the caller doesn't supply one explicitly.
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
@@ -711,10 +938,15 @@ def main():
             ),
         )
     except common.ApiError as exc:
+        # A known, well-formed failure — render an error page rather than
+        # raw JSON, matching this endpoint's HTML-only contract.
         common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback
+        # Anything unforeseen: don't crash the CGI process silently, render
+        # a generic 500 error page with the exception text for debugging.
         common.respond_html(500, render_page([], tz_name, device_eui, error=f"Unexpected error: {exc}"))
 
 
 if __name__ == "__main__":
+    # Entry point when Apache/mod_cgi executes this file directly.
     main()

@@ -7,10 +7,17 @@ import SwiftUI
 /// — follow the device's own appearance setting, light or dark, same as if
 /// no theme had ever been chosen.
 enum AppTheme: String, CaseIterable, Identifiable {
-    case system, light, dark
+    /// Defer to the device/OS's own current appearance setting.
+    case system
+    /// Force the light appearance regardless of the device/OS setting.
+    case light
+    /// Force the dark appearance regardless of the device/OS setting.
+    case dark
 
+    /// Stable identity for `ForEach`/`Picker` use — just the raw string value.
     var id: String { rawValue }
 
+    /// Human-readable name shown in the theme picker.
     var label: String {
         switch self {
         case .system: return "System"
@@ -19,6 +26,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    /// SF Symbol name shown alongside `label` in the theme picker.
     var systemImage: String {
         switch self {
         case .system: return "circle.righthalf.filled"

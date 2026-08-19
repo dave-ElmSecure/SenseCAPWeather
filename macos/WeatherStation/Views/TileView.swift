@@ -4,8 +4,10 @@ import SwiftUI
 /// (rotating compass needle for wind direction, risk badge for UV index).
 /// Mirrors render_tile() in apache/cgi-bin/current_weather.py.
 struct TileView: View {
+    /// The reading this tile displays.
     let reading: Reading
 
+    /// Display metadata (label/unit/icon) for `reading`'s measurement.
     private var info: MeasurementInfo.Info { MeasurementInfo.info(for: reading.measurementID) }
 
     var body: some View {
@@ -50,6 +52,9 @@ struct TileView: View {
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// Rotation applied to the tile's icon — only Wind Direction (4104)
+    /// rotates, spun by the raw bearing value; every other measurement is
+    /// unrotated.
     private var rotationForCompass: Angle {
         guard reading.measurementID == "4104" else { return .zero }
         return .degrees(reading.value)
