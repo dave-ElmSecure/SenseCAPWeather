@@ -16,11 +16,17 @@ import html
 import os
 import sys
 
+# Make sibling modules (the `_common`/`_device_position`/`_weather_readings`
+# helpers, etc.) importable regardless of the CGI process's working
+# directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _device_position import get_device_name
 from _weather_readings import fetch_current_readings, format_time, latest_time
 
+# HTML skeleton for the whole page. `{page_title}` fills both the <title>
+# and the <h1>; `{body}` fills the page's main content (either the readings
+# table or an error message), assembled in render_page() below.
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -46,6 +52,24 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 
 
 def render_page(readings, tz_name="UTC", error=None, device_name=None):
+    """Render the full HTML page for one set of (or a failed) reading fetch.
+
+    Args:
+        readings: list of reading dicts (each with "label" and "display"
+            keys, per `_weather_readings.fetch_current_readings`) to show as
+            a table; ignored when `error` is set.
+        tz_name: IANA timezone name used to format the "As of ..." freshness
+            line via `_weather_readings.format_time`. Defaults to "UTC".
+        error: human-readable error message to show instead of a table, or
+            None for the success path.
+        device_name: the station's SenseCAP display name to append to the
+            page title as " - <device_name>", or None to omit the suffix
+            (e.g. when SenseCAP has no name on file, or the lookup failed).
+
+    Returns:
+        A complete HTML document as a string, ready to hand to
+        `common.respond_html`.
+    """
     parts = []
     if error:
         parts.append(f'<p class="error">{html.escape(error)}</p>')
@@ -67,11 +91,27 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None):
 
 
 def main():
+    """Handle one CGI invocation of this endpoint end to end.
+
+    Loads config, parses the query string, resolves the device EUI, fetches
+    the current readings and (best-effort) the device's display name, and
+    writes the rendered HTML page as the HTTP response — either the
+    successful page, a structured error page for a known `common.ApiError`,
+    or a generic 500 error page for anything unexpected. Takes no arguments
+    and returns nothing; all input/output happens through the CGI
+    environment (`common.get_query_params`) and stdout
+    (`common.respond_html`).
+    """
+    # Default timezone used if config loading itself fails before it can set
+    # a real one, so the exception handlers below still have something
+    # valid to pass to render_page().
     tz_name = "UTC"
     try:
         config = common.load_config()
         tz_name = config["timezone"]
         params = common.get_query_params()
+        # Required by SenseCAP; falls back to config.ini's `device_eui`
+        # when the caller doesn't supply one explicitly.
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui)
@@ -85,10 +125,15 @@ def main():
 
         common.respond_html(status, render_page(readings, tz_name, error=error, device_name=device_name))
     except common.ApiError as exc:
+        # A known, well-formed failure — render an error page rather than
+        # raw JSON, matching this endpoint's HTML-only contract.
         common.respond_html(exc.status, render_page([], tz_name, error=exc.message))
     except Exception as exc:  # pragma: no cover - defensive fallback
+        # Anything unforeseen: don't crash the CGI process silently, render
+        # a generic 500 error page with the exception text for debugging.
         common.respond_html(500, render_page([], tz_name, error=f"Unexpected error: {exc}"))
 
 
 if __name__ == "__main__":
+    # Entry point when Apache/mod_cgi executes this file directly.
     main()

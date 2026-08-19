@@ -1,3 +1,13 @@
+"""Tests for apache/cgi-bin/current_weather.py.
+
+Covers render_tile()'s per-measurement special cases (wind-direction
+compass, UV risk badge) and HTML escaping, render_air_quality_tile()'s
+missing-position/failure/success paths, render_hour_card()/
+render_day_card()'s field rendering and nearby-AQI lookup,
+render_forecast_section()'s error-degradation behavior, render_page()'s
+composition of the tile/forecast/air-quality HTML and JSON-embedding of
+device_eui, and main()'s end-to-end success/degraded/config-failure paths.
+"""
 import os
 import unittest
 from unittest import mock
@@ -9,29 +19,36 @@ import current_weather as endpoint
 
 
 class RenderTileTests(unittest.TestCase):
+    """Unit tests for current_weather.render_tile()."""
+
     def test_wind_direction_shows_compass_sub_label(self):
+        """Wind Direction (4104) must show a compass-point sub-label derived from its degree value."""
         reading = {"measurement_id": "4104", "label": "Wind Direction", "value": 90, "display": "90 °"}
         html = endpoint.render_tile(reading)
         self.assertIn('tile-sub">E<', html)
 
     def test_wind_direction_with_unparseable_value_omits_sub(self):
+        """Wind Direction with a non-numeric value must omit the compass sub-label entirely."""
         reading = {"measurement_id": "4104", "label": "Wind Direction", "value": None, "display": "— °"}
         html = endpoint.render_tile(reading)
         self.assertNotIn("tile-sub", html)
 
     def test_uv_index_adds_risk_badge(self):
+        """UV Index (4190) must add a risk-tier badge matching its value's tier."""
         reading = {"measurement_id": "4190", "label": "UV Index", "value": 9, "display": "9"}
         html = endpoint.render_tile(reading)
         self.assertIn('badge critical', html)
         self.assertIn("Very High", html)
 
     def test_generic_measurement_has_no_extra_or_sub(self):
+        """A measurement with no special-case handling must render with neither a sub-label nor a badge."""
         reading = {"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %"}
         html = endpoint.render_tile(reading)
         self.assertNotIn("tile-sub", html)
         self.assertNotIn("badge", html)
 
     def test_label_and_value_are_escaped(self):
+        """A reading's label/display containing HTML-significant characters must be escaped in the output."""
         reading = {"measurement_id": "9999", "label": "<x>", "value": 1, "display": "<y>"}
         html = endpoint.render_tile(reading)
         self.assertIn("&lt;x&gt;", html)
@@ -39,14 +56,19 @@ class RenderTileTests(unittest.TestCase):
 
 
 class RenderAirQualityTileTests(unittest.TestCase):
+    """Unit tests for current_weather.render_air_quality_tile()."""
+
     def test_missing_position_renders_nothing(self):
+        """With no lat/lon, the function must return "" (no tile) rather than attempting a fetch."""
         self.assertEqual(endpoint.render_air_quality_tile(None, None), "")
 
     def test_open_meteo_failure_renders_nothing(self):
+        """A failed Open-Meteo fetch must return "" (no tile) rather than raising or showing an error."""
         with mock.patch.object(endpoint, "get_air_quality", side_effect=RuntimeError("down")):
             self.assertEqual(endpoint.render_air_quality_tile(1.0, 2.0), "")
 
     def test_successful_fetch_renders_tile_with_badge(self):
+        """A successful fetch must render the tile with its severity badge and PM2.5 sub-line."""
         with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": 5.5, "pm10": 10}):
             html = endpoint.render_air_quality_tile(1.0, 2.0)
         self.assertIn("Air Quality", html)
@@ -54,13 +76,17 @@ class RenderAirQualityTileTests(unittest.TestCase):
         self.assertIn("PM2.5 5.5", html)
 
     def test_missing_pm25_omits_sub_line(self):
+        """A response with no PM2.5 value must omit the sub-line entirely."""
         with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": None, "pm10": None}):
             html = endpoint.render_air_quality_tile(1.0, 2.0)
         self.assertNotIn("tile-sub", html)
 
 
 class RenderHourCardTests(unittest.TestCase):
+    """Unit tests for current_weather.render_hour_card()."""
+
     def test_renders_temperature_and_pop(self):
+        """A card with a temperature and precipitation probability must show both."""
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
                 "icon_key": "sun", "short_forecast": "Sunny", "pop": 20}
         html = endpoint.render_hour_card(hour, "UTC", {})
@@ -68,6 +94,7 @@ class RenderHourCardTests(unittest.TestCase):
         self.assertIn("20%", html)
 
     def test_missing_temperature_shows_dash(self):
+        """A missing temperature must render as "—", and a missing/zero pop must omit the pop line."""
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": None, "unit": "F",
                  "icon_key": "sun", "short_forecast": "Sunny", "pop": None}
         html = endpoint.render_hour_card(hour, "UTC", {})
@@ -75,6 +102,7 @@ class RenderHourCardTests(unittest.TestCase):
         self.assertNotIn("h-pop", html)
 
     def test_nearby_aqi_is_shown(self):
+        """An hourly AQI value close enough to this period's time must render as an "AQI <value>" line."""
         epoch_ms = endpoint._nws_time_to_epoch_ms("2024-01-01T12:00:00+00:00")
         hour = {"time": "2024-01-01T12:00:00+00:00", "temperature": 72, "unit": "F",
                 "icon_key": "sun", "short_forecast": "Sunny", "pop": None}
@@ -83,7 +111,10 @@ class RenderHourCardTests(unittest.TestCase):
 
 
 class RenderDayCardTests(unittest.TestCase):
+    """Unit tests for current_weather.render_day_card()."""
+
     def test_renders_high_low_and_description(self):
+        """A card with high/low temperatures and a description must show all three."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
                "icon_key": "sun", "short_forecast": "Sunny"}
         html = endpoint.render_day_card(day, "UTC", {})
@@ -92,12 +123,14 @@ class RenderDayCardTests(unittest.TestCase):
         self.assertIn("Sunny", html)
 
     def test_missing_high_low_shows_dash(self):
+        """A missing high/low value must render as "—"."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": None, "low": None, "unit": "F",
                "icon_key": "moon", "short_forecast": ""}
         html = endpoint.render_day_card(day, "UTC", {})
         self.assertIn(">—<", html)
 
     def test_matching_daily_aqi_adds_badge(self):
+        """A daily-max AQI value for this card's local date must render as an "AQI <value>" severity badge."""
         day = {"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
                "icon_key": "sun", "short_forecast": "Sunny"}
         html = endpoint.render_day_card(day, "UTC", {"2024-01-01": 120})
@@ -106,18 +139,23 @@ class RenderDayCardTests(unittest.TestCase):
 
 
 class RenderForecastSectionTests(unittest.TestCase):
+    """Unit tests for current_weather.render_forecast_section()."""
+
     def test_no_position_shows_unavailable_message(self):
+        """With no lat/lon, the section must show "Forecast unavailable" with the supplied position_error message."""
         html = endpoint.render_forecast_section(None, None, "UTC", position_error="no position on file")
         self.assertIn("Forecast unavailable", html)
         self.assertIn("no position on file", html)
 
     def test_nws_failure_shows_unavailable_message(self):
+        """An NWS fetch failure must show "Forecast unavailable" with that failure's message, rather than raising."""
         with mock.patch.object(endpoint, "get_hourly_forecast", side_effect=common.ApiError(502, "NWS down")):
             html = endpoint.render_forecast_section(1.0, 2.0, "UTC")
         self.assertIn("Forecast unavailable", html)
         self.assertIn("NWS down", html)
 
     def test_successful_forecast_renders_sections(self):
+        """A successful fetch must render both the "24-Hour Forecast" and "7-Day Forecast" sections."""
         hourly = [{"time": "2024-01-01T12:00:00+00:00", "temperature": 70, "unit": "F",
                     "icon_key": "sun", "short_forecast": "Sunny", "pop": None}]
         daily = [{"date": "2024-01-01T06:00:00+00:00", "high": 75, "low": 55, "unit": "F",
@@ -130,6 +168,7 @@ class RenderForecastSectionTests(unittest.TestCase):
         self.assertIn("7-Day Forecast", html)
 
     def test_aqi_forecast_failure_does_not_break_nws_forecast(self):
+        """A failed AQI-forecast fetch must not prevent the NWS forecast sections from rendering."""
         hourly = [{"time": "2024-01-01T12:00:00+00:00", "temperature": 70, "unit": "F",
                     "icon_key": "sun", "short_forecast": "Sunny", "pop": None}]
         with mock.patch.object(endpoint, "get_hourly_forecast", return_value=hourly), \
@@ -140,27 +179,36 @@ class RenderForecastSectionTests(unittest.TestCase):
 
 
 class RenderPageTests(unittest.TestCase):
+    """Unit tests for current_weather.render_page()."""
+
     def test_error_shows_error_message(self):
+        """An `error` message must appear in the rendered page."""
         html = endpoint.render_page([], error="boom")
         self.assertIn("boom", html)
 
     def test_no_readings_shows_placeholder(self):
+        """An empty readings list with no error must show the "No readings available" placeholder."""
         html = endpoint.render_page([])
         self.assertIn("No readings available", html)
 
     def test_readings_include_air_quality_and_forecast_html(self):
+        """Pre-rendered air-quality and forecast HTML must be embedded verbatim in the page."""
         readings = [{"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %", "time": "2024-01-01T00:00:00Z"}]
         html = endpoint.render_page(readings, air_quality_html="<div>AQ</div>", forecast_html="<div>FC</div>")
         self.assertIn("<div>AQ</div>", html)
         self.assertIn("<div>FC</div>", html)
 
     def test_device_eui_is_embedded_as_json(self):
+        """The device_eui must be JSON-encoded (escaping special characters) when embedded in the page's inline script."""
         html = endpoint.render_page([], device_eui="ABC\"DEF")
         self.assertIn('"ABC\\"DEF"', html)
 
 
 class MainTests(unittest.TestCase):
+    """Unit tests for current_weather.main()."""
+
     def test_successful_run_renders_full_page(self):
+        """A fully successful run must respond 200 with the device name and the (mocked) forecast/air-quality HTML embedded."""
         body = (
             b'{"code": "0", "data": ['
             b'{"points": [{"measurement_id": 4097, "measurement_value": 20, "time": "2024-01-01T00:00:00Z"}]}'
@@ -182,6 +230,7 @@ class MainTests(unittest.TestCase):
         self.assertIn(b"<div>AQ</div>", response_body)
 
     def test_position_lookup_failure_still_renders_page_with_forecast_error(self):
+        """A failed device-position lookup must not fail the whole page — readings still render, with the forecast section showing its own error."""
         body = (
             b'{"code": "0", "data": ['
             b'{"points": [{"measurement_id": 4097, "measurement_value": 20, "time": "2024-01-01T00:00:00Z"}]}'
@@ -199,6 +248,7 @@ class MainTests(unittest.TestCase):
         self.assertIn(b"no position", response_body)
 
     def test_config_error_renders_html_error_page(self):
+        """A config-load failure must render an HTML error page (not a JSON error body) with the failure's status/message."""
         with mock.patch.object(common, "load_config", side_effect=common.ApiError(500, "no config")), \
              mock.patch.dict(os.environ, {"QUERY_STRING": ""}):
             raw = testutil.run_capturing_stdout(endpoint.main)

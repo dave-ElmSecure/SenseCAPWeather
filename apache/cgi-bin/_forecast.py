@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from _common import ApiError
 
+# Base URL for every National Weather Service API call in this module.
 API_ROOT = "https://api.weather.gov"
 # NWS asks API consumers to identify themselves; this is intentionally
 # generic since the app has no fixed public URL/contact to point at.
@@ -21,6 +22,19 @@ USER_AGENT = "WeatherStationApp/1.0 (self-hosted personal weather dashboard)"
 
 
 def _fetch_json(url):
+    """GET one NWS URL and parse its GeoJSON response body.
+
+    Args:
+        url: full https://api.weather.gov/... URL to fetch.
+
+    Returns:
+        The parsed JSON body (a dict/list per Python's `json.loads`).
+
+    Raises:
+        ApiError: with status matching NWS's own HTTP error status if NWS
+            responds with a non-2xx status, 504 if the request times out, or
+            502 if NWS can't be reached at all.
+    """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
@@ -34,8 +48,24 @@ def _fetch_json(url):
 
 
 def _grid_urls(lat, lon):
-    """NWS forecasts are served per grid cell, not raw lat/lon — /points maps
-    a coordinate to its office + grid forecast URLs."""
+    """Resolve a coordinate to its NWS forecast-grid URLs.
+
+    NWS forecasts are served per grid cell, not raw lat/lon — /points maps
+    a coordinate to its office + grid forecast URLs.
+
+    Args:
+        lat: station latitude, decimal degrees.
+        lon: station longitude, decimal degrees.
+
+    Returns:
+        A `(forecast_url, hourly_url)` tuple: the daily (period-based) and
+        hourly forecast URLs for this coordinate's grid cell.
+
+    Raises:
+        ApiError: status 502 if NWS's /points response is missing either
+            URL (e.g. the coordinate falls outside NWS's US-only coverage
+            area), plus whatever `_fetch_json` itself may raise.
+    """
     data = _fetch_json(f"{API_ROOT}/points/{lat},{lon}")
     props = data.get("properties", {})
     forecast_url = props.get("forecast")
@@ -56,6 +86,22 @@ _ICON_KEYWORDS = [
 
 
 def _condition_icon(short_forecast, is_daytime):
+    """Map an NWS shortForecast string to a weather-icon key.
+
+    Args:
+        short_forecast: NWS's free-text summary for a forecast period (e.g.
+            "Chance Showers And Thunderstorms"), or None/empty.
+        is_daytime: whether this period is a daytime period, per NWS's own
+            `isDaytime` flag; used to pick between the day and night variant
+            of an icon (e.g. "cloud" vs "cloud-moon") when the condition
+            text itself doesn't disambiguate.
+
+    Returns:
+        An icon key understood by `_weather_icons.render_icon` — one of the
+        keyword-matched keys in `_ICON_KEYWORDS`, "cloud"/"cloud-moon" for
+        cloudy/overcast text, "cloud-sun"/"cloud-moon" for partly-cloudy
+        text, or the plain "sun"/"moon" fallback when nothing else matches.
+    """
     text = (short_forecast or "").lower()
     for keywords, icon in _ICON_KEYWORDS:
         if any(k in text for k in keywords):
@@ -68,6 +114,19 @@ def _condition_icon(short_forecast, is_daytime):
 
 
 def format_hour_label(iso_time, tz_name):
+    """Format an NWS period's ISO-8601 start time as a local "HH:MM" label.
+
+    Args:
+        iso_time: ISO-8601 timestamp string (as returned by NWS), or
+            anything that fails to parse (None, malformed string) — handled
+            gracefully.
+        tz_name: IANA timezone name (e.g. "America/Los_Angeles") to convert
+            into; falls back to UTC if the name is invalid/unknown.
+
+    Returns:
+        A "HH:MM" 24-hour local-time string, or "—" if `iso_time` couldn't
+        be parsed.
+    """
     try:
         dt = datetime.datetime.fromisoformat(iso_time)
     except (TypeError, ValueError):
@@ -80,6 +139,21 @@ def format_hour_label(iso_time, tz_name):
 
 
 def format_day_label(iso_time, tz_name):
+    """Format an NWS period's ISO-8601 start time as a day label.
+
+    Args:
+        iso_time: ISO-8601 timestamp string (as returned by NWS), or
+            anything that fails to parse (None, malformed string) — handled
+            gracefully.
+        tz_name: IANA timezone name (e.g. "America/Los_Angeles") used both
+            to convert `iso_time` and to determine "today"'s date; falls
+            back to UTC if the name is invalid/unknown.
+
+    Returns:
+        "Today" or "Tomorrow" when the local date matches, otherwise a
+        3-letter weekday abbreviation (e.g. "Wed"); "—" if `iso_time`
+        couldn't be parsed.
+    """
     try:
         dt = datetime.datetime.fromisoformat(iso_time)
     except (TypeError, ValueError):
@@ -99,8 +173,19 @@ def format_day_label(iso_time, tz_name):
 
 
 def get_hourly_forecast(lat, lon, hours=24):
-    """Returns up to `hours` entries: {time (ISO), temperature, unit, icon_key,
-    short_forecast, pop (precip % or None)}, already in chronological order."""
+    """Fetch the next `hours` hourly forecast periods for a coordinate.
+
+    Args:
+        lat: station latitude, decimal degrees.
+        lon: station longitude, decimal degrees.
+        hours: how many upcoming hourly periods to return; must be a
+            non-negative int. Defaults to 24. NWS may return fewer than
+            requested if it doesn't have that many periods available.
+
+    Returns:
+        Up to `hours` entries: {time (ISO), temperature, unit, icon_key,
+        short_forecast, pop (precip % or None)}, already in chronological order.
+    """
     _, hourly_url = _grid_urls(lat, lon)
     data = _fetch_json(hourly_url)
     periods = data.get("properties", {}).get("periods", [])[:hours]
@@ -118,12 +203,26 @@ def get_hourly_forecast(lat, lon, hours=24):
 
 
 def get_daily_forecast(lat, lon, days=7):
-    """Returns up to `days` entries: {date (ISO), high, low, unit, icon_key,
-    short_forecast}, one per calendar date, pairing NWS's day/night periods."""
+    """Fetch the next `days` calendar days of daily (high/low) forecast for a coordinate.
+
+    Args:
+        lat: station latitude, decimal degrees.
+        lon: station longitude, decimal degrees.
+        days: how many upcoming calendar dates to return; must be a
+            non-negative int. Defaults to 7. NWS may return fewer than
+            requested if it doesn't have that many periods available.
+
+    Returns:
+        Up to `days` entries: {date (ISO), high, low, unit, icon_key,
+        short_forecast}, one per calendar date, pairing NWS's day/night periods.
+    """
     forecast_url, _ = _grid_urls(lat, lon)
     data = _fetch_json(forecast_url)
     periods = data.get("properties", {}).get("periods", [])
 
+    # NWS returns one period per day-half (e.g. "Tuesday" then "Tuesday
+    # Night"); fold each pair into a single per-date bucket keyed by
+    # calendar date, preserving first-seen order in `order`.
     by_date = {}
     order = []
     for p in periods:
