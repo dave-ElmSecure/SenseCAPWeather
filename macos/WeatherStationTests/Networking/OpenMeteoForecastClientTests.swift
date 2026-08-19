@@ -1,19 +1,27 @@
 import XCTest
 @testable import WeatherStation
 
+/// Tests for OpenMeteoForecastClient (Networking/OpenMeteoForecastClient.swift),
+/// against a mocked URLSession: WMO-code parsing and hour-count truncation,
+/// daily high/low/condition parsing, malformed-response/HTTP-error paths,
+/// and tolerance of a shorter-than-expected parallel array via the safe subscript.
 final class OpenMeteoForecastClientTests: XCTestCase {
+    /// The client under test, backed by MockURLProtocol.
     private var client: OpenMeteoForecastClient!
 
+    /// Creates a fresh OpenMeteoForecastClient backed by a mocked URLSession for each test.
     override func setUp() {
         super.setUp()
         client = OpenMeteoForecastClient(urlSession: MockURLProtocol.makeSession())
     }
 
+    /// Clears the shared mock request handler after each test.
     override func tearDown() {
         MockURLProtocol.requestHandler = nil
         super.tearDown()
     }
 
+    /// A valid hourly response must map WMO codes to icon keys and truncate to the requested hour count.
     func testFetchHourlyParsesWMOCodesAndTruncates() async throws {
         let body = """
         {"hourly": {
@@ -32,6 +40,7 @@ final class OpenMeteoForecastClientTests: XCTestCase {
         XCTAssertEqual(periods[0].temperature, 50)
     }
 
+    /// A valid daily response must parse the high/low temperatures and map the WMO code to an icon/shortForecast.
     func testFetchDailyParsesHighLowAndCode() async throws {
         let body = """
         {"daily": {
@@ -51,6 +60,7 @@ final class OpenMeteoForecastClientTests: XCTestCase {
         XCTAssertEqual(days[0].shortForecast, "Rain")
     }
 
+    /// A 200 response whose body isn't valid JSON must throw OpenMeteoForecastError.malformedResponse.
     func testMalformedResponseThrows() async throws {
         MockURLProtocol.requestHandler = { _ in (200, "not json".data(using: .utf8)!, [:]) }
 
@@ -66,6 +76,7 @@ final class OpenMeteoForecastClientTests: XCTestCase {
         }
     }
 
+    /// A non-200 HTTP response must throw OpenMeteoForecastError.http carrying that status code.
     func testHTTPErrorThrows() async throws {
         MockURLProtocol.requestHandler = { _ in (500, Data(), [:]) }
 
@@ -81,6 +92,7 @@ final class OpenMeteoForecastClientTests: XCTestCase {
         }
     }
 
+    /// A `weather_code` array shorter than `time` must not crash — the missing index falls back to code 0 (Clear) via the safe subscript.
     func testMismatchedArrayLengthsAreToleratedViaSafeSubscript() async throws {
         // "codes" is shorter than "time" — index 1 should just fall back to 0 (Clear).
         let body = """
