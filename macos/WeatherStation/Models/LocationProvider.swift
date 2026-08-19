@@ -10,8 +10,11 @@ import Foundation
 @MainActor
 @Observable
 final class LocationProvider: NSObject, CLLocationManagerDelegate {
+    /// Failure modes `currentCoordinate()` can throw.
     enum LocationError: LocalizedError {
+        /// The user has denied (or not granted) location permission.
         case denied
+        /// A location fix could not be obtained for some other reason.
         case unavailable
 
         var errorDescription: String? {
@@ -24,9 +27,16 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// The underlying Core Location manager driving authorization requests
+    /// and one-shot location fixes.
     private let manager = CLLocationManager()
+    /// Holds the in-flight continuation for `currentCoordinate()` between
+    /// calling `manager.requestLocation()` and one of the
+    /// `CLLocationManagerDelegate` callbacks resuming it below.
     private var continuation: CheckedContinuation<CLLocationCoordinate2D, Error>?
 
+    /// The manager's current authorization status, mirrored here so SwiftUI
+    /// views can observe it without holding a reference to `manager` itself.
     private(set) var authorizationStatus: CLAuthorizationStatus
 
     override init() {
@@ -36,6 +46,13 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
+    /// Requests (prompting for permission first if needed) a single current
+    /// location fix.
+    ///
+    /// - Returns: The device's current coordinate.
+    /// - Throws: `LocationError.denied` if permission is denied,
+    ///   `LocationError.unavailable`/the underlying Core Location error if a
+    ///   fix couldn't be obtained.
     func currentCoordinate() async throws -> CLLocationCoordinate2D {
         if authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()
@@ -57,6 +74,7 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     // CLAuthorizationStatus.authorizedWhenInUse doesn't exist on macOS —
     // there's no foreground/background distinction there the way there is
     // on iOS, so a granted request always lands on .authorizedAlways.
+    /// Whether `authorizationStatus` currently permits requesting a location.
     private var isAuthorized: Bool {
         #if os(macOS)
         return authorizationStatus == .authorizedAlways
@@ -65,6 +83,11 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         #endif
     }
 
+    /// `CLLocationManagerDelegate` callback: mirrors the manager's updated
+    /// authorization status onto `authorizationStatus`, hopping back to the
+    /// main actor since this delegate method may be called off it.
+    ///
+    /// - Parameter manager: The location manager reporting the change.
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
@@ -72,6 +95,12 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// `CLLocationManagerDelegate` callback: resumes the pending
+    /// `currentCoordinate()` continuation with the newest reported location.
+    ///
+    /// - Parameters:
+    ///   - manager: The location manager reporting the update.
+    ///   - locations: The locations received; only the most recent is used.
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let coordinate = locations.last?.coordinate else { return }
         Task { @MainActor in
@@ -80,6 +109,12 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// `CLLocationManagerDelegate` callback: resumes the pending
+    /// `currentCoordinate()` continuation with the reported failure.
+    ///
+    /// - Parameters:
+    ///   - manager: The location manager reporting the failure.
+    ///   - error: The underlying Core Location error.
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
             self.continuation?.resume(throwing: error)
