@@ -7,7 +7,9 @@ import Foundation
 /// comes from a location-based service (Open-Meteo) instead, and needs a
 /// location to ask for. Mirrors apache/cgi-bin/_device_position.py.
 struct DevicePosition {
+    /// Station latitude, decimal degrees.
     let latitude: Double
+    /// Station longitude, decimal degrees.
     let longitude: Double
 }
 
@@ -17,6 +19,8 @@ struct DevicePosition {
 /// and get_device_name() share one fetch+cache. `name` is nil when SenseCAP
 /// has none on file, same as the Apache side's None.
 struct DeviceInfo {
+    /// The station's registered latitude/longitude.
     let position: DevicePosition
+    /// The station's display name on SenseCAP, or nil if none is set.
     let name: String?
 }

@@ -6,21 +6,32 @@ import SwiftUI
 /// forecast screen (see watchos/README.md) — this is deliberately just
 /// "what does the station say right now."
 struct DashboardView: View {
+    /// Supplies the credentials used to build a `SenseCAPClient`.
     @Environment(CredentialsStore.self) private var credentialsStore
 
+    /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
+    /// Whether a refresh is currently in flight.
     @State private var isLoading = false
+    /// Message to show if the last SenseCAP refresh failed, or nil.
     @State private var errorMessage: String?
 
+    /// Fetches Open-Meteo air-quality data.
     private let airQualityClient = AirQualityClient()
+    /// The current Air Quality row's reading, or nil if unavailable.
     @State private var airQualityReading: AirQualityReading?
+    /// The station's display name, shown above the readings list.
     @State private var deviceName: String?
 
     // Same cadence as ios/'s DashboardView — SenseCAP only refreshes
     // "latest telemetry" every ~5 minutes, so refreshing more often than
     // that would just repeat the same reading.
+    /// Fires every 5 minutes to trigger a background refresh, matching how
+    /// often SenseCAP's own "latest telemetry" data actually changes.
     private let autoRefreshTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
 
+    /// A SenseCAP client built from the current credentials, or nil if none
+    /// are set.
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
     }
@@ -90,6 +101,8 @@ struct DashboardView: View {
         await Task { await refreshAll() }.value
     }
 
+    /// Fetches the latest SenseCAP readings, updating `readings` on success
+    /// or `errorMessage` on failure.
     private func refreshReadings() async {
         guard let client else { return }
         isLoading = true

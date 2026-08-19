@@ -7,8 +7,10 @@ import SwiftUI
 /// single scrollable column instead. Mirrors render_tile() in
 /// apache/cgi-bin/current_weather.py, same as TileView.
 struct ReadingRowView: View {
+    /// The reading this row displays.
     let reading: Reading
 
+    /// Display metadata (label/unit/icon) for `reading`'s measurement.
     private var info: MeasurementInfo.Info { MeasurementInfo.info(for: reading.measurementID) }
 
     var body: some View {
@@ -40,6 +42,9 @@ struct ReadingRowView: View {
         }
     }
 
+    /// Rotation applied to the row's icon — only Wind Direction (4104)
+    /// rotates, spun by the raw bearing value; every other measurement is
+    /// unrotated.
     private var rotationForCompass: Angle {
         guard reading.measurementID == "4104" else { return .zero }
         return .degrees(reading.value)

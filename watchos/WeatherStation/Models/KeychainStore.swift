@@ -5,8 +5,16 @@ import Security
 /// dependency — matches the rest of this project's stdlib-only approach).
 /// Stores simple UTF-8 string secrets under a fixed service name.
 enum KeychainStore {
+    /// The `kSecAttrService` value every query in this type uses, so all
+    /// secrets this app stores are grouped under one Keychain service
+    /// namespace, distinct from any other app's items.
     private static let service = "com.weatherstation.app.credentials"
 
+    /// Stores (or overwrites) a string secret under `key`.
+    ///
+    /// - Parameters:
+    ///   - value: The UTF-8 string to store.
+    ///   - key: The account name to store it under (see `baseQuery(forKey:)`).
     static func set(_ value: String, forKey key: String) {
         let data = Data(value.utf8)
         var query = baseQuery(forKey: key)
@@ -20,6 +28,11 @@ enum KeychainStore {
         }
     }
 
+    /// Retrieves a previously-stored string secret.
+    ///
+    /// - Parameter key: The account name it was stored under.
+    /// - Returns: The stored string, or nil if nothing is stored under
+    ///   `key` (or it can't be decoded as UTF-8).
     static func get(forKey key: String) -> String? {
         var query = baseQuery(forKey: key)
         query[kSecReturnData as String] = true
@@ -31,11 +44,22 @@ enum KeychainStore {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Removes a stored secret, if any exists under `key`.
+    ///
+    /// - Parameter key: The account name to remove.
     static func delete(forKey key: String) {
         let query = baseQuery(forKey: key)
         SecItemDelete(query as CFDictionary)
     }
 
+    /// Builds the base Keychain query dictionary shared by every operation
+    /// above: a generic password item scoped to `service` and `key`.
+    ///
+    /// - Parameter key: The account name (`kSecAttrAccount`) to scope the
+    ///   query to.
+    /// - Returns: A query dictionary suitable for `SecItemCopyMatching`/
+    ///   `SecItemAdd`/`SecItemUpdate`/`SecItemDelete`, before each caller
+    ///   adds its own operation-specific keys.
     private static func baseQuery(forKey key: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

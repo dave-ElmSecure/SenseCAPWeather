@@ -4,8 +4,10 @@ import SwiftUI
 /// same content as ios/'s AirQualityTileView, laid out as a List row like
 /// ReadingRowView instead of a grid tile.
 struct AirQualityRowView: View {
+    /// The current air-quality reading to display.
     let reading: AirQualityReading
 
+    /// EPA risk tier for `reading.aqi`, driving the badge's label/color.
     private var risk: AQIRisk { AQIRisk.tier(forAQI: reading.aqi) }
 
     var body: some View {
