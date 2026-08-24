@@ -253,6 +253,20 @@ class RenderUnitsRowTests(unittest.TestCase):
         self.assertIn('data-unit-cookie="unit_pressure"', html)
         self.assertIn('data-unit-cookie="unit_speed"', html)
 
+    def test_options_are_sorted_alphabetically_by_label_case_insensitively(self):
+        """Each <select>'s <option>s must appear in case-insensitive alphabetical order by label, not the order they're listed in this function's source."""
+        html = endpoint.render_units_row({"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"})
+        # Pressure: "hPa" < "inHg" < "mmHg" (label text == value text here).
+        self.assertLess(html.index('value="hPa"'), html.index('value="inHg"'))
+        self.assertLess(html.index('value="inHg"'), html.index('value="mmHg"'))
+        # Wind Speed: labels "km/h" < "Knots" < "m/s" < "mph" < "Smoots/Fortnight (s/f)"
+        # case-insensitively — a case-sensitive sort would wrongly put the
+        # capitalized "Knots"/"Smoots..." labels ahead of every lowercase one.
+        self.assertLess(html.index('value="kph"'), html.index('value="knots"'))
+        self.assertLess(html.index('value="knots"'), html.index('value="metersPerSecond"'))
+        self.assertLess(html.index('value="metersPerSecond"'), html.index('value="mph"'))
+        self.assertLess(html.index('value="mph"'), html.index('value="smootsPerFortnight"'))
+
 
 class RenderPageTests(unittest.TestCase):
     """Unit tests for current_weather.render_page()."""

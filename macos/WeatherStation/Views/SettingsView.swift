@@ -94,7 +94,7 @@ struct UnitsSettingsView: View {
         List {
             Section("Temperature") {
                 Picker("Temperature", selection: $temperatureUnit) {
-                    ForEach(TemperatureUnit.allCases) { unit in
+                    ForEach(TemperatureUnit.allCasesSortedByLabel) { unit in
                         Text(unit.label).tag(unit)
                     }
                 }
@@ -102,7 +102,7 @@ struct UnitsSettingsView: View {
             }
             Section("Pressure") {
                 Picker("Pressure", selection: $pressureUnit) {
-                    ForEach(PressureUnit.allCases) { unit in
+                    ForEach(PressureUnit.allCasesSortedByLabel) { unit in
                         Text(unit.label).tag(unit)
                     }
                 }
@@ -110,7 +110,7 @@ struct UnitsSettingsView: View {
             }
             Section("Wind Speed") {
                 Picker("Wind Speed", selection: $speedUnit) {
-                    ForEach(SpeedUnit.allCases) { unit in
+                    ForEach(SpeedUnit.allCasesSortedByLabel) { unit in
                         Text(unit.label).tag(unit)
                     }
                 }

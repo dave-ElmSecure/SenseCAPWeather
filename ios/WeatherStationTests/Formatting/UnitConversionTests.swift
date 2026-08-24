@@ -86,6 +86,13 @@ final class UnitPreferenceTests: XCTestCase {
         XCTAssertEqual(SpeedUnit.smootsPerFortnight.convert(metersPerSecond: 1), 710777)
         XCTAssertEqual(SpeedUnit.smootsPerFortnight.symbol, "s/f")
     }
+
+    /// allCasesSortedByLabel must list every case in ascending alphabetical order by `label`, regardless of declaration order.
+    func testAllCasesSortedByLabel() {
+        XCTAssertEqual(TemperatureUnit.allCasesSortedByLabel, [.celsius, .fahrenheit])
+        XCTAssertEqual(PressureUnit.allCasesSortedByLabel, [.hPa, .inHg, .mmHg])
+        XCTAssertEqual(SpeedUnit.allCasesSortedByLabel, [.kph, .knots, .metersPerSecond, .mph, .smootsPerFortnight])
+    }
 }
 
 /// Tests for ReadingFormatter (Formatting/UnitConversion.swift):

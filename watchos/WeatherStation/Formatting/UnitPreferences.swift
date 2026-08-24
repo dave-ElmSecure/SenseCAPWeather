@@ -1,9 +1,35 @@
 import Foundation
 
+/// Adopted by TemperatureUnit/PressureUnit/SpeedUnit so `allCasesSortedByLabel`
+/// below can be shared rather than reimplemented per enum. `CaseIterable`'s
+/// own `allCases` lists cases in declaration order (raw-passthrough case
+/// first, by convention in this file) — UnitsSettingsView wants each
+/// category's Picker rows sorted alphabetically instead, independent of
+/// that declaration order.
+protocol LabeledUnit {
+    /// Label shown in the unit picker.
+    var label: String { get }
+}
+
+extension CaseIterable where Self: LabeledUnit {
+    /// `allCases`, sorted alphabetically by `label` — what UnitsSettingsView's
+    /// Pickers actually iterate, so adding a new case never has to worry
+    /// about where in the (otherwise meaningful) declaration order it goes.
+    /// Case-insensitive (`localizedCaseInsensitiveCompare`, not a plain `<`):
+    /// every label here happens to start with a capital letter today, but a
+    /// plain `<` sorts by raw Unicode scalar value, where every uppercase
+    /// letter sorts before every lowercase one — a future label that
+    /// doesn't start capitalized (or one with a lowercase word earlier in
+    /// its sort-deciding position) would otherwise land in the wrong spot.
+    static var allCasesSortedByLabel: [Self] {
+        allCases.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
+    }
+}
+
 /// User-selectable display unit for Air Temperature (measurement_id
 /// "4097"). SenseCAP's own raw unit is Celsius, so `.celsius` is a
 /// pass-through and `.fahrenheit` is the only real conversion.
-enum TemperatureUnit: String, CaseIterable, Identifiable, Codable {
+enum TemperatureUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
     case celsius, fahrenheit
 
     var id: String { rawValue }
@@ -39,7 +65,7 @@ enum TemperatureUnit: String, CaseIterable, Identifiable, Codable {
 /// User-selectable display unit for Barometric Pressure (measurement_id
 /// "4101"). SenseCAP's own raw unit is pascals; every case here is a
 /// conversion away from it (Pa itself isn't offered as a display option).
-enum PressureUnit: String, CaseIterable, Identifiable, Codable {
+enum PressureUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
     case inHg, mmHg, hPa
 
     var id: String { rawValue }
@@ -78,7 +104,7 @@ enum PressureUnit: String, CaseIterable, Identifiable, Codable {
 /// User-selectable display unit for Wind Speed / Peak Wind Gust
 /// (measurement_ids "4105"/"4191"). SenseCAP's own raw unit is
 /// meters/second, so `.metersPerSecond` is a pass-through.
-enum SpeedUnit: String, CaseIterable, Identifiable, Codable {
+enum SpeedUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
     case metersPerSecond, knots, mph, kph
     /// Smoots per fortnight — a whimsical option (the smoot is Oliver R.
     /// Smoot's height, used since 1958 to mark off Cambridge, Massachusetts's

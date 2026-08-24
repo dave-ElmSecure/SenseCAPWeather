@@ -882,9 +882,15 @@ def render_units_row(units):
     """
 
     def render_options(choices, current):
+        # Sorted case-insensitively by label (not the literal order `choices`
+        # is written in above) so each <select>'s rows read alphabetically —
+        # plain `sorted()` would sort by raw character code instead, where
+        # every uppercase letter sorts before every lowercase one, so e.g.
+        # "Knots" would wrongly land before "hPa"/"m/s".
+        ordered = sorted(choices, key=lambda choice: choice[1].casefold())
         return "".join(
             f'<option value="{html.escape(value)}"{" selected" if value == current else ""}>{html.escape(label)}</option>'
-            for value, label in choices
+            for value, label in ordered
         )
 
     def render_select(cookie_name, choices, current):
