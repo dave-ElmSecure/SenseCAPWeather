@@ -1,0 +1,29 @@
+idf_component_register(
+    SRCS
+        "app_main.c"
+        "storage/credentials_store.c"
+        "net/http_time.c"
+        "net/sensecap_client.c"
+        "net/air_quality_client.c"
+        "net/provisioning.c"
+        "format/measurement.c"
+        "format/unit_conversion.c"
+        "ui/dashboard_tileview.c"
+        "ui/tile.c"
+        "ui/history_chart.c"
+        "board/display_init.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_client
+        esp_http_server
+        mdns
+        json
+        lvgl
+        mbedtls
+        bsp
+)

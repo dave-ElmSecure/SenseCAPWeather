@@ -1,0 +1,22 @@
+# ESP-IDF Component Manager manifest — pulls in the one dependency this
+# project needs beyond what ships in ESP-IDF itself (mdns, esp_http_client,
+# esp_http_server, nvs_flash, json/cJSON are all built-in components) or
+# comes from the vendored "bsp" component (see ../../CMakeLists.txt).
+#
+# idf/lvgl versions verified against a real local install: despite the
+# top-level SenseCAP_Indicator_ESP32 repo's own README warning "use IDF
+# v5.1.x, not any lower or higher," its examples/indicator_basis actually
+# builds clean under the locally-installed v5.3.5 (see this project's
+# build log) — so this pins ">=5.1" (open-ended) rather than that
+# narrower, apparently-stale range. lvgl 8.3 matches
+# components/lvgl/lvgl.h's LVGL_VERSION_MAJOR/MINOR in that same repo,
+# which main/board/display_init.c's LVGL v8 API calls (lv_disp_drv_t
+# etc.) depend on matching.
+dependencies:
+  idf: ">=5.1"
+  lvgl/lvgl: "^8.3"
+  # Moved out of ESP-IDF core and into the Component Registry as of the
+  # IDF version this was verified against (v5.3.5) — discovered by
+  # `idf.py set-target` failing with "Failed to resolve component 'mdns'"
+  # until this was added.
+  espressif/mdns: "^1.2"

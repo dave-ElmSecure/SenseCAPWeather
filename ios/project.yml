@@ -23,6 +23,12 @@ targets:
           Used to show a local forecast for where you are — the station
           forecast tab uses the SenseCAP device's own registered location
           instead.
+        NSLocalNetworkUsageDescription: >-
+          Used to find a SenseCAP Indicator on this Wi-Fi network so its
+          screen can show your station's readings (Settings → Add SenseCAP
+          Indicator).
+        NSBonjourServices:
+          - _sensecap-indicator._tcp
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

@@ -1,0 +1,330 @@
+#include "sensecap_client.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
+#include "esp_log.h"
+#include "mbedtls/base64.h"
+#include "cJSON.h"
+#include "http_time.h"
+#include "../format/measurement.h"
+
+static const char *TAG = "sensecap_client";
+
+// SenseCAP Open API base URL — mirrors SenseCAPClient.swift's `host`.
+static const char *HOST = "https://sensecap.seeed.cc/openapi";
+
+// Response bodies are read fully into RAM (no streaming JSON parser here)
+// — 12KB comfortably covers view_latest_telemetry_data and view_devices;
+// list_telemetry_data is capped by the `limit` query param this client
+// always sends, chosen so its response also fits (see
+// history_range_query_params()).
+#define RESPONSE_BUF_SIZE 12288
+
+typedef struct {
+    char *buf;
+    size_t buf_size;
+    size_t len;
+} response_ctx_t;
+
+static esp_err_t http_event_handler(esp_http_client_event_t *evt)
+{
+    response_ctx_t *ctx = (response_ctx_t *)evt->user_data;
+    if (evt->event_id == HTTP_EVENT_ON_DATA && ctx != NULL) {
+        size_t remaining = ctx->buf_size - ctx->len - 1; // leave room for NUL
+        size_t to_copy = (size_t)evt->data_len < remaining ? (size_t)evt->data_len : remaining;
+        if (to_copy > 0) {
+            memcpy(ctx->buf + ctx->len, evt->data, to_copy);
+            ctx->len += to_copy;
+            ctx->buf[ctx->len] = '\0';
+        }
+    }
+    return ESP_OK;
+}
+
+// Builds the "Basic <base64(apiID:apiKey)>" header value — mirrors
+// SenseCAPClient.swift's authorize(_:).
+static void build_basic_auth_header(const sensecap_credentials_t *creds, char *out, size_t out_size)
+{
+    char plain[CREDS_API_ID_MAX_LEN + CREDS_API_KEY_MAX_LEN + 2];
+    snprintf(plain, sizeof(plain), "%s:%s", creds->api_id, creds->api_key);
+
+    unsigned char encoded[256];
+    size_t encoded_len = 0;
+    mbedtls_base64_encode(encoded, sizeof(encoded) - 1, &encoded_len, (const unsigned char *)plain, strlen(plain));
+    encoded[encoded_len] = '\0';
+
+    snprintf(out, out_size, "Basic %s", (const char *)encoded);
+}
+
+// Performs one request against `url`, returning the raw response body in
+// `resp_buf`. `post_body` non-NULL selects POST + JSON body (matches
+// SenseCAPClient.swift's postFetch()); NULL selects GET (matches fetch()).
+static esp_err_t perform_request(const char *url, const char *auth_header,
+                                  const char *post_body, char *resp_buf, size_t resp_buf_size)
+{
+    response_ctx_t ctx = {.buf = resp_buf, .buf_size = resp_buf_size, .len = 0};
+    resp_buf[0] = '\0';
+
+    esp_http_client_config_t config = {
+        .url = url,
+        .method = post_body != NULL ? HTTP_METHOD_POST : HTTP_METHOD_GET,
+        .event_handler = http_event_handler,
+        .user_data = &ctx,
+        .timeout_ms = 15000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == NULL) {
+        return ESP_FAIL;
+    }
+
+    esp_http_client_set_header(client, "Authorization", auth_header);
+    if (post_body != NULL) {
+        esp_http_client_set_header(client, "Content-Type", "application/json");
+        esp_http_client_set_post_field(client, post_body, strlen(post_body));
+    }
+
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "request to %s failed: %s", url, esp_err_to_name(err));
+        return err;
+    }
+    if (status != 200) {
+        ESP_LOGE(TAG, "request to %s returned HTTP %d: %s", url, status, resp_buf);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *creds,
+                                                 sensecap_reading_t *out_readings,
+                                                 size_t max_readings,
+                                                 size_t *out_count)
+{
+    *out_count = 0;
+
+    char url[256];
+    snprintf(url, sizeof(url), "%s/view_latest_telemetry_data?device_eui=%s", HOST, creds->device_eui);
+
+    char auth_header[256];
+    build_basic_auth_header(creds, auth_header, sizeof(auth_header));
+
+    static char resp_buf[RESPONSE_BUF_SIZE];
+    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, sizeof(resp_buf));
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    cJSON *root = cJSON_Parse(resp_buf);
+    if (root == NULL) {
+        ESP_LOGE(TAG, "malformed JSON from view_latest_telemetry_data");
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    if (!cJSON_IsString(code) || strcmp(code->valuestring, "0") != 0) {
+        const cJSON *msg = cJSON_GetObjectItemCaseSensitive(root, "msg");
+        ESP_LOGE(TAG, "SenseCAP API error: %s", cJSON_IsString(msg) ? msg->valuestring : "(no message)");
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    const cJSON *channels = cJSON_GetObjectItemCaseSensitive(root, "data");
+    const cJSON *channel;
+    cJSON_ArrayForEach(channel, channels) {
+        const cJSON *points = cJSON_GetObjectItemCaseSensitive(channel, "points");
+        const cJSON *point;
+        cJSON_ArrayForEach(point, points) {
+            if (*out_count >= max_readings) {
+                break;
+            }
+            const cJSON *measurement_id = cJSON_GetObjectItemCaseSensitive(point, "measurement_id");
+            const cJSON *measurement_value = cJSON_GetObjectItemCaseSensitive(point, "measurement_value");
+            const cJSON *time_field = cJSON_GetObjectItemCaseSensitive(point, "time");
+            if (!cJSON_IsString(measurement_id) || !cJSON_IsNumber(measurement_value) || !cJSON_IsString(time_field)) {
+                continue; // matches SenseCAPClient.swift's `guard let value = point.measurementValue else { continue }`
+            }
+
+            sensecap_reading_t *reading = &out_readings[*out_count];
+            memset(reading, 0, sizeof(*reading));
+            strncpy(reading->measurement_id, measurement_id->valuestring, sizeof(reading->measurement_id) - 1);
+
+            const measurement_info_t *info = measurement_info_for(measurement_id->valuestring);
+            strncpy(reading->label, info->label, sizeof(reading->label) - 1);
+            strncpy(reading->unit, info->unit, sizeof(reading->unit) - 1);
+
+            reading->value = measurement_value->valuedouble;
+            reading->time = http_time_parse_iso8601_utc(time_field->valuestring);
+            (*out_count)++;
+        }
+    }
+
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
+// Lookback span and record-count cap per preset range — mirrors
+// HistoryRange's spanSeconds/limit in Reading.swift.
+static void history_range_query_params(sensecap_history_range_t range, long *span_seconds, int *limit)
+{
+    switch (range) {
+    case SENSECAP_HISTORY_RANGE_24H:
+        *span_seconds = 24L * 3600L;
+        *limit = 288; // 24h at 5-minute cadence
+        break;
+    case SENSECAP_HISTORY_RANGE_7D:
+        *span_seconds = 7L * 24L * 3600L;
+        *limit = 336; // 7d at 30-minute cadence
+        break;
+    case SENSECAP_HISTORY_RANGE_30D:
+    default:
+        *span_seconds = 30L * 24L * 3600L;
+        *limit = 360; // 30d at 2-hour cadence
+        break;
+    }
+}
+
+esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
+                                         const char *measurement_id,
+                                         sensecap_history_range_t range,
+                                         sensecap_history_point_t *out_points,
+                                         size_t max_points,
+                                         size_t *out_count)
+{
+    *out_count = 0;
+
+    long span_seconds;
+    int limit;
+    history_range_query_params(range, &span_seconds, &limit);
+
+    time_t now = time(NULL);
+    time_t start = now - span_seconds;
+
+    char url[320];
+    snprintf(url, sizeof(url),
+             "%s/list_telemetry_data?device_eui=%s&measurement_id=%s&time_start=%lld&time_end=%lld&limit=%d",
+             HOST, creds->device_eui, measurement_id,
+             (long long)start * 1000LL, (long long)now * 1000LL, limit);
+
+    char auth_header[256];
+    build_basic_auth_header(creds, auth_header, sizeof(auth_header));
+
+    static char resp_buf[RESPONSE_BUF_SIZE];
+    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, sizeof(resp_buf));
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    cJSON *root = cJSON_Parse(resp_buf);
+    if (root == NULL) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    if (!cJSON_IsString(code) || strcmp(code->valuestring, "0") != 0) {
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    // Shape: data.list = [ [[channel_index, measurement_id], ...],
+    //                      [[[value, iso_time], ...], ...] ] — same
+    // heterogeneous tuple-of-arrays shape SenseCAPClient.swift walks
+    // dynamically rather than declaring a Codable struct for.
+    const cJSON *data = cJSON_GetObjectItemCaseSensitive(root, "data");
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(data, "list");
+    const cJSON *series_lists = cJSON_GetArrayItem(list, 1);
+
+    const cJSON *series;
+    cJSON_ArrayForEach(series, series_lists) {
+        const cJSON *entry;
+        cJSON_ArrayForEach(entry, series) {
+            if (*out_count >= max_points) {
+                break;
+            }
+            const cJSON *value_item = cJSON_GetArrayItem(entry, 0);
+            const cJSON *time_item = cJSON_GetArrayItem(entry, 1);
+            if (!cJSON_IsNumber(value_item) || !cJSON_IsString(time_item)) {
+                continue;
+            }
+            out_points[*out_count].value = value_item->valuedouble;
+            out_points[*out_count].time = http_time_parse_iso8601_utc(time_item->valuestring);
+            (*out_count)++;
+        }
+    }
+    cJSON_Delete(root);
+
+    // Ascending by time — a simple insertion sort is fine at these sizes
+    // (max_points is small, bounded by the caller's fixed-size array).
+    for (size_t i = 1; i < *out_count; i++) {
+        sensecap_history_point_t key = out_points[i];
+        size_t j = i;
+        while (j > 0 && out_points[j - 1].time > key.time) {
+            out_points[j] = out_points[j - 1];
+            j--;
+        }
+        out_points[j] = key;
+    }
+    return ESP_OK;
+}
+
+esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds, sensecap_device_info_t *out)
+{
+    memset(out, 0, sizeof(*out));
+
+    char url[256];
+    snprintf(url, sizeof(url), "%s/view_devices", HOST);
+
+    char post_body[96];
+    snprintf(post_body, sizeof(post_body), "{\"device_euis\":[\"%s\"]}", creds->device_eui);
+
+    char auth_header[256];
+    build_basic_auth_header(creds, auth_header, sizeof(auth_header));
+
+    static char resp_buf[RESPONSE_BUF_SIZE];
+    esp_err_t err = perform_request(url, auth_header, post_body, resp_buf, sizeof(resp_buf));
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    cJSON *root = cJSON_Parse(resp_buf);
+    if (root == NULL) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    if (!cJSON_IsString(code) || strcmp(code->valuestring, "0") != 0) {
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    const cJSON *devices = cJSON_GetObjectItemCaseSensitive(root, "data");
+    const cJSON *first = cJSON_GetArrayItem(devices, 0);
+    if (first == NULL) {
+        ESP_LOGW(TAG, "SenseCAP has no device record for %s", creds->device_eui);
+        cJSON_Delete(root);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    const cJSON *position = cJSON_GetObjectItemCaseSensitive(first, "position");
+    const cJSON *latitude = cJSON_GetObjectItemCaseSensitive(position, "latitude");
+    const cJSON *longitude = cJSON_GetObjectItemCaseSensitive(position, "longitude");
+    if (cJSON_IsNumber(latitude) && cJSON_IsNumber(longitude)) {
+        out->has_position = true;
+        out->latitude = latitude->valuedouble;
+        out->longitude = longitude->valuedouble;
+    } else {
+        ESP_LOGW(TAG, "SenseCAP has no position on file for %s", creds->device_eui);
+    }
+
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(first, "device_name");
+    if (cJSON_IsString(name)) {
+        strncpy(out->name, name->valuestring, sizeof(out->name) - 1);
+    }
+
+    cJSON_Delete(root);
+    return ESP_OK;
+}

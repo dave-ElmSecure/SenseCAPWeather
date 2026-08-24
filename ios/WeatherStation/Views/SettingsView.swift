@@ -16,6 +16,10 @@ struct SettingsView: View {
     /// this sheet's own (about-to-be-gone) presentation.
     @Binding var showingResetConfirmation: Bool
 
+    /// Whether the "Add SenseCAP Indicator" sheet (device discovery/pairing
+    /// — see AddIndicatorView.swift) is open.
+    @State private var showingAddIndicator = false
+
     var body: some View {
         NavigationStack {
             List {
@@ -32,6 +36,15 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    Button {
+                        showingAddIndicator = true
+                    } label: {
+                        Label("Add SenseCAP Indicator", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                } footer: {
+                    Text("Pair a SenseCAP Indicator on this Wi-Fi network to show your station's readings on it.")
+                }
+                Section {
                     Button(role: .destructive) {
                         // Dismiss first — the confirmationDialog belongs to
                         // DashboardView, underneath this sheet, so it needs
@@ -45,6 +58,9 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingAddIndicator) {
+                AddIndicatorView()
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }

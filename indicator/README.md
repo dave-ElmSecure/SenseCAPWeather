@@ -1,0 +1,214 @@
+# Indicator implementation
+
+A SenseCAP Indicator port of the iOS app's Dashboard: one reading per
+swipeable full-screen page, tap/swipe for a smoothed history chart,
+5-minute auto-refresh. Firmware for the
+[SenseCAP Indicator](https://wiki.seeedstudio.com/Sensor/SenseCAP/SenseCAP_Indicator/Get_started_with_SenseCAP_Indicator/)
+— dual MCU (ESP32-S3 running this app, RP2040 driving the display/touch
+controller), 3.95" 480×480 capacitive touchscreen, Wi-Fi + BLE, no battery
+(USB-C powered only — a plugged-in wall/desk display, not a portable
+device). Like iOS/macOS/watchOS, it's an **independent** client of
+SenseCAP/Open-Meteo — no shared server, no code sharing with the other
+targets, same duplicate-the-logic pattern already used across this repo
+(see root [CLAUDE.md](../CLAUDE.md)'s "Architecture").
+
+**Status:** builds clean end-to-end against a real local ESP-IDF install
+(`idf.py build` produces a flashable `.bin` — see "Toolchain" below) and
+the matching iOS-side pairing feature compiles. **Not yet flashed to or
+tested against physical hardware.** Two pieces are explicit, logged stubs
+rather than guessed-at implementations (see "What's stubbed" below):
+Wi-Fi station provisioning, and no other on-device UI beyond the
+dashboard itself yet.
+
+## Toolchain
+
+ESP-IDF v5.3.5 + LVGL 8.3 (matching the vendored LVGL copy in the
+`SenseCAP_Indicator_ESP32` repo referenced below). `main/idf_component.yml`
+pins `idf: ">=5.1"` open-ended rather than the top-level
+[SenseCAP_Indicator_ESP32](https://github.com/Seeed-Solution/SenseCAP_Indicator_ESP32)
+repo's own README-stated "use v5.1.x, not any lower or higher" — that
+warning is stale even for their own code (their `examples/indicator_basis`
+builds clean under v5.3.5 too, which is what this project actually
+verified against).
+
+**Why not the newer v6.0.2 (also installed locally)?** Tried it directly
+rather than guessing — it gets further than you'd expect (mdns and cJSON
+both moved out of ESP-IDF core and into the Component Registry between
+v5.3.5 and v6.0.2 — `espressif/mdns` was already pulled in for this
+project's own reasons, `espressif/cjson` would need adding too), but it
+fails at compile time: the vendored `iot_button` component's `button_adc.c`
+includes `driver/gpio.h` via a transitive include path that v5.x's looser
+component-dependency resolution tolerated but v6.x's stricter
+`component_validation.cmake` now rejects outright ("esp_driver_gpio
+component(s) is not in the requirements list of iot_button"). Also,
+`wifi_provisioning` — needed for the still-stubbed real Wi-Fi
+provisioning (see "What's stubbed" below) — no longer exists as a
+core component at all under v6.0.2, likely moved/renamed the same way
+mdns/cjson were, so that stub would need re-researching for v6.x
+regardless. Both are bugs/gaps in Seeed's own `SenseCAP_Indicator_ESP32`
+repo (which this project deliberately doesn't fork/patch — see below),
+not something fixable here; worth retrying once that repo catches up to
+newer ESP-IDF, or if you're willing to patch a local fork of it.
+
+This project does **not** vendor a copy of Seeed's board-support code
+(display panel driver, touch driver, IO-expander/RP2040 reset sequencing,
+onboard LoRa radio and barometric sensor bring-up — the `bsp` component
+and its own dependencies, `bus`/`i2c_devices`/`iot_button`/`lora`/
+`radio_drivers`/`smtc_ral`/`liblorahub`, roughly 2.5MB across ~130 files).
+Instead it references that repo directly via `CMakeLists.txt`'s
+`EXTRA_COMPONENT_DIRS`. **Before building, clone it as a sibling of this
+repo:**
+```
+cd .. && git clone https://github.com/Seeed-Solution/SenseCAP_Indicator_ESP32.git
+```
+(or set `SENSECAP_INDICATOR_BSP_DIR` to wherever you keep it, if not a
+sibling directory). Then, with ESP-IDF's `export.sh` sourced:
+```
+idf.py set-target esp32s3
+idf.py build
+idf.py -p <PORT> flash monitor
+```
+
+`sdkconfig.defaults`' flash/PSRAM/partition settings are copied from that
+repo's `examples/indicator_basis/sdkconfig.defaults` (proven working on
+this exact hardware) with one correction verified by actually building:
+`CONFIG_ESPTOOLPY_FLASHFREQ_80M`, not `_120M` — the nominal `_120M=y` flag
+in their checked-in defaults doesn't match the effective 80MHz value in
+their own already-built `sdkconfig` (this board's flash chip is Quad, not
+Octal/OPI, so it can't run at the same 120MHz their Octal PSRAM does; see
+the comment in `sdkconfig.defaults` for the exact build error this
+avoids). `CMakeLists.txt` also disables warnings-as-errors project-wide
+(`add_compile_options(-w)`), matching `indicator_basis`'s own
+`CMakeLists.txt` — needed because the vendored `bus` component has a
+pre-existing format-string warning that ESP-IDF's default `-Werror=all`
+turns fatal, not something this project's own code can fix.
+
+## Scope for v1
+
+In:
+- One tile per measurement the device actually reports, plus the Air
+  Quality tile — same data-driven set as iOS (`Measurement.swift`'s `all`/
+  `priority`), not a hardcoded fixed list.
+- 5-minute auto-refresh, matching SenseCAP's own update cadence (same
+  reasoning as `DashboardView.swift`'s `autoRefreshTimer`).
+- Tap a tile for its history chart (24h/7d/30d range picker), mirroring
+  `HistoryChartView.swift` minus its Catmull-Rom smoothing curve and
+  per-user unit selection (values render in SenseCAP's/Open-Meteo's own
+  raw units — see `format/unit_conversion.h`'s doc comment).
+
+Out (can follow later, each as its own separate pass):
+- Onboarding UI, forecast screens, local (device-position) forecast —
+  watchOS already sets the precedent for a deliberately reduced-scope
+  companion; Indicator is at least that reduced to start.
+- The Indicator's own onboard sensors (CO2/tVOC) and LoRaWAN radio — this
+  app only consumes SenseCAP/Open-Meteo over Wi-Fi, same as every other
+  platform target; the Indicator's own sensors are a distinct, unrelated
+  feature this app has no reason to touch.
+
+## Screen design
+
+480×480 is too small to show a scrollable grid of every tile at once the
+way iOS does — `ui/dashboard_tileview.c` uses LVGL's `lv_tileview` (a
+native swipeable-page container) instead: one reading full-screen per
+page, swipe left/right between them, tap to open that tile's chart page
+(`ui/history_chart.c`). Same underlying idea as iOS's tile grid, adapted
+to the smaller, touch-swipe-first screen rather than ported pixel-for-pixel.
+
+## Credential provisioning
+
+The device needs three secrets to talk to SenseCAP: device EUI, SenseCAP
+Application ID, and API Key. Typing a real API key on a touchscreen
+keyboard would be bad UX and easy to fat-finger, so instead this mirrors
+the precedent already set for watchOS: the already-onboarded iOS app
+pushes its saved credentials over the local network, the same conceptual
+role `WatchConnectivityManager` plays for the watch app, just over
+Wi-Fi/mDNS instead of a paired-watch channel. Implemented on both sides:
+
+1. Once Wi-Fi is up, the Indicator advertises itself on the LAN via mDNS
+   as `_sensecap-indicator._tcp` and starts a local HTTP server
+   (`main/net/provisioning.c`).
+2. The iOS app's Settings screen has an "Add SenseCAP Indicator" row
+   (`ios/WeatherStation/Views/AddIndicatorView.swift`) that browses for
+   it via classic Bonjour (`NetServiceBrowser`/`NetService` —
+   `ios/WeatherStation/Networking/IndicatorProvisioningClient.swift`),
+   and on tap POSTs its already-stored credentials (Keychain App ID/API
+   Key, `UserDefaults` EUI) to the Indicator's `/provision` endpoint as
+   JSON (`{device_eui, api_id, api_key}`), all in plain HTTP — this never
+   leaves the local Wi-Fi network both devices are already joined to.
+   `ios/project.yml` declares the `NSLocalNetworkUsageDescription` /
+   `NSBonjourServices` Info.plist keys this requires.
+3. The Indicator stores what it receives in NVS
+   (`main/storage/credentials_store.c` — the ESP32 flash key-value store,
+   the natural analog to Keychain/`UserDefaults` here) and never needs
+   onboarding UI of its own.
+
+## What's stubbed
+
+Two things are deliberately left as explicit, logged failures
+(`ESP_ERR_NOT_SUPPORTED`) rather than guessed-at implementations, each
+with a doc comment explaining why and what to wire in instead:
+
+- **`main/app_main.c`'s `wifi_connect()`** — first-time Wi-Fi station
+  provisioning (SoftAP or BLE config) and reconnecting with previously-
+  saved AP credentials on later boots is a well-trodden but nontrivial
+  ESP-IDF subsystem (the `wifi_provisioning` component + its examples)
+  that deserves wiring in against real hardware rather than guessed at
+  here.
+- A "waiting for the SenseCAP Weather app" screen during provisioning —
+  `on_provisioning_complete()` in `app_main.c` currently calls
+  `start_dashboard()` directly from the HTTP server's own task rather
+  than marshaling through `lv_async_call` the way `ui/history_chart.c`
+  does for its own fetches; noted inline as a TODO once there's an actual
+  screen for it to interrupt.
+
+Display/touch bring-up itself (`main/board/display_init.c`) is **not** a
+stub — it's real, calls `bsp_board_init()` plus this app's own LVGL v8
+display/touch driver glue (adapted from `indicator_basis`'s
+`main/lv_port.c`), and is included in the verified build above.
+
+## Layout
+
+```
+indicator/
+  README.md
+  CMakeLists.txt              — top-level project file; EXTRA_COMPONENT_DIRS
+                                 points at the sibling SenseCAP_Indicator_ESP32 clone
+  sdkconfig.defaults           — pinned board/IDF config (target: esp32s3)
+  partitions.csv                — flash partition table (app + nvs + phy_init)
+  main/
+    CMakeLists.txt
+    idf_component.yml          — lvgl + espressif/mdns managed dependencies
+    app_main.c                 — boot sequence: NVS, Wi-Fi, display, provisioning-or-dashboard
+    board/
+      display_init.c/.h        — bsp_board_init() + this app's LVGL v8 port layer
+    net/
+      http_time.c/.h           — shared ISO-8601/Open-Meteo timestamp parsing
+      sensecap_client.c/.h     — view_latest_telemetry_data / list_telemetry_data /
+                                  view_devices over HTTPS + Basic auth — mirrors
+                                  SenseCAPClient.swift / _common.py's fetch_sensecap
+      air_quality_client.c/.h  — Open-Meteo air-quality fetch — mirrors
+                                  AirQualityClient.swift / _air_quality.py
+      provisioning.c/.h        — mDNS advertise + local credential-receive
+                                  endpoint (see "Credential provisioning" above)
+    storage/
+      credentials_store.c/.h   — NVS wrapper for EUI/App ID/API Key —
+                                  the analog to KeychainStore.swift
+    format/
+      measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
+                                  mirrors Measurement.swift / _measurements.py
+      unit_conversion.c/.h     — °C<->°F, Pa<->mmHg/inHg, m/s<->knots/mph/kph —
+                                  mirrors UnitConversion.swift / _weather_readings.py
+    ui/
+      dashboard_tileview.c/.h  — lv_tileview page-per-reading screen
+      tile.c/.h                — one reading's tile content (label/value/icon)
+      history_chart.c/.h       — lv_chart line chart + range picker, mirrors
+                                  HistoryChartView.swift's range logic
+```
+
+## Next steps
+
+1. Flash to the physical Indicator and verify display/touch/network
+   actually work end to end — nothing above has run on real hardware yet.
+2. Wire in real Wi-Fi provisioning (see "What's stubbed").
+3. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
+   Settings today.

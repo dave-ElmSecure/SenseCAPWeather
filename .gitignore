@@ -8,6 +8,10 @@ macos/.DS_Store
 watchos/.DS_Store
 
 .fake
+indicator/managed_components/
+indicator/dependencies.lock
+indicator/sdkconfig
+indicator/sdkconfig.old
 daemons/poller/config.ini
 daemons/publishers/weather_underground/installer/config.ini
 daemons/publishers/weather_underground/config.ini
