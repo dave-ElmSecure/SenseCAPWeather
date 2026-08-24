@@ -8,11 +8,13 @@ configured in config.ini's [location] section. Free, no API key, US-only.
 """
 import datetime
 import json
+import re
 import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
 from _common import ApiError
+from _weather_readings import SPEED_CONVERTERS, TEMPERATURE_CONVERTERS, as_float, fahrenheit_to_celsius, mph_to_mps
 
 # Base URL for every National Weather Service API call in this module.
 API_ROOT = "https://api.weather.gov"
@@ -172,62 +174,153 @@ def format_day_label(iso_time, tz_name):
     return local_dt.strftime("%a")
 
 
-def get_hourly_forecast(lat, lon, hours=24):
+def _convert_forecast_temperature(value, nws_unit, units):
+    """Convert one NWS forecast temperature to the caller's chosen TemperatureUnit.
+
+    NWS reports temperature as a plain number + a unit letter (practically
+    always "F" for a US-only API, but its schema technically allows "C"
+    too) — unlike SenseCAP's readings, which `_weather_readings.py`'s
+    `TEMPERATURE_CONVERTERS` always expects in Celsius, so a Fahrenheit
+    value is normalized via `fahrenheit_to_celsius` first.
+
+    Args:
+        value: raw NWS temperature number, or None.
+        nws_unit: NWS's own unit letter for `value` ("F" or "C").
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
+
+    Returns:
+        A `(converted_value, unit_letter)` tuple: `converted_value` is
+        rounded to the nearest whole degree (matching NWS's own no-decimal
+        style), or None if `value` is None/unparseable; `unit_letter` (bare
+        "F"/"C", no "°" — matching this module's existing "unit" field
+        contract) is always returned so a caller can still label a missing
+        reading correctly.
+    """
+    symbol = TEMPERATURE_CONVERTERS[units["temperature"]][1].lstrip("°")
+    if value is None:
+        return None, symbol
+    celsius = as_float(value) if (nws_unit or "F").upper() == "C" else fahrenheit_to_celsius(value)
+    if celsius is None:
+        return None, symbol
+    convert_fn = TEMPERATURE_CONVERTERS[units["temperature"]][0]
+    converted = convert_fn(celsius)
+    return (None if converted is None else round(converted)), symbol
+
+
+# Matches each number in an NWS wind-speed/gust string (e.g. "10 mph",
+# "5 to 10 mph") so _convert_wind_text() can replace them one at a time
+# without disturbing the surrounding "X to Y mph" shape.
+_WIND_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_WIND_UNIT_RE = re.compile(r"\bmph\b", re.IGNORECASE)
+
+
+def _convert_wind_text(text, units):
+    """Convert an NWS wind-speed/gust text string to the caller's chosen SpeedUnit.
+
+    NWS reports wind as free text in mph — a single value ("10 mph") or a
+    range ("5 to 10 mph") — not a clean number the way SenseCAP's own wind
+    readings are, so this parses out each number, converts it via
+    `mph_to_mps` + `SPEED_CONVERTERS`, and rebuilds the same "X mph"/
+    "X to Y mph" shape with the new numbers/unit suffix.
+
+    Args:
+        text: NWS's own wind-speed/gust text (e.g. "10 mph"), or None/"".
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
+
+    Returns:
+        The converted text, or `text` unchanged if it's falsy or the
+        chosen SpeedUnit is "mph" — NWS already reports mph, so converting
+        mph -> m/s -> mph would just be a lossy round-trip of numbers that
+        were already correct.
+    """
+    if not text or units["speed"] == "mph":
+        return text
+    convert_fn, symbol = SPEED_CONVERTERS[units["speed"]]
+
+    def _convert_one_number(match):
+        mps = mph_to_mps(match.group())
+        converted = convert_fn(mps) if mps is not None else None
+        return match.group() if converted is None else str(round(converted))
+
+    converted_text = _WIND_NUMBER_RE.sub(_convert_one_number, text)
+    return _WIND_UNIT_RE.sub(symbol, converted_text)
+
+
+def get_hourly_forecast(lat, lon, units, hours=24):
     """Fetch the next `hours` hourly forecast periods for a coordinate.
 
     Args:
         lat: station latitude, decimal degrees.
         lon: station longitude, decimal degrees.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`), applied to `temperature`/
+            `wind_speed`/`wind_gust` below via `_convert_forecast_temperature`/
+            `_convert_wind_text`.
         hours: how many upcoming hourly periods to return; must be a
             non-negative int. Defaults to 24. NWS may return fewer than
             requested if it doesn't have that many periods available.
 
     Returns:
-        Up to `hours` entries: {time (ISO), temperature, unit, icon_key,
-        short_forecast, pop (precip % or None), wind_speed (NWS's own text,
-        e.g. "10 mph", or None), wind_direction (16-point compass label,
-        e.g. "NW", or None), wind_gust (NWS's own text, or None if NWS
+        Up to `hours` entries: {time (ISO), temperature (converted per
+        `units`), unit (bare letter, e.g. "F"/"C" — matches `units`, not
+        necessarily NWS's own), icon_key, short_forecast, pop (precip % or
+        None), wind_speed (converted per `units`, e.g. "10 mph", or None),
+        wind_direction (16-point compass label, e.g. "NW", or None; never
+        unit-converted), wind_gust (converted per `units`, or None if NWS
         didn't report a gust for this period)}, already in chronological order.
     """
     _, hourly_url = _grid_urls(lat, lon)
     data = _fetch_json(hourly_url)
     periods = data.get("properties", {}).get("periods", [])[:hours]
-    return [
-        {
-            "time": p.get("startTime"),
-            "temperature": p.get("temperature"),
-            "unit": p.get("temperatureUnit", "F"),
-            "icon_key": _condition_icon(p.get("shortForecast"), p.get("isDaytime", True)),
-            "short_forecast": p.get("shortForecast", ""),
-            "pop": (p.get("probabilityOfPrecipitation") or {}).get("value"),
-            "wind_speed": p.get("windSpeed"),
-            "wind_direction": p.get("windDirection"),
-            "wind_gust": p.get("windGust"),
-        }
-        for p in periods
-    ]
+    entries = []
+    for p in periods:
+        temperature, unit = _convert_forecast_temperature(p.get("temperature"), p.get("temperatureUnit", "F"), units)
+        entries.append(
+            {
+                "time": p.get("startTime"),
+                "temperature": temperature,
+                "unit": unit,
+                "icon_key": _condition_icon(p.get("shortForecast"), p.get("isDaytime", True)),
+                "short_forecast": p.get("shortForecast", ""),
+                "pop": (p.get("probabilityOfPrecipitation") or {}).get("value"),
+                "wind_speed": _convert_wind_text(p.get("windSpeed"), units),
+                "wind_direction": p.get("windDirection"),
+                "wind_gust": _convert_wind_text(p.get("windGust"), units),
+            }
+        )
+    return entries
 
 
-def get_daily_forecast(lat, lon, days=7):
+def get_daily_forecast(lat, lon, units, days=7):
     """Fetch the next `days` calendar days of daily (high/low) forecast for a coordinate.
 
     Args:
         lat: station latitude, decimal degrees.
         lon: station longitude, decimal degrees.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`), applied to `high`/`low`/
+            `wind_speed`/`wind_gust` below via `_convert_forecast_temperature`/
+            `_convert_wind_text`.
         days: how many upcoming calendar dates to return; must be a
             non-negative int. Defaults to 7. NWS may return fewer than
             requested if it doesn't have that many periods available.
 
     Returns:
-        Up to `days` entries: {date (ISO), high, low, unit, icon_key,
-        short_forecast, wind_speed, wind_direction, wind_gust}, one per
-        calendar date, pairing NWS's day/night periods. The wind fields
-        (NWS's own text, e.g. "10 mph"/"NW", or None if unreported) follow
-        the same day-period-wins-ties priority as icon_key/short_forecast below.
+        Up to `days` entries: {date (ISO), high, low (both converted per
+        `units`), unit (bare letter, e.g. "F"/"C" — matches `units`, not
+        necessarily NWS's own), icon_key, short_forecast, wind_speed,
+        wind_direction, wind_gust}, one per calendar date, pairing NWS's
+        day/night periods. The wind fields (converted per `units`, e.g.
+        "10 mph"/"NW", or None if unreported) follow the same
+        day-period-wins-ties priority as icon_key/short_forecast below.
     """
     forecast_url, _ = _grid_urls(lat, lon)
     data = _fetch_json(forecast_url)
     periods = data.get("properties", {}).get("periods", [])
+
+    default_unit = TEMPERATURE_CONVERTERS[units["temperature"]][1].lstrip("°")
 
     # NWS returns one period per day-half (e.g. "Tuesday" then "Tuesday
     # Night"); fold each pair into a single per-date bucket keyed by
@@ -239,28 +332,28 @@ def get_daily_forecast(lat, lon, days=7):
         date_key = start[:10]  # YYYY-MM-DD
         if date_key not in by_date:
             by_date[date_key] = {
-                "date": start, "high": None, "low": None, "unit": "F", "icon_key": None, "short_forecast": "",
+                "date": start, "high": None, "low": None, "unit": default_unit, "icon_key": None, "short_forecast": "",
                 "wind_speed": None, "wind_direction": None, "wind_gust": None,
             }
             order.append(date_key)
         bucket = by_date[date_key]
-        temp = p.get("temperature")
+        temp, unit = _convert_forecast_temperature(p.get("temperature"), p.get("temperatureUnit", "F"), units)
         if p.get("isDaytime"):
             bucket["high"] = temp
-            bucket["unit"] = p.get("temperatureUnit", bucket["unit"])
+            bucket["unit"] = unit
             bucket["icon_key"] = _condition_icon(p.get("shortForecast"), True)
             bucket["short_forecast"] = p.get("shortForecast", "")
-            bucket["wind_speed"] = p.get("windSpeed")
+            bucket["wind_speed"] = _convert_wind_text(p.get("windSpeed"), units)
             bucket["wind_direction"] = p.get("windDirection")
-            bucket["wind_gust"] = p.get("windGust")
+            bucket["wind_gust"] = _convert_wind_text(p.get("windGust"), units)
         else:
             bucket["low"] = temp
             if bucket["icon_key"] is None:  # only night data so far (e.g. "Tonight" as the first period)
-                bucket["unit"] = p.get("temperatureUnit", bucket["unit"])
+                bucket["unit"] = unit
                 bucket["icon_key"] = _condition_icon(p.get("shortForecast"), False)
                 bucket["short_forecast"] = p.get("shortForecast", "")
-                bucket["wind_speed"] = p.get("windSpeed")
+                bucket["wind_speed"] = _convert_wind_text(p.get("windSpeed"), units)
                 bucket["wind_direction"] = p.get("windDirection")
-                bucket["wind_gust"] = p.get("windGust")
+                bucket["wind_gust"] = _convert_wind_text(p.get("windGust"), units)
 
     return [by_date[date_key] for date_key in order[:days]]

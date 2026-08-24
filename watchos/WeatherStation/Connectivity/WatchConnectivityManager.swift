@@ -1,11 +1,18 @@
 import Foundation
 import WatchConnectivity
 
-/// Receives SenseCAP credentials pushed from the paired iPhone app (see
+/// Receives SenseCAP credentials and unit preferences pushed from the
+/// paired iPhone app (see
 /// ios/WeatherStation/Connectivity/WatchConnectivityManager.swift, the
-/// sending half of this pair) and saves them into this app's own
-/// CredentialsStore. This app has no onboarding UI of its own — see
-/// Models/Credentials.swift's doc comment and watchos/README.md for why.
+/// sending half of this pair). Credentials are saved into this app's own
+/// CredentialsStore, since Keychain access needs to go through it; unit
+/// preferences are non-secret and are written directly to
+/// `UserDefaults.standard` under the same keys `UnitPreferenceKeys`
+/// declares, so every `@AppStorage(UnitPreferenceKeys.temperature)` etc.
+/// declaration (ReadingRowView) picks them up and redraws automatically —
+/// no store class of its own needed. This app has no onboarding UI or unit
+/// picker of its own — see Models/Credentials.swift's doc comment and
+/// watchos/README.md for why.
 ///
 /// `@MainActor`-isolated, like CredentialsStore itself — but WCSessionDelegate
 /// is an Objective-C protocol WCSession calls back on arbitrary threads, so
@@ -54,22 +61,38 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
         applyContext(applicationContext)
     }
 
-    /// Extracts and saves credentials from a WatchConnectivity application
-    /// context dictionary, if it contains a complete, non-empty set.
+    /// Extracts and saves credentials + unit preferences from a
+    /// WatchConnectivity application context dictionary. Credentials are
+    /// applied only if the context contains a complete, non-empty set (an
+    /// empty context — after a reset on the phone — is handled elsewhere;
+    /// see CredentialsStore); each unit preference is applied independently
+    /// and only if it names a recognized case, so one missing/garbled key
+    /// doesn't block the other two.
     ///
     /// - Parameter context: The raw application-context dictionary, as sent
-    ///   by the phone app (expected keys: "deviceEUI", "apiID", "apiKey").
+    ///   by the phone app (expected keys: "deviceEUI", "apiID", "apiKey",
+    ///   "temperatureUnit", "pressureUnit", "speedUnit").
     nonisolated private func applyContext(_ context: [String: Any]) {
-        guard
+        if
             let deviceEUI = context["deviceEUI"] as? String, !deviceEUI.isEmpty,
             let apiID = context["apiID"] as? String, !apiID.isEmpty,
             let apiKey = context["apiKey"] as? String, !apiKey.isEmpty
-        else {
-            return
+        {
+            let credentials = Credentials(deviceEUI: deviceEUI, apiID: apiID, apiKey: apiKey)
+            Task { @MainActor in
+                self.credentialsStore.save(credentials)
+            }
         }
-        let credentials = Credentials(deviceEUI: deviceEUI, apiID: apiID, apiKey: apiKey)
-        Task { @MainActor in
-            self.credentialsStore.save(credentials)
+
+        let defaults = UserDefaults.standard
+        if let rawValue = context["temperatureUnit"] as? String, TemperatureUnit(rawValue: rawValue) != nil {
+            defaults.set(rawValue, forKey: UnitPreferenceKeys.temperature)
+        }
+        if let rawValue = context["pressureUnit"] as? String, PressureUnit(rawValue: rawValue) != nil {
+            defaults.set(rawValue, forKey: UnitPreferenceKeys.pressure)
+        }
+        if let rawValue = context["speedUnit"] as? String, SpeedUnit(rawValue: rawValue) != nil {
+            defaults.set(rawValue, forKey: UnitPreferenceKeys.speed)
         }
     }
 }

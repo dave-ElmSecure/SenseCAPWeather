@@ -96,7 +96,6 @@ actor SenseCAPClient {
                         label: info.label,
                         unit: info.unit,
                         value: value,
-                        display: ReadingFormatter.displayString(measurementID: point.measurementId, value: value, unit: info.unit),
                         time: isoFormatter.date(from: point.time) ?? .distantPast
                     )
                 )
@@ -175,15 +174,17 @@ actor SenseCAPClient {
         )
     }
 
-    /// Fetches history for one measurement over a preset range, converted
-    /// to its display unit.
+    /// Fetches history for one measurement over a preset range, in
+    /// SenseCAP's own raw unit — HistoryChartView converts to the user's
+    /// currently-selected display unit at render time (see HistoryPoint's
+    /// doc comment), so this deliberately doesn't bake in a unit here the
+    /// way `fetchLatestReadings()` used to.
     ///
     /// - Parameters:
     ///   - measurementID: SenseCAP measurement_id string identifying which
     ///     sensor reading to chart.
     ///   - range: Preset lookback window/record-count cap to request.
-    /// - Returns: History points ascending by time, unit-converted per
-    ///   `ReadingFormatter.chartValue`.
+    /// - Returns: History points ascending by time, in SenseCAP's own raw unit.
     /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
     func fetchHistory(measurementID: String, range: HistoryRange) async throws -> [HistoryPoint] {
         let now = Date()
@@ -229,8 +230,7 @@ actor SenseCAPClient {
                     let isoTime = pair[1] as? String,
                     let date = isoFormatter.date(from: isoTime)
                 else { continue }
-                let (value, _) = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: rawValue, fallbackUnit: "")
-                points.append(HistoryPoint(date: date, value: value))
+                points.append(HistoryPoint(date: date, value: rawValue))
             }
         }
         points.sort { $0.date < $1.date }

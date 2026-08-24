@@ -7,8 +7,27 @@ struct TileView: View {
     /// The reading this tile displays.
     let reading: Reading
 
+    /// The user's currently-selected display units (Settings menu on
+    /// DashboardView) — declared here (not just there) so this tile's
+    /// formatted value updates immediately when a preference changes,
+    /// the same `@AppStorage`-same-key pattern this app already uses for
+    /// "appTheme".
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
     /// Display metadata (label/unit/icon) for `reading`'s measurement.
     private var info: MeasurementInfo.Info { MeasurementInfo.info(for: reading.measurementID) }
+
+    /// `reading`'s value, formatted per the currently-selected unit
+    /// preferences (computed here rather than stored on `Reading` itself,
+    /// so it stays live as those preferences change).
+    private var display: String {
+        ReadingFormatter.displayString(
+            measurementID: reading.measurementID, value: reading.value, unit: reading.unit,
+            preferences: UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -25,7 +44,7 @@ struct TileView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Text(reading.display)
+            Text(display)
                 .font(.title3)
                 .fontWeight(.semibold)
                 .lineLimit(1)
@@ -63,9 +82,9 @@ struct TileView: View {
 
 #Preview {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 12) {
-        TileView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, display: "25.6 °C / 78.1 °F", time: .now))
-        TileView(reading: Reading(measurementID: "4104", label: "Wind Direction", unit: "°", value: 300, display: "300 °", time: .now))
-        TileView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, display: "7.2", time: .now))
+        TileView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now))
+        TileView(reading: Reading(measurementID: "4104", label: "Wind Direction", unit: "°", value: 300, time: .now))
+        TileView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, time: .now))
     }
     .padding()
 }

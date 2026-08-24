@@ -89,3 +89,43 @@ final class WeatherIconKeyTests: XCTestCase {
         XCTAssertEqual(WeatherIconKey.forWMOCode(12345, isDaytime: true), .sun)
     }
 }
+
+/// Tests for ForecastUnitConversion (Models/Forecast.swift):
+/// convertTemperature()'s °F/°C normalization and convertWindText()'s
+/// regex-based mph text parsing/rebuilding.
+final class ForecastUnitConversionTests: XCTestCase {
+    /// Converting an NWS Fahrenheit reading to the Fahrenheit TemperatureUnit must round-trip to the same whole number.
+    func testTemperatureFahrenheitTargetMatchesNWSValue() {
+        XCTAssertEqual(ForecastUnitConversion.convertTemperature(68, from: "F", to: .fahrenheit), 68)
+    }
+
+    /// Converting an NWS Fahrenheit reading to the Celsius TemperatureUnit must use the standard formula, rounded to a whole degree.
+    func testTemperatureCelsiusTargetConverts() {
+        XCTAssertEqual(ForecastUnitConversion.convertTemperature(68, from: "F", to: .celsius), 20)
+    }
+
+    /// A nil temperature must return nil rather than crashing.
+    func testTemperatureNilValueReturnsNil() {
+        XCTAssertNil(ForecastUnitConversion.convertTemperature(nil, from: "F", to: .celsius))
+    }
+
+    /// Choosing mph must return the source text verbatim, avoiding a lossy mph->m/s->mph round-trip.
+    func testWindTextMphTargetLeavesTextUnchanged() {
+        XCTAssertEqual(ForecastUnitConversion.convertWindText("5 to 10 mph", to: .mph), "5 to 10 mph")
+    }
+
+    /// A single "X mph" value must convert to the target unit's number and suffix.
+    func testWindTextSingleValueConverts() {
+        XCTAssertEqual(ForecastUnitConversion.convertWindText("10 mph", to: .knots), "9 kn")
+    }
+
+    /// A "X to Y mph" range must have both numbers converted, keeping the "to"/unit shape.
+    func testWindTextRangeValueConvertsBothNumbers() {
+        XCTAssertEqual(ForecastUnitConversion.convertWindText("5 to 10 mph", to: .kph), "8 to 16 km/h")
+    }
+
+    /// A nil wind-text string must return nil rather than crashing.
+    func testWindTextNilValueReturnsNil() {
+        XCTAssertNil(ForecastUnitConversion.convertWindText(nil, to: .knots))
+    }
+}

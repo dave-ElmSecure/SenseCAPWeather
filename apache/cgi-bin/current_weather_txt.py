@@ -22,6 +22,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _device_position import get_device_name
+from _unit_preferences import current_units
 from _weather_readings import fetch_current_readings, format_time, latest_time
 
 # HTML skeleton for the whole page. `{page_title}` fills both the <title>
@@ -114,7 +115,10 @@ def main():
         # when the caller doesn't supply one explicitly.
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
-        readings, error, status = fetch_current_readings(config, device_eui)
+        # Honors whatever units the visitor last picked on current_weather.py
+        # (a browser cookie — see _unit_preferences.py) even though this
+        # page has no unit-picker UI of its own.
+        readings, error, status = fetch_current_readings(config, device_eui, current_units())
 
         device_name = None
         if not error:

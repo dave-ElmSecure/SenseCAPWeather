@@ -4,7 +4,9 @@ import SwiftUI
 /// LocalForecastView (device-position forecast) — both screens show the
 /// same 7-Day Forecast grid / tap-a-day-for-its-24-hours sheet shape, just
 /// sourced from a different position, so the presentation layer is shared
-/// rather than duplicated between the two files.
+/// rather than duplicated between the two files. Unit conversion for the
+/// temperature/wind values shown below lives in Models/Forecast.swift's
+/// `ForecastUnitConversion` — see its doc comment.
 
 /// The sheet opened by tapping a day in either forecast's 7-Day Forecast —
 /// that single day's own 24-hour breakdown. Styled like HistoryChartView's
@@ -59,6 +61,13 @@ struct HourForecastCard: View {
     /// The AQI value nearest this hour, or nil if none is close enough / available.
     let aqi: Int?
 
+    /// The user's currently-selected display units (Settings menu on
+    /// DashboardView) — same `@AppStorage`-same-key pattern as TileView/
+    /// HistoryChartView, so this card updates immediately if a preference
+    /// changes while the forecast screen is already open.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
     var body: some View {
         VStack(spacing: 5) {
             Text(period.time, format: .dateTime.hour().minute())
@@ -67,8 +76,8 @@ struct HourForecastCard: View {
             Image(systemName: period.iconKey.systemImage)
                 .foregroundStyle(Color.accentColor)
                 .frame(height: 20)
-            if let temperature = period.temperature {
-                Text("\(temperature)°\(period.unit)")
+            if let temperature = ForecastUnitConversion.convertTemperature(period.temperature, from: period.unit, to: temperatureUnit) {
+                Text("\(temperature)\(temperatureUnit.symbol)")
                     .font(.subheadline.weight(.semibold))
             } else {
                 Text("—")
@@ -79,12 +88,12 @@ struct HourForecastCard: View {
                     .font(.caption2)
                     .foregroundStyle(Color.accentColor)
             }
-            if let windSpeed = period.windSpeed {
+            if let windSpeed = ForecastUnitConversion.convertWindText(period.windSpeed, to: speedUnit) {
                 Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            if let windGust = period.windGust {
+            if let windGust = ForecastUnitConversion.convertWindText(period.windGust, to: speedUnit) {
                 Text("G \(windGust)")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
@@ -112,6 +121,11 @@ struct DayForecastCard: View {
     /// This date's max AQI value, or nil if unavailable.
     let aqi: Int?
 
+    /// The user's currently-selected display units (Settings menu on
+    /// DashboardView) — same `@AppStorage`-same-key pattern as HourForecastCard.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
     /// The card's day label: "Today"/"Tomorrow" or an abbreviated weekday.
     private var dayLabel: String {
         let calendar = Calendar.current
@@ -129,22 +143,25 @@ struct DayForecastCard: View {
                 .font(.title3)
                 .foregroundStyle(Color.accentColor)
             HStack(spacing: 6) {
-                if let high = period.high {
-                    Text("\(high)°").fontWeight(.semibold)
+                // Unit symbol shown on "high" only (not "low" too) — one
+                // scale for the pair reads clearly without repeating it,
+                // the same convention apache/'s render_day_card() uses.
+                if let high = ForecastUnitConversion.convertTemperature(period.high, from: period.unit, to: temperatureUnit) {
+                    Text("\(high)\(temperatureUnit.symbol)").fontWeight(.semibold)
                 } else {
                     Text("—")
                 }
-                if let low = period.low {
+                if let low = ForecastUnitConversion.convertTemperature(period.low, from: period.unit, to: temperatureUnit) {
                     Text("\(low)°").foregroundStyle(.tertiary)
                 }
             }
             .font(.subheadline)
-            if let windSpeed = period.windSpeed {
+            if let windSpeed = ForecastUnitConversion.convertWindText(period.windSpeed, to: speedUnit) {
                 Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            if let windGust = period.windGust {
+            if let windGust = ForecastUnitConversion.convertWindText(period.windGust, to: speedUnit) {
                 Text("Gusts \(windGust)")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

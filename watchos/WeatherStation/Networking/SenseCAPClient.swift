@@ -96,7 +96,6 @@ actor SenseCAPClient {
                         label: info.label,
                         unit: info.unit,
                         value: value,
-                        display: ReadingFormatter.displayString(measurementID: point.measurementId, value: value, unit: info.unit),
                         time: isoFormatter.date(from: point.time) ?? .distantPast
                     )
                 )

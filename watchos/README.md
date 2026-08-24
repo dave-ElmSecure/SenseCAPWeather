@@ -141,13 +141,17 @@ already-onboarded iPhone app pushes its credentials to the watch over
 - `ios/WeatherStation/Connectivity/WatchConnectivityManager.swift` (new,
   iOS-only — not part of the "byte-for-byte identical" set of files shared
   with `macos/`) activates a `WCSession` and calls
-  `sync(_:)`/`updateApplicationContext` whenever `CredentialsStore`'s
+  `sync(credentials:)`/`updateApplicationContext` whenever `CredentialsStore`'s
   credentials change — wired up in `WeatherStationApp.swift` via
   `.onChange(of: credentialsStore.credentials)` (onboarding, or a reset) and
   once at launch (`.task`), in case the watch app needs a resync. It also
   resends on `sessionWatchStateDidChange` (e.g. the watch app was just
   installed) so a newly-paired watch doesn't have to wait for the phone's
-  credentials to change again before it hears anything.
+  credentials to change again before it hears anything. (It also carries
+  unit preferences in that same context dictionary — see "Unit preferences"
+  below; `updateApplicationContext` replaces the whole dictionary on every
+  call, so the two can't be pushed as separate calls without one clobbering
+  the other.)
 - `watchos/WeatherStation/Connectivity/WatchConnectivityManager.swift`
   receives that context (`didReceiveApplicationContext`, plus a check of
   `session.receivedApplicationContext` on activation in case the context
@@ -174,6 +178,32 @@ already-onboarded iPhone app pushes its credentials to the watch over
 Until the watch app has received credentials at least once, it shows
 `PairingPlaceholderView` — "Open SenseCAP Weather on your iPhone to connect
 this watch" — instead of `DashboardView`.
+
+## Unit preferences
+
+Like credentials, this app has no unit picker of its own — `ios/`'s
+`WatchConnectivityManager` (above) includes `temperatureUnit`/`pressureUnit`/
+`speedUnit` in the same `updateApplicationContext` push it uses for
+credentials, sent whenever any of the three change on the phone (see
+`WeatherStationApp.swift`'s `.onChange(of: unitPreferences)`). This side's
+`applyContext(_:)` writes each one straight to `UserDefaults.standard`
+under the matching `UnitPreferenceKeys` key — unlike credentials, there's
+no Keychain involved (unit choices aren't secret) and no `CredentialsStore`-
+style wrapper class needed, since `@AppStorage(UnitPreferenceKeys.temperature)`
+etc. in `ReadingRowView.swift` already observes that same UserDefaults key
+directly and redraws on its own once a new value lands. An unrecognized raw
+value (a garbled push, or a key from a future app version this one
+predates) is left alone rather than saved, so one bad field can't corrupt
+an otherwise-good context.
+
+`Formatting/UnitPreferences.swift`/`UnitConversion.swift`/`Models/Reading.swift`
+are the same trimmed-but-otherwise-identical mirrors of `ios/`'s copies
+this app already keeps for its other Formatting/Models files — see
+[`ios/README.md`](../ios/README.md)'s "Unit preferences" section for the
+conversion-math/`ReadingFormatter` side of the story, which is identical
+here down to the measurement IDs. `ForecastUnitConversion` (`Models/Forecast.swift`
+on iOS/macOS) doesn't carry over, though — this app has no forecast screen
+to apply it to; see "Scope" below.
 
 ## Scope — what's deliberately not here
 

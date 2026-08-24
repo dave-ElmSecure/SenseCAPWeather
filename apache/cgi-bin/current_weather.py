@@ -38,6 +38,7 @@ from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
+from _unit_preferences import current_units
 from _weather_readings import as_float, fetch_current_readings, format_time, latest_time
 
 # Full HTML document template for the dashboard: page chrome, CSS custom
@@ -96,6 +97,15 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   }}
   .wrap {{ max-width: 56em; margin: 0 auto; }}
   h1 {{ font-size: 1.5em; margin: 0 0 0.2em; }}
+  .unit-row {{
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+    margin: 0 0 1.2em; font-size: 0.82em; color: var(--ink-secondary);
+  }}
+  .unit-row label {{ display: inline-flex; align-items: center; gap: 5px; }}
+  .unit-row select {{
+    background: var(--surface); color: var(--ink-primary); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 6px; font: inherit;
+  }}
   .updated {{ color: var(--ink-secondary); font-size: 0.9em; margin: 0 0 1.5em; }}
   .error {{ color: var(--critical); }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }}
@@ -201,6 +211,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <body>
 <div class="wrap">
 <h1>{page_title}</h1>
+{units_row}
 {body}
 </div>
 
@@ -528,6 +539,19 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       loadChart();
     }});
   }});
+
+  // Unit picker (see render_units_row()): picking a new option sets that
+  // category's cookie (read back by _unit_preferences.py on every request,
+  // both here and on current_weather_txt.py/weather_history.py) and
+  // reloads so every already-rendered value picks it up — this page has
+  // no client-side re-formatting logic of its own for tile values.
+  document.querySelectorAll('.unit-row select[data-unit-cookie]').forEach(function (select) {{
+    select.addEventListener('change', function () {{
+      var oneYear = 365 * 24 * 3600;
+      document.cookie = select.dataset.unitCookie + '=' + encodeURIComponent(select.value) + ';path=/;max-age=' + oneYear + ';SameSite=Lax';
+      location.reload();
+    }});
+  }});
 }})();
 </script>
 </body>
@@ -750,7 +774,11 @@ def render_day_card(d, tz_name, aqi_daily):
     """
     day_label = html.escape(format_day_label(d["date"], tz_name))
     icon = render_icon(d["icon_key"], size=30)
-    hi = f'{d["high"]}°' if d["high"] is not None else "—"
+    # Unit letter shown on "hi" only (not "lo" too) — one scale for the
+    # pair reads clearly without repeating it, the same convention most
+    # weather apps use. Needed now (unlike before per-user unit selection
+    # existed) since this isn't always Fahrenheit anymore.
+    hi = f'{d["high"]}°{d["unit"]}' if d["high"] is not None else "—"
     lo = f'{d["low"]}°' if d["low"] is not None else "—"
     desc = html.escape(d["short_forecast"])
     wind = f'<div class="d-wind">{html.escape(_wind_text(d))}</div>' if d.get("wind_speed") else ""
@@ -774,7 +802,7 @@ def render_day_card(d, tz_name, aqi_daily):
     )
 
 
-def render_forecast_section(lat, lon, tz_name, position_error=None):
+def render_forecast_section(lat, lon, tz_name, units, position_error=None):
     """Never raises — a forecast problem (no device position on file, NWS
     down, etc.) degrades to an inline message rather than breaking the
     whole page.
@@ -784,6 +812,10 @@ def render_forecast_section(lat, lon, tz_name, position_error=None):
         lon: station longitude, decimal degrees, or None if unknown.
         tz_name: IANA timezone name used to format forecast card labels and
             bucket the AQI-forecast daily lookup.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`), forwarded to
+            `get_hourly_forecast`/`get_daily_forecast` so the forecast's
+            temperature/wind figures match the SenseCAP tiles' units.
         position_error: human-readable reason the position lookup failed
             (from `_device_position.get_device_position`'s ApiError), shown
             in the fallback message when `lat`/`lon` is None; ignored
@@ -800,8 +832,8 @@ def render_forecast_section(lat, lon, tz_name, position_error=None):
         message = position_error or "No device position available."
         return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
     try:
-        hourly = get_hourly_forecast(lat, lon, hours=24)
-        daily = get_daily_forecast(lat, lon, days=7)
+        hourly = get_hourly_forecast(lat, lon, units, hours=24)
+        daily = get_daily_forecast(lat, lon, units, days=7)
     except common.ApiError as exc:
         message = exc.message
     except Exception as exc:  # pragma: no cover - defensive fallback
@@ -831,7 +863,57 @@ def render_forecast_section(lat, lon, tz_name, position_error=None):
     return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
 
 
-def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None):
+def render_units_row(units):
+    """Render the Temperature/Pressure/Wind Speed unit picker shown under the page title.
+
+    Args:
+        units: dict of category -> currently-selected unit string (see
+            `_unit_preferences.current_units()`), used to mark each
+            `<select>`'s current choice.
+
+    Returns:
+        An HTML `<div class="unit-row">` string with one `<select>` per
+        category. Picking a new option is handled by PAGE_TEMPLATE's own
+        script (a `data-unit-cookie`-driven change listener, not an inline
+        handler here) — it sets that category's cookie and reloads the
+        page; `_unit_preferences.py` reads it back on every subsequent
+        request, on this page and current_weather_txt.py/weather_history.py
+        alike.
+    """
+
+    def render_options(choices, current):
+        return "".join(
+            f'<option value="{html.escape(value)}"{" selected" if value == current else ""}>{html.escape(label)}</option>'
+            for value, label in choices
+        )
+
+    def render_select(cookie_name, choices, current):
+        options = render_options(choices, current)
+        return f'<select data-unit-cookie="{cookie_name}">{options}</select>'
+
+    temperature = render_select(
+        "unit_temperature", [("celsius", "Celsius (°C)"), ("fahrenheit", "Fahrenheit (°F)")], units["temperature"]
+    )
+    pressure = render_select(
+        "unit_pressure", [("inHg", "inHg"), ("mmHg", "mmHg"), ("hPa", "hPa")], units["pressure"]
+    )
+    speed = render_select(
+        "unit_speed",
+        [("metersPerSecond", "m/s"), ("knots", "Knots"), ("mph", "mph"), ("kph", "km/h")],
+        units["speed"],
+    )
+    return (
+        '<div class="unit-row">'
+        f"<label>Temperature {temperature}</label>"
+        f"<label>Pressure {pressure}</label>"
+        f"<label>Wind Speed {speed}</label>"
+        "</div>"
+    )
+
+
+def render_page(
+    readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None, units=None
+):
     """Render the full HTML dashboard page.
 
     Args:
@@ -852,11 +934,20 @@ def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_qu
             dashboard, or None for the success path.
         device_name: the station's SenseCAP display name to append to the
             page title as " - <device_name>", or None to omit the suffix.
+        units: dict of category -> currently-selected unit string (see
+            `_unit_preferences.current_units()`), shown by the unit picker
+            regardless of `error` — it's a global page control, not part of
+            the readings display. Defaults to `_unit_preferences.current_units()`
+            when omitted (every real caller passes it explicitly; the
+            default only matters for callers — e.g. tests — that don't care
+            about the picker's exact contents).
 
     Returns:
         A complete HTML document as a string, ready to hand to
         `common.respond_html`.
     """
+    if units is None:
+        units = current_units()
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
@@ -881,6 +972,7 @@ def render_page(readings, tz_name="UTC", device_eui="", forecast_html="", air_qu
 
     return PAGE_TEMPLATE.format(
         body=body,
+        units_row=render_units_row(units),
         device_eui_json=json.dumps(device_eui),
         tz_name_json=json.dumps(tz_name),
         page_title=html.escape(page_title),
@@ -904,6 +996,11 @@ def main():
     # pass to render_page().
     tz_name = "UTC"
     device_eui = ""
+    # Read once up front (a pure cookie read, can't fail) so it's available
+    # to every render_page() call below, including the error-path ones —
+    # the unit picker is a global page control, shown even when the
+    # dashboard itself couldn't load.
+    units = current_units()
     try:
         config = common.load_config()
         tz_name = config["timezone"]
@@ -912,7 +1009,7 @@ def main():
         # when the caller doesn't supply one explicitly.
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
-        readings, error, status = fetch_current_readings(config, device_eui)
+        readings, error, status = fetch_current_readings(config, device_eui, units)
 
         lat = lon = None
         position_error = None
@@ -929,22 +1026,23 @@ def main():
             except Exception:
                 device_name = None  # page title just omits the " - <name>" suffix
 
-        forecast_html = render_forecast_section(lat, lon, tz_name, position_error) if not error else ""
+        forecast_html = render_forecast_section(lat, lon, tz_name, units, position_error) if not error else ""
         air_quality_html = render_air_quality_tile(lat, lon) if not error else ""
         common.respond_html(
             status,
             render_page(
-                readings, tz_name, device_eui, forecast_html, air_quality_html, error=error, device_name=device_name
+                readings, tz_name, device_eui, forecast_html, air_quality_html,
+                error=error, device_name=device_name, units=units,
             ),
         )
     except common.ApiError as exc:
         # A known, well-formed failure — render an error page rather than
         # raw JSON, matching this endpoint's HTML-only contract.
-        common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message))
+        common.respond_html(exc.status, render_page([], tz_name, device_eui, error=exc.message, units=units))
     except Exception as exc:  # pragma: no cover - defensive fallback
         # Anything unforeseen: don't crash the CGI process silently, render
         # a generic 500 error page with the exception text for debugging.
-        common.respond_html(500, render_page([], tz_name, device_eui, error=f"Unexpected error: {exc}"))
+        common.respond_html(500, render_page([], tz_name, device_eui, error=f"Unexpected error: {exc}", units=units))
 
 
 if __name__ == "__main__":

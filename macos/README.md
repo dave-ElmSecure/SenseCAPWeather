@@ -138,6 +138,20 @@ device name under the dashboard's title) is native to macOS — it shows up
 right in the window's own title bar as "SenseCAP Weather – \<device
 name\>", no extra work needed.
 
+## Unit preferences
+
+Same mechanism as iOS — see [`ios/README.md`](../ios/README.md)'s "Unit
+preferences" section for the full story. `Formatting/UnitPreferences.swift`,
+`UnitConversion.swift`, `Models/Reading.swift`, `Models/Forecast.swift`
+(including `ForecastUnitConversion`, used by the forecast cards too), and
+`Networking/SenseCAPClient.swift` are byte-for-byte identical with iOS's
+copies (same as every other file in those directories); only
+`Views/DashboardView.swift`'s Menu gained the same three `Picker`s iOS's
+did. No `WatchConnectivityManager` here to push preferences anywhere —
+macOS has no paired watch (see
+[`WeatherStationApp.swift`](WeatherStation/WeatherStationApp.swift)'s own
+doc comment).
+
 ## Unit tests
 
 `WeatherStationTests/` mirrors `ios/WeatherStationTests/` almost exactly —

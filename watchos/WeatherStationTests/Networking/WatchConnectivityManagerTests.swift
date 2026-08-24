@@ -26,9 +26,15 @@ final class WatchConnectivityManagerTests: XCTestCase {
         manager = WatchConnectivityManager(credentialsStore: store)
     }
 
-    /// Clears the store after each test so no test leaves state behind for the next.
+    /// Clears the store, and any unit preferences a test wrote directly to
+    /// UserDefaults.standard, after each test so no test leaves state
+    /// behind for the next.
     override func tearDown() {
         store.clear()
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: UnitPreferenceKeys.temperature)
+        defaults.removeObject(forKey: UnitPreferenceKeys.pressure)
+        defaults.removeObject(forKey: UnitPreferenceKeys.speed)
         super.tearDown()
     }
 
@@ -80,5 +86,29 @@ final class WatchConnectivityManagerTests: XCTestCase {
         manager.session(WCSession.default, didReceiveApplicationContext: [:])
         await yieldForPendingTask()
         XCTAssertNil(store.credentials)
+    }
+
+    /// A context with valid unit-preference fields must write each straight
+    /// to UserDefaults.standard under UnitPreferenceKeys, independent of
+    /// whether credentials were also present/valid.
+    func testValidUnitPreferencesAreSaved() async {
+        manager.session(WCSession.default, didReceiveApplicationContext: [
+            "deviceEUI": "EUI123", "apiID": "id", "apiKey": "key",
+            "temperatureUnit": "celsius", "pressureUnit": "hPa", "speedUnit": "kph",
+        ])
+        await yieldForPendingTask()
+        let defaults = UserDefaults.standard
+        XCTAssertEqual(defaults.string(forKey: UnitPreferenceKeys.temperature), "celsius")
+        XCTAssertEqual(defaults.string(forKey: UnitPreferenceKeys.pressure), "hPa")
+        XCTAssertEqual(defaults.string(forKey: UnitPreferenceKeys.speed), "kph")
+    }
+
+    /// An unrecognized raw value for one unit preference must be ignored
+    /// (leaving whatever was previously stored, or nothing) rather than
+    /// saved as garbage.
+    func testUnrecognizedUnitPreferenceIsIgnored() async {
+        manager.session(WCSession.default, didReceiveApplicationContext: ["temperatureUnit": "kelvin"])
+        await yieldForPendingTask()
+        XCTAssertNil(UserDefaults.standard.string(forKey: UnitPreferenceKeys.temperature))
     }
 }

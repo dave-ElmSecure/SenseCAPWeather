@@ -17,6 +17,11 @@ import testutil  # noqa: F401
 import _common as common
 import current_weather as endpoint
 
+# Matches _unit_preferences.py's defaults — used wherever a test needs a
+# units dict but its own behavior (not the conversion math) is what's
+# under test.
+DEFAULT_UNITS = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"}
+
 
 class RenderTileTests(unittest.TestCase):
     """Unit tests for current_weather.render_tile()."""
@@ -192,14 +197,14 @@ class RenderForecastSectionTests(unittest.TestCase):
 
     def test_no_position_shows_unavailable_message(self):
         """With no lat/lon, the section must show "Forecast unavailable" with the supplied position_error message."""
-        html = endpoint.render_forecast_section(None, None, "UTC", position_error="no position on file")
+        html = endpoint.render_forecast_section(None, None, "UTC", DEFAULT_UNITS, position_error="no position on file")
         self.assertIn("Forecast unavailable", html)
         self.assertIn("no position on file", html)
 
     def test_nws_failure_shows_unavailable_message(self):
         """An NWS fetch failure must show "Forecast unavailable" with that failure's message, rather than raising."""
         with mock.patch.object(endpoint, "get_hourly_forecast", side_effect=common.ApiError(502, "NWS down")):
-            html = endpoint.render_forecast_section(1.0, 2.0, "UTC")
+            html = endpoint.render_forecast_section(1.0, 2.0, "UTC", DEFAULT_UNITS)
         self.assertIn("Forecast unavailable", html)
         self.assertIn("NWS down", html)
 
@@ -212,7 +217,7 @@ class RenderForecastSectionTests(unittest.TestCase):
         with mock.patch.object(endpoint, "get_hourly_forecast", return_value=hourly), \
              mock.patch.object(endpoint, "get_daily_forecast", return_value=daily), \
              mock.patch.object(endpoint, "get_air_quality_forecast", return_value={"hourly": {}, "daily": {}}):
-            html = endpoint.render_forecast_section(1.0, 2.0, "UTC")
+            html = endpoint.render_forecast_section(1.0, 2.0, "UTC", DEFAULT_UNITS)
         self.assertIn("24-Hour Forecast", html)
         self.assertIn("7-Day Forecast", html)
 
@@ -223,8 +228,30 @@ class RenderForecastSectionTests(unittest.TestCase):
         with mock.patch.object(endpoint, "get_hourly_forecast", return_value=hourly), \
              mock.patch.object(endpoint, "get_daily_forecast", return_value=[]), \
              mock.patch.object(endpoint, "get_air_quality_forecast", side_effect=RuntimeError("down")):
-            html = endpoint.render_forecast_section(1.0, 2.0, "UTC")
+            html = endpoint.render_forecast_section(1.0, 2.0, "UTC", DEFAULT_UNITS)
         self.assertIn("24-Hour Forecast", html)
+
+
+class RenderUnitsRowTests(unittest.TestCase):
+    """Unit tests for current_weather.render_units_row()."""
+
+    def test_current_choice_is_marked_selected(self):
+        """Each category's currently-selected unit must get the `selected` attribute on its `<option>`, and no other option in that category."""
+        html = endpoint.render_units_row({"temperature": "celsius", "pressure": "hPa", "speed": "kph"})
+        self.assertIn('<option value="celsius" selected>', html)
+        self.assertIn('<option value="hPa" selected>', html)
+        self.assertIn('<option value="kph" selected>', html)
+        # The non-selected options in the same categories must not carry it.
+        self.assertIn('<option value="fahrenheit">', html)
+        self.assertIn('<option value="inHg">', html)
+        self.assertIn('<option value="knots">', html)
+
+    def test_each_select_carries_its_cookie_name(self):
+        """Each <select> must carry the data-unit-cookie name PAGE_TEMPLATE's script reads to know which cookie to set."""
+        html = endpoint.render_units_row({"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"})
+        self.assertIn('data-unit-cookie="unit_temperature"', html)
+        self.assertIn('data-unit-cookie="unit_pressure"', html)
+        self.assertIn('data-unit-cookie="unit_speed"', html)
 
 
 class RenderPageTests(unittest.TestCase):
@@ -234,6 +261,16 @@ class RenderPageTests(unittest.TestCase):
         """An `error` message must appear in the rendered page."""
         html = endpoint.render_page([], error="boom")
         self.assertIn("boom", html)
+
+    def test_unit_row_is_shown_even_on_error(self):
+        """The unit picker is a global page control — it must render even when `error` is set."""
+        html = endpoint.render_page([], error="boom", units={"temperature": "celsius", "pressure": "inHg", "speed": "knots"})
+        self.assertIn('<option value="celsius" selected>', html)
+
+    def test_omitted_units_falls_back_to_current_units(self):
+        """Omitting `units` entirely must still render a valid unit row (via _unit_preferences.current_units()'s defaults), not raise."""
+        html = endpoint.render_page([])
+        self.assertIn('class="unit-row"', html)
 
     def test_no_readings_shows_placeholder(self):
         """An empty readings list with no error must show the "No readings available" placeholder."""

@@ -3,6 +3,8 @@ import Foundation
 /// Human-facing unit conversions — mirrors the conversion math in
 /// apache/cgi-bin/_weather_readings.py exactly (same constants), so a
 /// reading looks identical whether viewed on the web dashboard or here.
+/// Each measurement's *selection* between these (Celsius vs Fahrenheit,
+/// etc.) lives in UnitPreferences.swift; this enum is just the raw math.
 enum UnitConversion {
     /// Converts a Celsius temperature to Fahrenheit, rounded to 1 decimal place.
     ///
@@ -10,6 +12,19 @@ enum UnitConversion {
     /// - Returns: The Fahrenheit value.
     static func celsiusToFahrenheit(_ celsius: Double) -> Double {
         round10(celsius * 9 / 5 + 32)
+    }
+
+    /// Converts a Fahrenheit temperature to Celsius — the inverse of
+    /// `celsiusToFahrenheit`. Used by ForecastCards.swift to normalize
+    /// NWS/Open-Meteo's forecast temperatures (always reported in °F —
+    /// see Forecast.swift) into this file's canonical Celsius before
+    /// running them through `TemperatureUnit.convert(celsius:)`, the same
+    /// way SenseCAP's own (already-Celsius) readings do.
+    ///
+    /// - Parameter fahrenheit: Temperature in degrees Fahrenheit.
+    /// - Returns: The Celsius value.
+    static func fahrenheitToCelsius(_ fahrenheit: Double) -> Double {
+        round10((fahrenheit - 32) * 5 / 9)
     }
 
     /// Converts a pressure reading from pascals to inches of mercury,
@@ -21,6 +36,24 @@ enum UnitConversion {
         round100(pascals * 0.0002953)
     }
 
+    /// Converts a pressure reading from pascals to millimeters of mercury,
+    /// rounded to 1 decimal place.
+    ///
+    /// - Parameter pascals: Pressure in pascals (Pa).
+    /// - Returns: The mmHg value.
+    static func pascalsToMmHg(_ pascals: Double) -> Double {
+        round10(pascals / 133.322)
+    }
+
+    /// Converts a pressure reading from pascals to hectopascals, rounded to
+    /// 1 decimal place.
+    ///
+    /// - Parameter pascals: Pressure in pascals (Pa).
+    /// - Returns: The hPa value.
+    static func pascalsToHPa(_ pascals: Double) -> Double {
+        round10(pascals / 100)
+    }
+
     /// Converts a speed reading from meters/second to knots, rounded to 1
     /// decimal place.
     ///
@@ -28,6 +61,39 @@ enum UnitConversion {
     /// - Returns: The knots value.
     static func mpsToKnots(_ metersPerSecond: Double) -> Double {
         round10(metersPerSecond * 1.943844)
+    }
+
+    /// Converts a speed reading from meters/second to miles/hour, rounded
+    /// to 1 decimal place.
+    ///
+    /// - Parameter metersPerSecond: Speed in meters per second (m/s).
+    /// - Returns: The mph value.
+    static func mpsToMph(_ metersPerSecond: Double) -> Double {
+        round10(metersPerSecond * 2.236936)
+    }
+
+    /// Converts a speed reading from meters/second to kilometers/hour,
+    /// rounded to 1 decimal place.
+    ///
+    /// - Parameter metersPerSecond: Speed in meters per second (m/s).
+    /// - Returns: The km/h value.
+    static func mpsToKph(_ metersPerSecond: Double) -> Double {
+        round10(metersPerSecond * 3.6)
+    }
+
+    /// Converts a speed reading from miles/hour to meters/second — the
+    /// inverse of `mpsToMph`. Used by ForecastCards.swift to normalize the
+    /// numbers parsed out of NWS/Open-Meteo's wind-speed/gust text (always
+    /// reported in mph — see Forecast.swift) into this file's canonical
+    /// m/s before running them through `SpeedUnit.convert(metersPerSecond:)`,
+    /// the same way SenseCAP's own (already-m/s) readings do.
+    ///
+    /// - Parameter milesPerHour: Speed in miles per hour.
+    /// - Returns: The m/s value (unrounded — an intermediate step, not a
+    ///   final display value; whatever `SpeedUnit.convert` computes from it
+    ///   next does the actual display-rounding).
+    static func mphToMps(_ milesPerHour: Double) -> Double {
+        milesPerHour / 2.236936
     }
 
     /// Rounds `value` to 1 decimal place.
@@ -50,10 +116,11 @@ enum UnitConversion {
 }
 
 /// Per-measurement display string for the "latest reading" tiles — mirrors
-/// MEASUREMENT_FORMATTERS in _weather_readings.py. Temperature shows both
-/// units; pressure/wind show the converted unit only.
+/// MEASUREMENT_FORMATTERS in _weather_readings.py, parameterized by the
+/// caller's current UnitPreferences (Settings menu) rather than a single
+/// hardcoded unit per measurement.
 enum ReadingFormatter {
-    /// Builds the combined display string for one reading's tile.
+    /// Builds the display string for one reading's tile.
     ///
     /// - Parameters:
     ///   - measurementID: SenseCAP measurement_id string identifying the
@@ -61,28 +128,30 @@ enum ReadingFormatter {
     ///   - value: The raw measurement value, in SenseCAP's own unit.
     ///   - unit: SenseCAP's own unit string, used for measurements with no
     ///     registered conversion.
-    /// - Returns: e.g. "21.0 °C / 69.8 °F" for temperature, "29.92 inHg"
-    ///   for pressure, "5.2 kn" for wind speed/gust, or "<value> <unit>"
-    ///   for anything else.
-    static func displayString(measurementID: String, value: Double, unit: String) -> String {
+    ///   - preferences: The user's currently-selected display units.
+    /// - Returns: e.g. "69.8 °F" for temperature, "29.92 inHg" for
+    ///   pressure, "5.2 kn" for wind speed/gust (all per `preferences`), or
+    ///   "<value> <unit>" for anything else.
+    static func displayString(measurementID: String, value: Double, unit: String, preferences: UnitPreferences) -> String {
         switch measurementID {
         case "4097": // Air Temperature
-            let f = UnitConversion.celsiusToFahrenheit(value)
-            return "\(formatValue(value)) °C / \(formatValue(f)) °F"
+            let converted = preferences.temperature.convert(celsius: value)
+            return "\(formatValue(converted)) \(preferences.temperature.symbol)"
         case "4101": // Barometric Pressure
-            return "\(formatValue(UnitConversion.pascalsToInHg(value))) inHg"
+            let converted = preferences.pressure.convert(pascals: value)
+            return "\(formatValue(converted)) \(preferences.pressure.symbol)"
         case "4105", "4191": // Wind Speed / Peak Wind Gust
-            return "\(formatValue(UnitConversion.mpsToKnots(value))) kn"
+            let converted = preferences.speed.convert(metersPerSecond: value)
+            return "\(formatValue(converted)) \(preferences.speed.symbol)"
         default:
             let suffix = unit.isEmpty ? "" : " \(unit)"
             return "\(formatValue(value))\(suffix)"
         }
     }
 
-    /// A single numeric value + its display unit, for the history chart
-    /// (unlike displayString above, which combines C/F into one string —
-    /// a chart needs one y-axis, so it picks the converted unit only).
-    /// Mirrors MEASUREMENT_VALUE_CONVERTERS in _weather_readings.py.
+    /// A single numeric value + its display unit, for the history chart.
+    /// Mirrors MEASUREMENT_VALUE_CONVERTERS in _weather_readings.py, also
+    /// parameterized by `preferences`.
     ///
     /// - Parameters:
     ///   - measurementID: SenseCAP measurement_id string identifying the
@@ -90,16 +159,17 @@ enum ReadingFormatter {
     ///   - rawValue: The raw measurement value, in SenseCAP's own unit.
     ///   - fallbackUnit: Unit string to report when `measurementID` has no
     ///     registered converter (`rawValue` is then used as-is).
+    ///   - preferences: The user's currently-selected display units.
     /// - Returns: A `(value, unit)` tuple: the converted value and its
     ///   display unit, or `(rawValue, fallbackUnit)` when unconverted.
-    static func chartValue(measurementID: String, rawValue: Double, fallbackUnit: String) -> (value: Double, unit: String) {
+    static func chartValue(measurementID: String, rawValue: Double, fallbackUnit: String, preferences: UnitPreferences) -> (value: Double, unit: String) {
         switch measurementID {
         case "4097":
-            return (UnitConversion.celsiusToFahrenheit(rawValue), "°F")
+            return (preferences.temperature.convert(celsius: rawValue), preferences.temperature.symbol)
         case "4101":
-            return (UnitConversion.pascalsToInHg(rawValue), "inHg")
+            return (preferences.pressure.convert(pascals: rawValue), preferences.pressure.symbol)
         case "4105", "4191":
-            return (UnitConversion.mpsToKnots(rawValue), "kn")
+            return (preferences.speed.convert(metersPerSecond: rawValue), preferences.speed.symbol)
         default:
             return (rawValue, fallbackUnit)
         }

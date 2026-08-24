@@ -10,8 +10,27 @@ struct ReadingRowView: View {
     /// The reading this row displays.
     let reading: Reading
 
+    /// The unit preferences pushed from the paired iPhone app (it has the
+    /// picker; this app just receives — see watchos/README.md and
+    /// WatchConnectivityManager.swift). Same `@AppStorage`-same-key
+    /// pattern as ios/'s TileView, so this row's formatted value updates
+    /// immediately as soon as the phone pushes a new preference.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
     /// Display metadata (label/unit/icon) for `reading`'s measurement.
     private var info: MeasurementInfo.Info { MeasurementInfo.info(for: reading.measurementID) }
+
+    /// `reading`'s value, formatted per the currently-selected unit
+    /// preferences (computed here rather than stored on `Reading` itself,
+    /// so it stays live as those preferences change).
+    private var display: String {
+        ReadingFormatter.displayString(
+            measurementID: reading.measurementID, value: reading.value, unit: reading.unit,
+            preferences: UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+        )
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -25,7 +44,7 @@ struct ReadingRowView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                Text(reading.display)
+                Text(display)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -53,7 +72,7 @@ struct ReadingRowView: View {
 
 #Preview {
     List {
-        ReadingRowView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, display: "25.6 °C / 78.1 °F", time: .now))
-        ReadingRowView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, display: "7.2", time: .now))
+        ReadingRowView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now))
+        ReadingRowView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, time: .now))
     }
 }

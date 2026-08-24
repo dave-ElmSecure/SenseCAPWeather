@@ -280,6 +280,56 @@ after forcing a relayout — so `.id(theme)` sidesteps the whole problem by
 having SwiftUI tear down and rebuild every hosting controller from scratch
 on a theme change, the same clean-slate path a fresh launch already took.
 
+## Unit preferences
+
+Toolbar menu (⋯) → **Temperature** / **Pressure** / **Wind Speed**, each a
+submenu of that category's options (Celsius/Fahrenheit; inHg/mmHg/hPa;
+m/s/knots/mph/km-h). Defined in `Formatting/UnitPreferences.swift`
+(`TemperatureUnit`/`PressureUnit`/`SpeedUnit` enums, each with a `convert(...)`
+method plus a `label`/`symbol`) and persisted via `@AppStorage` under the
+three `UnitPreferenceKeys` — same same-key-multiple-declarations pattern as
+`appTheme` above: `DashboardView.swift` (where they're picked), `TileView.swift`
+and `HistoryChartView.swift` (where they're read to format a value), and
+`WeatherStationApp.swift` (to push to the watch — see "Apple Watch companion"
+below) all declare their own `@AppStorage` for the same keys and stay in
+sync automatically.
+
+Unlike the old fixed-unit behavior, `Reading`/`HistoryPoint` now carry
+SenseCAP's *raw* value — `SenseCAPClient` no longer converts at fetch time.
+Conversion happens at render time instead (`TileView.display`,
+`HistoryChartView.convertedPoints`), via `ReadingFormatter.displayString(...)`/
+`chartValue(...)`, both parameterized by a `UnitPreferences` argument rather
+than hardcoded to one unit per measurement. This is what makes picking a
+new unit take effect immediately, everywhere it's shown, with no re-fetch —
+`@AppStorage` invalidates every view reading that key, and each recomputes
+its formatted value from the raw one already in memory.
+
+Mirrors `apache/cgi-bin/_weather_readings.py`'s equivalent
+(`format_reading()`/`convert_value()`, parameterized by
+`_unit_preferences.py`'s cookie-backed `units` dict) and
+macos/watchos/WeatherStation/Formatting/UnitPreferences.swift (same option
+sets, same conversion math, same `@AppStorage` keys) — watchOS's copy has
+no picker UI of its own, though; see watchos/README.md's own "Unit
+preferences" section for how it gets its values instead.
+
+The same Temperature/Wind Speed preferences also apply to the NWS/
+Open-Meteo forecast (ForecastView/LocalForecastView, via ForecastCards.swift)
+— Barometric Pressure isn't part of a weather forecast, so only two of the
+three categories are relevant there. `Models/Forecast.swift`'s
+`ForecastUnitConversion` does the conversion, mirroring
+`apache/cgi-bin/_forecast.py`'s `_convert_forecast_temperature()`/
+`_convert_wind_text()`: both `NWSClient` and `OpenMeteoForecastClient`
+always report temperature in °F and wind as free text in mph (see
+`HourlyForecastPeriod`/`DailyForecastPeriod`'s doc comments) regardless of
+what's selected, so conversion happens at render time in `HourForecastCard`/
+`DayForecastCard` — same render-time-not-fetch-time reasoning as the
+SenseCAP tiles above. Wind is the trickier of the two: NWS/Open-Meteo
+report it as free text, not a clean number ("10 mph", or a range like
+"5 to 10 mph"), so `convertWindText(_:to:)` uses a `Regex` to pull out each
+number, convert it, and rebuild the same shape with the new numbers/unit
+suffix — skipped entirely (returning the source text verbatim) when mph is
+what's already selected, to avoid a pointless lossy round-trip.
+
 ## Apple Watch companion
 
 `project.yml` also defines a second target, `WeatherStation Watch App`

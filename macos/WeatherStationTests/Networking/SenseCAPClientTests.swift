@@ -25,7 +25,10 @@ final class SenseCAPClientTests: XCTestCase {
         super.tearDown()
     }
 
-    /// Multiple channels' readings must be flattened, formatted, and sorted into the app's preferred display order.
+    /// Multiple channels' readings must be flattened, sorted into the
+    /// app's preferred display order, and kept in SenseCAP's own raw unit
+    /// (unconverted — conversion now happens at render time, per the
+    /// caller's UnitPreferences, not at fetch time; see TileView).
     func testFetchLatestReadingsParsesAndSortsReadings() async throws {
         let body = """
         {"code": "0", "data": [
@@ -37,7 +40,7 @@ final class SenseCAPClientTests: XCTestCase {
 
         let readings = try await client.fetchLatestReadings()
         XCTAssertEqual(readings.map(\.measurementID), ["4097", "4105"]) // priority order
-        XCTAssertEqual(readings[0].display, "20 °C / 68 °F")
+        XCTAssertEqual(readings[0].value, 20) // raw Celsius, unconverted
     }
 
     /// The outgoing request must include the device EUI in its URL and a Basic-auth Authorization header.
@@ -162,7 +165,10 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
-    /// list_telemetry_data's heterogeneous tuple-of-arrays shape must parse correctly, with points converted and sorted ascending by time.
+    /// list_telemetry_data's heterogeneous tuple-of-arrays shape must parse
+    /// correctly, with points left in SenseCAP's own raw unit (unconverted
+    /// — see fetchLatestReadings' test above for why) and sorted ascending
+    /// by time.
     func testFetchHistoryParsesHeterogeneousShapeAndSortsAscending() async throws {
         let body = """
         {"code": "0", "data": {"list": [
@@ -174,8 +180,8 @@ final class SenseCAPClientTests: XCTestCase {
 
         let points = try await client.fetchHistory(measurementID: "4097", range: .day)
         XCTAssertEqual(points.count, 2)
-        XCTAssertEqual(points[0].value, 32.0) // 0C -> 32F, earlier timestamp first
-        XCTAssertEqual(points[1].value, 50.0) // 10C -> 50F
+        XCTAssertEqual(points[0].value, 0) // earlier timestamp first
+        XCTAssertEqual(points[1].value, 10)
     }
 
     /// A response with no "list" data must return an empty points array rather than throwing.

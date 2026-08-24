@@ -1,7 +1,7 @@
 """Tests for apache/cgi-bin/_weather_readings.py.
 
 Covers the raw unit converters and as_float()/format_value() coercion,
-the per-measurement display-string formatters (format_reading()) and
+the units-aware display-string formatter (format_reading()) and
 chart-value converter (convert_value()), fetch_current_readings()'s
 success/error/unknown-measurement paths, latest_time()'s max-time
 selection, and fetch_history()'s range validation, error propagation, and
@@ -13,6 +13,11 @@ from unittest import mock
 import testutil  # noqa: F401
 
 import _weather_readings as wr
+
+# Matches _unit_preferences.py's defaults (Fahrenheit/inHg/knots) — used
+# throughout as the "nothing special selected" case, so these tests read
+# the same way the old fixed-unit behavior used to.
+DEFAULT_UNITS = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"}
 
 
 class ConverterTests(unittest.TestCase):
@@ -33,9 +38,25 @@ class ConverterTests(unittest.TestCase):
         """101325 Pa (1 standard atmosphere) must convert to the textbook 29.92 inHg."""
         self.assertEqual(wr.pascals_to_inhg(101325), 29.92)
 
+    def test_pascals_to_mmhg(self):
+        """101325 Pa (1 standard atmosphere) must convert to the textbook 760.0 mmHg."""
+        self.assertAlmostEqual(wr.pascals_to_mmhg(101325), 760.0, places=1)
+
+    def test_pascals_to_hpa(self):
+        """101325 Pa (1 standard atmosphere) must convert to 1013.25 hPa, rounded per Python's round-half-to-even to 1013.2."""
+        self.assertEqual(wr.pascals_to_hpa(101325), 1013.2)
+
     def test_mps_to_knots(self):
         """1 m/s must convert to 1.9 knots (rounded to 1 decimal place)."""
         self.assertEqual(wr.mps_to_knots(1), 1.9)
+
+    def test_mps_to_mph(self):
+        """1 m/s must convert to 2.2 mph (rounded to 1 decimal place)."""
+        self.assertEqual(wr.mps_to_mph(1), 2.2)
+
+    def test_mps_to_kph(self):
+        """1 m/s must convert to the exact 3.6 km/h."""
+        self.assertEqual(wr.mps_to_kph(1), 3.6)
 
     def test_as_float_accepts_numeric_strings(self):
         """A numeric string must coerce to its float value."""
@@ -61,75 +82,72 @@ class FormatValueTests(unittest.TestCase):
         self.assertEqual(wr.format_value(5), "5")
 
 
-class FormatTemperatureTests(unittest.TestCase):
-    """Unit tests for _weather_readings.format_temperature_c()."""
-
-    def test_shows_both_celsius_and_fahrenheit(self):
-        """A valid Celsius value must render as the combined "X °C / Y °F" string."""
-        self.assertEqual(wr.format_temperature_c(0, "°C"), "0 °C / 32 °F")
-
-    def test_unparseable_falls_back_to_raw_value_and_unit(self):
-        """A non-numeric value must fall back to "<value> <unit>" rather than raising."""
-        self.assertEqual(wr.format_temperature_c(None, "°C"), "None °C")
-        self.assertEqual(wr.format_temperature_c("x", "°C"), "x °C")
-
-
-class FormatPressureTests(unittest.TestCase):
-    """Unit tests for _weather_readings.format_pressure_pa_as_inhg()."""
-
-    def test_converts_to_inhg(self):
-        """A valid pascal value must render as the converted "X inHg" string."""
-        self.assertEqual(wr.format_pressure_pa_as_inhg(101325, "Pa"), "29.92 inHg")
-
-    def test_unparseable_falls_back(self):
-        """A non-numeric value must fall back to "<value> <unit>" rather than raising."""
-        self.assertEqual(wr.format_pressure_pa_as_inhg("bad", "Pa"), "bad Pa")
-
-
-class FormatSpeedTests(unittest.TestCase):
-    """Unit tests for _weather_readings.format_speed_ms_as_knots()."""
-
-    def test_converts_to_knots(self):
-        """A valid m/s value must render as the converted "X kn" string."""
-        self.assertEqual(wr.format_speed_ms_as_knots(1, "m/s"), "1.9 kn")
-
-    def test_unparseable_falls_back(self):
-        """A non-numeric value must fall back to "<value> <unit>" rather than raising."""
-        self.assertEqual(wr.format_speed_ms_as_knots(None, "m/s"), "None m/s")
-
-
 class FormatReadingTests(unittest.TestCase):
-    """Unit tests for _weather_readings.format_reading()."""
+    """Unit tests for _weather_readings.format_reading(), across each unit category's choices."""
 
-    def test_uses_registered_formatter(self):
-        """A measurement_id with a registered formatter (e.g. Air Temperature) must use it."""
-        self.assertEqual(wr.format_reading("4097", 0, "°C"), "0 °C / 32 °F")
+    def test_temperature_renders_selected_unit(self):
+        """Air Temperature must render in whichever TemperatureUnit `units` names."""
+        self.assertEqual(wr.format_reading("4097", 0, "°C", DEFAULT_UNITS), "32 °F")
+        celsius_units = {**DEFAULT_UNITS, "temperature": "celsius"}
+        self.assertEqual(wr.format_reading("4097", 0, "°C", celsius_units), "0 °C")
+
+    def test_temperature_unparseable_falls_back_to_raw_value_and_unit(self):
+        """A non-numeric temperature value must fall back to "<value> <unit>" rather than raising."""
+        self.assertEqual(wr.format_reading("4097", None, "°C", DEFAULT_UNITS), "None °C")
+        self.assertEqual(wr.format_reading("4097", "x", "°C", DEFAULT_UNITS), "x °C")
+
+    def test_pressure_renders_selected_unit(self):
+        """Barometric Pressure must render in whichever PressureUnit `units` names."""
+        self.assertEqual(wr.format_reading("4101", 101325, "Pa", DEFAULT_UNITS), "29.92 inHg")
+        hpa_units = {**DEFAULT_UNITS, "pressure": "hPa"}
+        self.assertEqual(wr.format_reading("4101", 101325, "Pa", hpa_units), "1013.2 hPa")
+
+    def test_pressure_unparseable_falls_back(self):
+        """A non-numeric pressure value must fall back to "<value> <unit>" rather than raising."""
+        self.assertEqual(wr.format_reading("4101", "bad", "Pa", DEFAULT_UNITS), "bad Pa")
+
+    def test_wind_speed_renders_selected_unit(self):
+        """Wind Speed/Peak Wind Gust must render in whichever SpeedUnit `units` names."""
+        self.assertEqual(wr.format_reading("4105", 1, "m/s", DEFAULT_UNITS), "1.9 kn")
+        self.assertEqual(wr.format_reading("4191", 1, "m/s", DEFAULT_UNITS), "1.9 kn")
+        kph_units = {**DEFAULT_UNITS, "speed": "kph"}
+        self.assertEqual(wr.format_reading("4105", 1, "m/s", kph_units), "3.6 km/h")
+
+    def test_wind_speed_unparseable_falls_back(self):
+        """A non-numeric speed value must fall back to "<value> <unit>" rather than raising."""
+        self.assertEqual(wr.format_reading("4105", None, "m/s", DEFAULT_UNITS), "None m/s")
 
     def test_falls_back_to_generic_value_plus_unit(self):
-        """A measurement_id with no registered formatter must fall back to "<value> <unit>"."""
-        self.assertEqual(wr.format_reading("4098", 55, "%"), "55 %")
+        """A measurement_id with no registered unit category must fall back to "<value> <unit>"."""
+        self.assertEqual(wr.format_reading("4098", 55, "%", DEFAULT_UNITS), "55 %")
 
     def test_generic_fallback_strips_trailing_space_for_empty_unit(self):
         """The generic fallback must not leave a trailing space when the unit is empty."""
-        self.assertEqual(wr.format_reading("4190", 3, ""), "3")
+        self.assertEqual(wr.format_reading("4190", 3, "", DEFAULT_UNITS), "3")
 
 
 class ConvertValueTests(unittest.TestCase):
     """Unit tests for _weather_readings.convert_value()."""
 
     def test_known_measurement_converts(self):
-        """A measurement_id with a registered converter must return the converted value and its display unit."""
-        value, unit = wr.convert_value("4097", 0, "°C")
+        """A measurement_id with a registered category must return the converted value and its display unit."""
+        value, unit = wr.convert_value("4097", 0, "°C", DEFAULT_UNITS)
         self.assertEqual((value, unit), (32.0, "°F"))
 
+    def test_known_measurement_respects_units_choice(self):
+        """The same measurement_id must convert differently depending on `units`."""
+        value, unit = wr.convert_value("4101", 101325, "Pa", {**DEFAULT_UNITS, "pressure": "mmHg"})
+        self.assertAlmostEqual(value, 760.0, places=1)
+        self.assertEqual(unit, "mmHg")
+
     def test_unknown_measurement_passes_through_as_float(self):
-        """A measurement_id with no registered converter must pass the value through as a float, keeping the fallback unit."""
-        value, unit = wr.convert_value("4098", "55", "%")
+        """A measurement_id with no registered category must pass the value through as a float, keeping the fallback unit."""
+        value, unit = wr.convert_value("4098", "55", "%", DEFAULT_UNITS)
         self.assertEqual((value, unit), (55.0, "%"))
 
     def test_converter_returning_none_falls_back_to_raw_as_float(self):
         """If the registered converter can't parse the raw value, the result must fall back to as_float(value) (None here) with the converted unit."""
-        value, unit = wr.convert_value("4097", "bad", "°C")
+        value, unit = wr.convert_value("4097", "bad", "°C", DEFAULT_UNITS)
         self.assertIsNone(value)
         self.assertEqual(unit, "°F")
 
@@ -144,7 +162,7 @@ class FetchCurrentReadingsTests(unittest.TestCase):
     def test_non_200_status_is_reported_as_error(self):
         """A non-200 SenseCAP response must return empty readings, that status code, and an error message mentioning it."""
         with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(502, b"{}")):
-            readings, error, status = wr.fetch_current_readings(self._config(), "EUI")
+            readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertEqual(readings, [])
         self.assertEqual(status, 502)
         self.assertIn("502", error)
@@ -153,13 +171,13 @@ class FetchCurrentReadingsTests(unittest.TestCase):
         """A SenseCAP application-level error (`code` != "0") must be reported with SenseCAP's own message but HTTP status 200 (the CGI call itself succeeded)."""
         body = b'{"code": "1001", "msg": "device not found"}'
         with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, body)):
-            readings, error, status = wr.fetch_current_readings(self._config(), "EUI")
+            readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertEqual(readings, [])
         self.assertEqual(status, 200)
         self.assertEqual(error, "device not found")
 
     def test_successful_response_is_parsed_formatted_and_sorted(self):
-        """Multiple channels' readings must be flattened, formatted, and sorted into the app's preferred display order."""
+        """Multiple channels' readings must be flattened, formatted (per `units`), and sorted into the app's preferred display order."""
         body = (
             b'{"code": "0", "data": ['
             b'{"points": [{"measurement_id": 4105, "measurement_value": 2, "time": "2024-01-01T00:00:00Z"}]},'
@@ -167,12 +185,12 @@ class FetchCurrentReadingsTests(unittest.TestCase):
             b"]}"
         )
         with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, body)):
-            readings, error, status = wr.fetch_current_readings(self._config(), "EUI")
+            readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertIsNone(error)
         self.assertEqual(status, 200)
         # Air Temperature (4097) sorts ahead of Wind Speed (4105) per _PRIORITY.
         self.assertEqual([r["measurement_id"] for r in readings], ["4097", "4105"])
-        self.assertEqual(readings[0]["display"], "0 °C / 32 °F")
+        self.assertEqual(readings[0]["display"], "32 °F")
         self.assertEqual(readings[1]["display"], "3.9 kn")
 
     def test_unknown_measurement_id_falls_back_to_generic_label(self):
@@ -183,7 +201,7 @@ class FetchCurrentReadingsTests(unittest.TestCase):
             b"]}"
         )
         with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, body)):
-            readings, _, _ = wr.fetch_current_readings(self._config(), "EUI")
+            readings, _, _ = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertEqual(readings[0]["label"], "Measurement 9999")
         self.assertEqual(readings[0]["unit"], "")
 
@@ -216,14 +234,14 @@ class FetchHistoryTests(unittest.TestCase):
     def test_invalid_range_raises_400(self):
         """A `range_key` outside {24h, 7d, 30d} must raise ApiError with status 400."""
         with self.assertRaises(wr.common.ApiError) as ctx:
-            wr.fetch_history(self._config(), "EUI", "4097", "bogus")
+            wr.fetch_history(self._config(), "EUI", "4097", "bogus", DEFAULT_UNITS)
         self.assertEqual(ctx.exception.status, 400)
 
     def test_non_200_status_raises_api_error(self):
         """A non-200 SenseCAP response must raise ApiError with that same status."""
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(502, b"{}")):
             with self.assertRaises(wr.common.ApiError) as ctx:
-                wr.fetch_history(self._config(), "EUI", "4097", "24h")
+                wr.fetch_history(self._config(), "EUI", "4097", "24h", DEFAULT_UNITS)
         self.assertEqual(ctx.exception.status, 502)
 
     def test_sensecap_error_code_raises_502(self):
@@ -231,7 +249,7 @@ class FetchHistoryTests(unittest.TestCase):
         body = b'{"code": "1", "msg": "boom"}'
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)):
             with self.assertRaises(wr.common.ApiError) as ctx:
-                wr.fetch_history(self._config(), "EUI", "4097", "24h")
+                wr.fetch_history(self._config(), "EUI", "4097", "24h", DEFAULT_UNITS)
         self.assertEqual(ctx.exception.status, 502)
         self.assertEqual(ctx.exception.message, "boom")
 
@@ -244,18 +262,26 @@ class FetchHistoryTests(unittest.TestCase):
             b"]}}"
         )
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)):
-            result = wr.fetch_history(self._config(), "EUI", "4097", "24h")
+            result = wr.fetch_history(self._config(), "EUI", "4097", "24h", DEFAULT_UNITS)
         self.assertEqual(result["label"], "Air Temperature")
         self.assertEqual(result["unit"], "°F")
         # ascending time order, celsius->fahrenheit converted
         self.assertEqual(result["points"][0][1], 32.0)  # 0C -> 32F, earlier timestamp first
         self.assertEqual(result["points"][1][1], 50.0)  # 10C -> 50F
 
+    def test_reports_correct_unit_even_with_no_points(self):
+        """The response's `unit` must reflect `units`' choice even when there are zero points to derive it from."""
+        body = b'{"code": "0", "data": {"list": [[[0, "4097"]], [[]]]}}'
+        with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)):
+            result = wr.fetch_history(self._config(), "EUI", "4097", "24h", {**DEFAULT_UNITS, "temperature": "celsius"})
+        self.assertEqual(result["unit"], "°C")
+        self.assertEqual(result["points"], [])
+
     def test_unknown_measurement_uses_fallback_label_and_unit(self):
         """A measurement_id with no entry in MEASUREMENT_LABELS must fall back to a generic label, with values passed through unconverted."""
         body = b'{"code": "0", "data": {"list": [[[0, "9999"]], [[[5, "2024-01-01T00:00:00Z"]]]]}}'
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)):
-            result = wr.fetch_history(self._config(), "EUI", "9999", "7d")
+            result = wr.fetch_history(self._config(), "EUI", "9999", "7d", DEFAULT_UNITS)
         self.assertEqual(result["label"], "Measurement 9999")
         self.assertEqual(result["points"], [[wr.parse_iso_to_epoch_ms("2024-01-01T00:00:00Z"), 5.0]])
 

@@ -12,6 +12,19 @@ struct WeatherStationApp: App {
     @State private var watchConnectivity = WatchConnectivityManager()
     /// The user's chosen display theme, persisted under the "appTheme" key.
     @AppStorage("appTheme") private var theme = AppTheme.system
+    /// The user's chosen display units — see UnitPreferences.swift. Declared
+    /// here (in addition to DashboardView, where they're actually edited)
+    /// so this scene can push them to the watch via `.onChange` below,
+    /// the same way it already does for `credentialsStore.credentials`.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
+    /// The three `@AppStorage` unit values above, bundled for
+    /// `WatchConnectivityManager.sync(units:)`.
+    private var unitPreferences: UnitPreferences {
+        UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -30,10 +43,17 @@ struct WeatherStationApp: App {
             // requests a resync (see WatchConnectivityManager). The watch
             // app has no onboarding UI of its own; see watchos/README.md.
             .onChange(of: credentialsStore.credentials) { _, newValue in
-                watchConnectivity.sync(newValue)
+                watchConnectivity.sync(credentials: newValue)
+            }
+            // Keeps the watch app's unit preferences in sync with this
+            // app's own, the same way the credentials .onChange above does
+            // — it has no unit picker of its own; see watchos/README.md.
+            .onChange(of: unitPreferences) { _, newValue in
+                watchConnectivity.sync(units: newValue)
             }
             .task {
-                watchConnectivity.sync(credentialsStore.credentials)
+                watchConnectivity.sync(credentials: credentialsStore.credentials)
+                watchConnectivity.sync(units: unitPreferences)
             }
             // TabView(.page) (see HomeView) is backed by UIPageViewController,
             // whose own chrome (status bar, nav bar large-title text, the

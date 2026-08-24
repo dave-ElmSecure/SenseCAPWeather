@@ -19,6 +19,7 @@ import sys
 # importable regardless of the CGI process's working directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+from _unit_preferences import current_units
 from _weather_readings import fetch_history
 
 
@@ -47,7 +48,12 @@ def main():
         # "30d" (validated/interpreted inside `fetch_history`).
         range_key = common.require_param(params, "range")
 
-        result = fetch_history(config, device_eui, measurement_id, range_key)
+        # Honors whatever units the visitor last picked on current_weather.py
+        # (a browser cookie — see _unit_preferences.py), so the chart's
+        # y-axis matches the tile it was opened from with no JS-side
+        # conversion needed — renderChart() just plots whatever `unit` this
+        # response reports.
+        result = fetch_history(config, device_eui, measurement_id, range_key, current_units())
         common.respond_json(200, result)
     except common.ApiError as exc:
         # A known, well-formed failure (bad params, SenseCAP error

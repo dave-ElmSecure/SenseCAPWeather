@@ -13,6 +13,7 @@
 		193C4EDE9CE7F34789072CFA /* AirQualityTileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 613C19122E0BEBAA5F64B51B /* AirQualityTileView.swift */; };
 		19F06DA9E684F9C6AE4828CB /* ForecastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F63D7A15342F9DC1696A0 /* ForecastTests.swift */; };
 		21DA83FE7226ACA0247FD18D /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0324C7B588C065A90421F9A0 /* SeverityBadge.swift */; };
+		2B163691A4E4565BAED6A385 /* UnitPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4E72683AC2B6266E2C829D /* UnitPreferences.swift */; };
 		32C4097F827D77590589F113 /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA81CC307B2D27D19A0F6FF7 /* AirQualityClient.swift */; };
 		34DFF304D75802B3C6D9A645 /* SenseCAPModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4776A4EA01ACB60EA659987 /* SenseCAPModels.swift */; };
 		49FA4C96CD0159729CBFE465 /* NWSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6C993FBD24D25D801EA121E /* NWSClient.swift */; };
@@ -72,6 +73,7 @@
 		07579E9FBBCC908A955DA6F2 /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
 		1EF787F9ED3A1F7A3A947922 /* LocalForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalForecastView.swift; sourceTree = "<group>"; };
 		2417D7D5E4BCCF5A12C44A25 /* SenseCAPModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModelsTests.swift; sourceTree = "<group>"; };
+		3D4E72683AC2B6266E2C829D /* UnitPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitPreferences.swift; sourceTree = "<group>"; };
 		415AA7523126C9FE15BEFFE1 /* SenseCAPClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClientTests.swift; sourceTree = "<group>"; };
 		4927BC3A2E5F059610BAA918 /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
 		4AF60F19A61221CDA3F56D99 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
@@ -238,6 +240,7 @@
 			isa = PBXGroup;
 			children = (
 				8C0EE1BA25E1ED825019589D /* UnitConversion.swift */,
+				3D4E72683AC2B6266E2C829D /* UnitPreferences.swift */,
 			);
 			path = Formatting;
 			sourceTree = "<group>";
@@ -406,6 +409,7 @@
 				71C27BA70E4B5BD7ACAC6B1C /* TileMetrics.swift in Sources */,
 				843193320B1022D3C5EFC31D /* TileView.swift in Sources */,
 				5D7D6B7DB56A062EFF73716C /* UnitConversion.swift in Sources */,
+				2B163691A4E4565BAED6A385 /* UnitPreferences.swift in Sources */,
 				C3877421388A83C0E7E225B0 /* WeatherStationApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

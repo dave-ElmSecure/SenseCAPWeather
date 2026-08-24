@@ -14,6 +14,13 @@ import testutil  # noqa: F401
 import _forecast as forecast
 from _common import ApiError
 
+# A units selection that leaves every value exactly as NWS reported it
+# (Fahrenheit/mph, matching temperatureUnit/windSpeed in every fixture
+# below) — used by tests whose focus is period-mapping/truncation/
+# day-night-pairing, not the conversion math itself (see
+# ConvertForecastTemperatureTests/ConvertWindTextTests for that).
+PASSTHROUGH_UNITS = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "mph"}
+
 
 class ConditionIconTests(unittest.TestCase):
     """Unit tests for _forecast._condition_icon()."""
@@ -136,7 +143,7 @@ class GetHourlyForecastTests(unittest.TestCase):
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
-            result = forecast.get_hourly_forecast(1.0, 2.0, hours=24)
+            result = forecast.get_hourly_forecast(1.0, 2.0, PASSTHROUGH_UNITS, hours=24)
         self.assertEqual(len(result), 24)
         self.assertEqual(result[0]["icon_key"], "sun")
         self.assertEqual(result[0]["pop"], 10)
@@ -152,7 +159,7 @@ class GetHourlyForecastTests(unittest.TestCase):
         }]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
-            result = forecast.get_hourly_forecast(1.0, 2.0, hours=1)
+            result = forecast.get_hourly_forecast(1.0, 2.0, PASSTHROUGH_UNITS, hours=1)
         self.assertIsNone(result[0]["wind_gust"])
 
 
@@ -171,7 +178,7 @@ class GetDailyForecastTests(unittest.TestCase):
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
-            result = forecast.get_daily_forecast(1.0, 2.0, days=7)
+            result = forecast.get_daily_forecast(1.0, 2.0, PASSTHROUGH_UNITS, days=7)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["high"], 70)
         self.assertEqual(result[0]["low"], 50)
@@ -188,7 +195,7 @@ class GetDailyForecastTests(unittest.TestCase):
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
-            result = forecast.get_daily_forecast(1.0, 2.0, days=7)
+            result = forecast.get_daily_forecast(1.0, 2.0, PASSTHROUGH_UNITS, days=7)
         self.assertEqual(result[0]["icon_key"], "moon")
         self.assertIsNone(result[0]["high"])
         self.assertEqual(result[0]["wind_speed"], "5 mph")
@@ -203,8 +210,68 @@ class GetDailyForecastTests(unittest.TestCase):
         ]
         with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
              mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
-            result = forecast.get_daily_forecast(1.0, 2.0, days=7)
+            result = forecast.get_daily_forecast(1.0, 2.0, PASSTHROUGH_UNITS, days=7)
         self.assertEqual(len(result), 7)
+
+    def test_temperature_and_wind_are_converted_per_units(self):
+        """A non-passthrough units selection must convert both high/low and the wind text, and report the matching unit letter."""
+        periods = [
+            {"startTime": "2024-01-01T06:00:00+00:00", "temperature": 68, "temperatureUnit": "F",
+             "shortForecast": "Sunny", "isDaytime": True, "windSpeed": "10 mph", "windDirection": "NW"},
+        ]
+        units = {"temperature": "celsius", "pressure": "inHg", "speed": "kph"}
+        with mock.patch.object(forecast, "_grid_urls", return_value=("f", "h")), \
+             mock.patch.object(forecast, "_fetch_json", return_value={"properties": {"periods": periods}}):
+            result = forecast.get_daily_forecast(1.0, 2.0, units, days=7)
+        self.assertEqual(result[0]["high"], 20)  # 68F -> 20C
+        self.assertEqual(result[0]["unit"], "C")
+        self.assertEqual(result[0]["wind_speed"], "16 km/h")  # 10mph -> ~16.1km/h, rounded
+
+
+class ConvertForecastTemperatureTests(unittest.TestCase):
+    """Unit tests for _forecast._convert_forecast_temperature()."""
+
+    def test_fahrenheit_target_matches_nws_value(self):
+        """Converting an NWS Fahrenheit reading to the Fahrenheit TemperatureUnit must round-trip to the same whole number."""
+        value, unit = forecast._convert_forecast_temperature(68, "F", PASSTHROUGH_UNITS)
+        self.assertEqual((value, unit), (68, "F"))
+
+    def test_celsius_target_converts(self):
+        """Converting an NWS Fahrenheit reading to the Celsius TemperatureUnit must use the standard formula, rounded to a whole degree."""
+        units = {"temperature": "celsius", "pressure": "inHg", "speed": "knots"}
+        value, unit = forecast._convert_forecast_temperature(68, "F", units)
+        self.assertEqual((value, unit), (20, "C"))
+
+    def test_none_value_returns_none_with_correct_unit_letter(self):
+        """A None temperature must return (None, <unit letter>) rather than raising."""
+        units = {"temperature": "celsius", "pressure": "inHg", "speed": "knots"}
+        value, unit = forecast._convert_forecast_temperature(None, "F", units)
+        self.assertIsNone(value)
+        self.assertEqual(unit, "C")
+
+
+class ConvertWindTextTests(unittest.TestCase):
+    """Unit tests for _forecast._convert_wind_text()."""
+
+    def test_mph_target_leaves_text_unchanged(self):
+        """Choosing mph must return NWS's own text verbatim, avoiding a lossy mph->m/s->mph round-trip."""
+        self.assertEqual(forecast._convert_wind_text("5 to 10 mph", PASSTHROUGH_UNITS), "5 to 10 mph")
+
+    def test_single_value_converts(self):
+        """A single "X mph" value must convert to the target unit's number and suffix."""
+        units = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"}
+        self.assertEqual(forecast._convert_wind_text("10 mph", units), "9 kn")
+
+    def test_range_value_converts_both_numbers(self):
+        """A "X to Y mph" range must have both numbers converted, keeping the "to"/unit shape."""
+        units = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "kph"}
+        self.assertEqual(forecast._convert_wind_text("5 to 10 mph", units), "8 to 16 km/h")
+
+    def test_falsy_text_passes_through(self):
+        """None/empty text must pass through unchanged rather than raising."""
+        units = {"temperature": "fahrenheit", "pressure": "inHg", "speed": "knots"}
+        self.assertIsNone(forecast._convert_wind_text(None, units))
+        self.assertEqual(forecast._convert_wind_text("", units), "")
 
 
 class FetchJsonTests(unittest.TestCase):

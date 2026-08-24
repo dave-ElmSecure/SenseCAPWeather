@@ -16,9 +16,29 @@ final class UnitConversionTests: XCTestCase {
         XCTAssertEqual(UnitConversion.pascalsToInHg(101325), 29.92, accuracy: 0.01)
     }
 
+    /// 101325 Pa (1 standard atmosphere) must convert to the textbook 760.0 mmHg.
+    func testPascalsToMmHg() {
+        XCTAssertEqual(UnitConversion.pascalsToMmHg(101325), 760.0, accuracy: 0.1)
+    }
+
+    /// 101325 Pa (1 standard atmosphere) must convert to the textbook 1013.25 hPa (rounded to 1013.3).
+    func testPascalsToHPa() {
+        XCTAssertEqual(UnitConversion.pascalsToHPa(101325), 1013.3, accuracy: 0.1)
+    }
+
     /// 1 m/s must convert to 1.9 knots (rounded to 1 decimal place).
     func testMpsToKnots() {
         XCTAssertEqual(UnitConversion.mpsToKnots(1), 1.9)
+    }
+
+    /// 1 m/s must convert to 2.2 mph (rounded to 1 decimal place).
+    func testMpsToMph() {
+        XCTAssertEqual(UnitConversion.mpsToMph(1), 2.2)
+    }
+
+    /// 1 m/s must convert to the exact 3.6 km/h.
+    func testMpsToKph() {
+        XCTAssertEqual(UnitConversion.mpsToKph(1), 3.6)
     }
 
     /// A tiny fractional input must round cleanly to 1 decimal place rather than retaining excess precision.
@@ -27,56 +47,106 @@ final class UnitConversionTests: XCTestCase {
     }
 }
 
+/// Tests for TemperatureUnit/PressureUnit/SpeedUnit (Formatting/UnitPreferences.swift):
+/// each case's convert() math and symbol.
+final class UnitPreferenceTests: XCTestCase {
+    /// TemperatureUnit.celsius must pass the raw Celsius value through unchanged.
+    func testTemperatureCelsiusIsPassthrough() {
+        XCTAssertEqual(TemperatureUnit.celsius.convert(celsius: 21), 21)
+        XCTAssertEqual(TemperatureUnit.celsius.symbol, "°C")
+    }
+
+    /// TemperatureUnit.fahrenheit must convert like UnitConversion.celsiusToFahrenheit.
+    func testTemperatureFahrenheitConverts() {
+        XCTAssertEqual(TemperatureUnit.fahrenheit.convert(celsius: 0), 32.0)
+        XCTAssertEqual(TemperatureUnit.fahrenheit.symbol, "°F")
+    }
+
+    /// Every PressureUnit case must convert from pascals and report the matching symbol.
+    func testPressureUnitsConvert() {
+        XCTAssertEqual(PressureUnit.inHg.convert(pascals: 101325), 29.92, accuracy: 0.01)
+        XCTAssertEqual(PressureUnit.mmHg.convert(pascals: 101325), 760.0, accuracy: 0.1)
+        XCTAssertEqual(PressureUnit.hPa.convert(pascals: 101325), 1013.3, accuracy: 0.1)
+        XCTAssertEqual(PressureUnit.inHg.symbol, "inHg")
+        XCTAssertEqual(PressureUnit.mmHg.symbol, "mmHg")
+        XCTAssertEqual(PressureUnit.hPa.symbol, "hPa")
+    }
+
+    /// SpeedUnit.metersPerSecond must pass the raw m/s value through unchanged; every other case must convert.
+    func testSpeedUnitsConvert() {
+        XCTAssertEqual(SpeedUnit.metersPerSecond.convert(metersPerSecond: 1), 1)
+        XCTAssertEqual(SpeedUnit.knots.convert(metersPerSecond: 1), 1.9)
+        XCTAssertEqual(SpeedUnit.mph.convert(metersPerSecond: 1), 2.2)
+        XCTAssertEqual(SpeedUnit.kph.convert(metersPerSecond: 1), 3.6)
+    }
+}
+
 /// Tests for ReadingFormatter (Formatting/UnitConversion.swift):
 /// displayString()'s per-measurement formatting, chartValue()'s
 /// converted-value-plus-unit output, and formatValue()'s decimal trimming.
+/// All parameterized by the caller's UnitPreferences (Settings menu).
 final class ReadingFormatterTests: XCTestCase {
-    /// Air Temperature must render as the combined "X °C / Y °F" string.
-    func testTemperatureShowsBothUnits() {
-        let display = ReadingFormatter.displayString(measurementID: "4097", value: 0, unit: "°C")
-        XCTAssertEqual(display, "0 °C / 32 °F")
+    /// Air Temperature must render in whichever TemperatureUnit is selected.
+    func testTemperatureRendersSelectedUnit() {
+        let fahrenheit = ReadingFormatter.displayString(measurementID: "4097", value: 0, unit: "°C", preferences: .default)
+        XCTAssertEqual(fahrenheit, "32 °F")
+        let celsius = ReadingFormatter.displayString(
+            measurementID: "4097", value: 0, unit: "°C",
+            preferences: UnitPreferences(temperature: .celsius, pressure: .inHg, speed: .knots)
+        )
+        XCTAssertEqual(celsius, "0 °C")
     }
 
-    /// Barometric Pressure must render converted to inHg.
-    func testPressureConvertsToInHg() {
-        let display = ReadingFormatter.displayString(measurementID: "4101", value: 101325, unit: "Pa")
-        XCTAssertEqual(display, "29.92 inHg")
+    /// Barometric Pressure must render in whichever PressureUnit is selected.
+    func testPressureRendersSelectedUnit() {
+        let inHg = ReadingFormatter.displayString(measurementID: "4101", value: 101325, unit: "Pa", preferences: .default)
+        XCTAssertEqual(inHg, "29.92 inHg")
+        let hPa = ReadingFormatter.displayString(
+            measurementID: "4101", value: 101325, unit: "Pa",
+            preferences: UnitPreferences(temperature: .fahrenheit, pressure: .hPa, speed: .knots)
+        )
+        XCTAssertEqual(hPa, "1013.3 hPa")
     }
 
-    /// Wind Speed must render converted to knots.
-    func testWindSpeedConvertsToKnots() {
-        let display = ReadingFormatter.displayString(measurementID: "4105", value: 1, unit: "m/s")
-        XCTAssertEqual(display, "1.9 kn")
+    /// Wind Speed must render in whichever SpeedUnit is selected.
+    func testWindSpeedRendersSelectedUnit() {
+        let knots = ReadingFormatter.displayString(measurementID: "4105", value: 1, unit: "m/s", preferences: .default)
+        XCTAssertEqual(knots, "1.9 kn")
+        let kph = ReadingFormatter.displayString(
+            measurementID: "4105", value: 1, unit: "m/s",
+            preferences: UnitPreferences(temperature: .fahrenheit, pressure: .inHg, speed: .kph)
+        )
+        XCTAssertEqual(kph, "3.6 km/h")
     }
 
-    /// Peak Wind Gust must render converted to knots.
-    func testPeakWindGustConvertsToKnots() {
-        let display = ReadingFormatter.displayString(measurementID: "4191", value: 1, unit: "m/s")
+    /// Peak Wind Gust must render converted the same way as Wind Speed.
+    func testPeakWindGustRendersSelectedUnit() {
+        let display = ReadingFormatter.displayString(measurementID: "4191", value: 1, unit: "m/s", preferences: .default)
         XCTAssertEqual(display, "1.9 kn")
     }
 
     /// A measurement with no registered formatter must fall back to "<value> <unit>".
     func testGenericMeasurementUsesRawValueAndUnit() {
-        let display = ReadingFormatter.displayString(measurementID: "4098", value: 55, unit: "%")
+        let display = ReadingFormatter.displayString(measurementID: "4098", value: 55, unit: "%", preferences: .default)
         XCTAssertEqual(display, "55 %")
     }
 
     /// The generic fallback must not leave a trailing space when the unit is empty.
     func testEmptyUnitOmitsTrailingSpace() {
-        let display = ReadingFormatter.displayString(measurementID: "4190", value: 3, unit: "")
+        let display = ReadingFormatter.displayString(measurementID: "4190", value: 3, unit: "", preferences: .default)
         XCTAssertEqual(display, "3")
     }
 
-    /// chartValue() for Air Temperature must return the Fahrenheit-converted value and "°F" unit.
+    /// chartValue() for Air Temperature must return the selected unit's converted value and symbol.
     func testChartValueForTemperature() {
-        let (value, unit) = ReadingFormatter.chartValue(measurementID: "4097", rawValue: 0, fallbackUnit: "°C")
+        let (value, unit) = ReadingFormatter.chartValue(measurementID: "4097", rawValue: 0, fallbackUnit: "°C", preferences: .default)
         XCTAssertEqual(value, 32.0)
         XCTAssertEqual(unit, "°F")
     }
 
     /// chartValue() for a measurement with no registered converter must pass the raw value/unit through unchanged.
     func testChartValueForUnknownMeasurementPassesThrough() {
-        let (value, unit) = ReadingFormatter.chartValue(measurementID: "4098", rawValue: 55, fallbackUnit: "%")
+        let (value, unit) = ReadingFormatter.chartValue(measurementID: "4098", rawValue: 55, fallbackUnit: "%", preferences: .default)
         XCTAssertEqual(value, 55)
         XCTAssertEqual(unit, "%")
     }

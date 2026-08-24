@@ -72,6 +72,70 @@ enum WeatherIconKey {
     }
 }
 
+/// Converts a forecast's temperature/wind values (always °F/mph — see
+/// HourlyForecastPeriod/DailyForecastPeriod below) to the caller's chosen
+/// display units at render time, mirroring apache/cgi-bin/_forecast.py's
+/// `_convert_forecast_temperature()`/`_convert_wind_text()`. Kept as a
+/// standalone, testable type (rather than private helpers inside
+/// ForecastCards.swift) the same way ReadingFormatter/UnitConversion are —
+/// see UnitConversion.swift.
+///
+/// Conversion happens here, at render time, rather than baked into
+/// HourlyForecastPeriod/DailyForecastPeriod at fetch time the way
+/// apache/'s Python does it — so changing a unit preference while a
+/// forecast screen is already showing updates it immediately, with no
+/// re-fetch, the same reasoning as TileView/HistoryChartView's own
+/// render-time conversion.
+enum ForecastUnitConversion {
+    /// Converts one forecast temperature to the caller's chosen TemperatureUnit.
+    ///
+    /// Both NWSClient and OpenMeteoForecastClient always report °F (see
+    /// HourlyForecastPeriod/DailyForecastPeriod's `unit` doc comments
+    /// below), so `nwsUnit` is really only ever "F" in practice — the "C"
+    /// branch exists defensively, mirroring how _forecast.py's own
+    /// converter handles NWS's technically-either-unit schema.
+    ///
+    /// - Parameters:
+    ///   - value: Raw temperature in `nwsUnit`, or nil.
+    ///   - nwsUnit: The period's own unit letter ("F" or "C").
+    ///   - unit: The caller's chosen TemperatureUnit.
+    /// - Returns: The converted value, rounded to the nearest whole degree
+    ///   (matching NWS's own no-decimal style), or nil if `value` is nil.
+    static func convertTemperature(_ value: Int?, from nwsUnit: String, to unit: TemperatureUnit) -> Int? {
+        guard let value else { return nil }
+        let celsius = nwsUnit.uppercased() == "C" ? Double(value) : UnitConversion.fahrenheitToCelsius(Double(value))
+        return Int(unit.convert(celsius: celsius).rounded())
+    }
+
+    /// Converts an NWS/Open-Meteo wind-speed/gust text string to the
+    /// caller's chosen SpeedUnit, preserving its "X mph"/"X to Y mph"
+    /// shape.
+    ///
+    /// Both clients always report mph as free text — not a clean number
+    /// the way SenseCAP's own wind readings are — so this regex-matches
+    /// each number, converts it via `UnitConversion.mphToMps` +
+    /// `SpeedUnit.convert(metersPerSecond:)`, and rebuilds the same shape
+    /// with the new numbers/unit suffix.
+    ///
+    /// - Parameters:
+    ///   - text: NWS/Open-Meteo's own wind-speed/gust text (e.g. "10 mph"), or nil.
+    ///   - unit: The caller's chosen SpeedUnit.
+    /// - Returns: The converted text, or `text` unchanged if it's nil or
+    ///   `unit` is `.mph` — already what's reported, so converting
+    ///   mph -> m/s -> mph would just be a lossy round-trip of numbers
+    ///   that were already correct.
+    static func convertWindText(_ text: String?, to unit: SpeedUnit) -> String? {
+        guard let text, unit != .mph else { return text }
+        let numberPattern = /\d+(?:\.\d+)?/
+        let convertedNumbers = text.replacing(numberPattern) { match in
+            guard let mph = Double(match.output) else { return String(match.output) }
+            let converted = unit.convert(metersPerSecond: UnitConversion.mphToMps(mph))
+            return String(Int(converted.rounded()))
+        }
+        return convertedNumbers.replacing(/(?i)mph/, with: unit.symbol)
+    }
+}
+
 /// One hourly forecast period from the National Weather Service — mirrors
 /// get_hourly_forecast() in apache/cgi-bin/_forecast.py.
 struct HourlyForecastPeriod: Identifiable {

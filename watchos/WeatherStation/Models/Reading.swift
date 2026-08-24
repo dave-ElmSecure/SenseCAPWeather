@@ -16,9 +16,6 @@ struct Reading: Identifiable {
     let unit: String
     /// The raw measurement value, in SenseCAP's own unit.
     let value: Double
-    /// Pre-formatted display string (unit-converted/labeled per
-    /// ReadingFormatter), ready to show directly on a row.
-    let display: String
     /// When this reading was taken.
     let time: Date
 }

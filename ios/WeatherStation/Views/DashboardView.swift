@@ -28,6 +28,11 @@ struct DashboardView: View {
     @Environment(CredentialsStore.self) private var credentialsStore
     /// The user's chosen display theme, persisted under the "appTheme" key.
     @AppStorage("appTheme") private var theme = AppTheme.system
+    /// The user's chosen display units for Temperature/Pressure/Wind Speed
+    /// tiles and history charts — see UnitPreferences.swift.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
 
     /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
@@ -120,6 +125,21 @@ struct DashboardView: View {
                             Picker("Appearance", selection: $theme) {
                                 ForEach(AppTheme.allCases) { theme in
                                     Label(theme.label, systemImage: theme.systemImage).tag(theme)
+                                }
+                            }
+                            Picker("Temperature", selection: $temperatureUnit) {
+                                ForEach(TemperatureUnit.allCases) { unit in
+                                    Text(unit.label).tag(unit)
+                                }
+                            }
+                            Picker("Pressure", selection: $pressureUnit) {
+                                ForEach(PressureUnit.allCases) { unit in
+                                    Text(unit.label).tag(unit)
+                                }
+                            }
+                            Picker("Wind Speed", selection: $speedUnit) {
+                                ForEach(SpeedUnit.allCases) { unit in
+                                    Text(unit.label).tag(unit)
                                 }
                             }
                             Button(role: .destructive) {

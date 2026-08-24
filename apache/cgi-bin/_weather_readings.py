@@ -111,6 +111,24 @@ def celsius_to_fahrenheit(value):
     return None if celsius is None else round(celsius * 9 / 5 + 32, 1)
 
 
+def fahrenheit_to_celsius(value):
+    """Convert a Fahrenheit temperature to Celsius — the inverse of
+    `celsius_to_fahrenheit`. Used by `_forecast.py` to normalize NWS's
+    forecast temperatures (reported in °F) into this module's canonical
+    Celsius before running them through `TEMPERATURE_CONVERTERS`, the same
+    way SenseCAP's own (already-Celsius) readings do.
+
+    Args:
+        value: temperature in degrees Fahrenheit; coerced via `as_float`.
+
+    Returns:
+        The Celsius value rounded to 1 decimal place, or None if `value`
+        isn't numeric.
+    """
+    fahrenheit = as_float(value)
+    return None if fahrenheit is None else round((fahrenheit - 32) * 5 / 9, 1)
+
+
 def pascals_to_inhg(value):
     """Convert a pressure reading from pascals to inches of mercury.
 
@@ -128,6 +146,34 @@ def pascals_to_inhg(value):
     return None if pascals is None else round(pascals * 0.0002953, 2)
 
 
+def pascals_to_mmhg(value):
+    """Convert a pressure reading from pascals to millimeters of mercury.
+
+    Args:
+        value: pressure in pascals (Pa); coerced via `as_float`.
+
+    Returns:
+        The mmHg value rounded to 1 decimal place, or None if `value` isn't
+        numeric.
+    """
+    pascals = as_float(value)
+    return None if pascals is None else round(pascals / 133.322, 1)
+
+
+def pascals_to_hpa(value):
+    """Convert a pressure reading from pascals to hectopascals.
+
+    Args:
+        value: pressure in pascals (Pa); coerced via `as_float`.
+
+    Returns:
+        The hPa value rounded to 1 decimal place, or None if `value` isn't
+        numeric.
+    """
+    pascals = as_float(value)
+    return None if pascals is None else round(pascals / 100, 1)
+
+
 def mps_to_knots(value):
     """Convert a speed reading from meters/second to knots.
 
@@ -142,127 +188,168 @@ def mps_to_knots(value):
     return None if mps is None else round(mps * 1.943844, 1)
 
 
-# --- "Latest reading" display strings (current_weather / current_weather_txt) ---
-
-
-def format_temperature_c(value, unit):
-    """Build the combined "°C / °F" display string for a Celsius reading.
+def mps_to_mph(value):
+    """Convert a speed reading from meters/second to miles/hour.
 
     Args:
-        value: raw temperature value in degrees Celsius.
-        unit: SenseCAP's own unit string, used only as a fallback display
-            when `value` can't be parsed as a number.
+        value: speed in meters per second (m/s); coerced via `as_float`.
 
     Returns:
-        e.g. "21.0 °C / 69.8 °F", or "<value> <unit>" (via `format_value`)
-        if `value` isn't numeric.
+        The mph value rounded to 1 decimal place, or None if `value` isn't
+        numeric.
     """
-    celsius = as_float(value)
-    fahrenheit = celsius_to_fahrenheit(value)
-    if celsius is None or fahrenheit is None:
-        return f"{format_value(value)} {unit}".rstrip()
-    return f"{format_value(round(celsius, 1))} °C / {format_value(fahrenheit)} °F"
+    mps = as_float(value)
+    return None if mps is None else round(mps * 2.236936, 1)
 
 
-def format_pressure_pa_as_inhg(value, unit):
-    """Build the display string for a pressure reading, converted to inHg.
+def mps_to_kph(value):
+    """Convert a speed reading from meters/second to kilometers/hour.
 
     Args:
-        value: raw pressure value in pascals.
-        unit: SenseCAP's own unit string, used only as a fallback display
-            when `value` can't be parsed as a number.
+        value: speed in meters per second (m/s); coerced via `as_float`.
 
     Returns:
-        e.g. "29.92 inHg", or "<value> <unit>" (via `format_value`) if
-        `value` isn't numeric.
-    """
-    inhg = pascals_to_inhg(value)
-    if inhg is None:
-        return f"{format_value(value)} {unit}".rstrip()
-    return f"{format_value(inhg)} inHg"
-
-
-def format_speed_ms_as_knots(value, unit):
-    """Build the display string for a speed reading, converted to knots.
-
-    Args:
-        value: raw speed value in meters per second.
-        unit: SenseCAP's own unit string, used only as a fallback display
-            when `value` can't be parsed as a number.
-
-    Returns:
-        e.g. "5.2 kn", or "<value> <unit>" (via `format_value`) if `value`
+        The km/h value rounded to 1 decimal place, or None if `value`
         isn't numeric.
     """
-    knots = mps_to_knots(value)
-    if knots is None:
-        return f"{format_value(value)} {unit}".rstrip()
-    return f"{format_value(knots)} kn"
+    mps = as_float(value)
+    return None if mps is None else round(mps * 3.6, 1)
 
 
-# Per-measurement display overrides: measurement_id -> (raw_value, unit) -> display string.
-# Anything not listed here falls back to "<value> <unit>".
-MEASUREMENT_FORMATTERS = {
-    "4097": format_temperature_c,  # Air Temperature: show both C and F
-    "4101": format_pressure_pa_as_inhg,  # Barometric Pressure: Pa -> inHg
-    "4105": format_speed_ms_as_knots,  # Wind Speed: m/s -> knots
-    "4191": format_speed_ms_as_knots,  # Peak Wind Gust: m/s -> knots
+def mph_to_mps(value):
+    """Convert a speed reading from miles/hour to meters/second — the
+    inverse of `mps_to_mph`. Used by `_forecast.py` to normalize the
+    numbers parsed out of NWS's wind-speed/gust text (reported in mph)
+    into this module's canonical m/s before running them through
+    `SPEED_CONVERTERS`, the same way SenseCAP's own (already-m/s) readings
+    do.
+
+    Args:
+        value: speed in miles per hour; coerced via `as_float`.
+
+    Returns:
+        The m/s value (unrounded — an intermediate step, not a final
+        display value; whatever `SPEED_CONVERTERS` converts it to next
+        does the actual display-rounding), or None if `value` isn't
+        numeric.
+    """
+    mph = as_float(value)
+    return None if mph is None else mph / 2.236936
+
+
+# --- "Latest reading" display strings (current_weather / current_weather_txt) ---
+
+# Per-category converters: unit choice -> (convert_fn, display_unit_suffix).
+# `convert_fn` takes the raw SenseCAP value and returns the value in that
+# unit, or None if it can't be converted. Mirrors
+# ios/macos/watchos/WeatherStation/Formatting/UnitPreferences.swift's
+# TemperatureUnit/PressureUnit/SpeedUnit enums exactly (same option sets,
+# same conversion math) — `_unit_preferences.py` reads which one is
+# currently selected (from a browser cookie) into a dict of category ->
+# choice, passed as `units` below.
+TEMPERATURE_CONVERTERS = {
+    "celsius": (as_float, "°C"),  # SenseCAP's own raw unit — pass-through
+    "fahrenheit": (celsius_to_fahrenheit, "°F"),
+}
+PRESSURE_CONVERTERS = {
+    "inHg": (pascals_to_inhg, "inHg"),
+    "mmHg": (pascals_to_mmhg, "mmHg"),
+    "hPa": (pascals_to_hpa, "hPa"),
+}
+SPEED_CONVERTERS = {
+    "metersPerSecond": (as_float, "m/s"),  # SenseCAP's own raw unit — pass-through
+    "knots": (mps_to_knots, "kn"),
+    "mph": (mps_to_mph, "mph"),
+    "kph": (mps_to_kph, "km/h"),
+}
+
+# measurement_id -> (units-dict key, that category's converters above).
+# Anything not listed here has no unit preference — format_reading()/
+# convert_value() fall back to "<value> <unit>" (SenseCAP's raw unit)
+# for it.
+MEASUREMENT_UNIT_CATEGORY = {
+    "4097": ("temperature", TEMPERATURE_CONVERTERS),  # Air Temperature
+    "4101": ("pressure", PRESSURE_CONVERTERS),  # Barometric Pressure
+    "4105": ("speed", SPEED_CONVERTERS),  # Wind Speed
+    "4191": ("speed", SPEED_CONVERTERS),  # Peak Wind Gust
 }
 
 
-def format_reading(measurement_id, value, unit):
-    """Format one reading's value for human display, applying any per-measurement override.
+def _category_converter(measurement_id, units):
+    """Looks up the (convert_fn, display_unit) for one measurement, per `units`.
+
+    Args:
+        measurement_id: SenseCAP measurement_id string.
+        units: dict of category -> chosen unit string, as returned by
+            `_unit_preferences.current_units()`.
+
+    Returns:
+        `(convert_fn, display_unit)` for `measurement_id`'s category and
+        chosen unit, or None if `measurement_id` has no registered
+        category, or `units` names a choice that category doesn't
+        recognize (defensive — `_unit_preferences.current_units()` already
+        validates, but a caller could pass a raw dict of its own).
+    """
+    category = MEASUREMENT_UNIT_CATEGORY.get(measurement_id)
+    if not category:
+        return None
+    category_key, converters = category
+    return converters.get(units.get(category_key))
+
+
+def format_reading(measurement_id, value, unit, units):
+    """Format one reading's value for human display, in the caller's chosen unit.
 
     Args:
         measurement_id: SenseCAP measurement_id string identifying the
-            reading type; looked up in `MEASUREMENT_FORMATTERS`.
+            reading type; looked up in `MEASUREMENT_UNIT_CATEGORY`.
         value: the raw measurement value.
-        unit: SenseCAP's own unit string for this measurement.
+        unit: SenseCAP's own unit string for this measurement, used as a
+            fallback display when there's no registered category or the
+            conversion fails.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
 
     Returns:
-        The formatted display string from the measurement's override
-        formatter (see `MEASUREMENT_FORMATTERS`) if one exists, otherwise
-        "<value> <unit>" via `format_value`.
+        e.g. "69.8 °F" (or "21.0 °C", depending on `units`), or
+        "<value> <unit>" via `format_value` if `measurement_id` has no
+        registered category or `value` isn't numeric.
     """
-    formatter = MEASUREMENT_FORMATTERS.get(measurement_id)
-    if formatter:
-        return formatter(value, unit)
-    return f"{format_value(value)} {unit}".rstrip()
+    converter = _category_converter(measurement_id, units)
+    if not converter:
+        return f"{format_value(value)} {unit}".rstrip()
+    convert_fn, suffix = converter
+    converted = convert_fn(value)
+    if converted is None:
+        return f"{format_value(value)} {unit}".rstrip()
+    return f"{format_value(converted)} {suffix}"
 
 
 # --- History chart (weather_history.py) — single numeric value + unit, not a
 # combined display string, since a chart plots one y-axis. ---
-# measurement_id -> (convert_fn, display_unit); each convert_fn takes the
-# raw SenseCAP value and returns the value in `display_unit`, or None if it
-# can't be converted. Anything not listed here is passed through unconverted
-# via convert_value() below.
-MEASUREMENT_VALUE_CONVERTERS = {
-    "4097": (celsius_to_fahrenheit, "°F"),
-    "4101": (pascals_to_inhg, "inHg"),
-    "4105": (mps_to_knots, "kn"),
-    "4191": (mps_to_knots, "kn"),
-}
 
 
-def convert_value(measurement_id, value, fallback_unit):
+def convert_value(measurement_id, value, fallback_unit, units):
     """Convert one chart data point's value to its display unit, if applicable.
 
     Args:
         measurement_id: SenseCAP measurement_id string identifying the
-            reading type; looked up in `MEASUREMENT_VALUE_CONVERTERS`.
+            reading type; looked up in `MEASUREMENT_UNIT_CATEGORY`.
         value: the raw measurement value to convert.
         fallback_unit: unit string to report when `measurement_id` has no
-            registered converter (i.e. `value` is used as-is, just coerced
+            registered category (i.e. `value` is used as-is, just coerced
             to float).
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
 
     Returns:
         A `(converted_value, unit)` tuple. `converted_value` is the
         converter's output (falling back to `as_float(value)` if the
         converter itself returns None, e.g. for an unparseable raw value),
-        or plain `as_float(value)` when there's no registered converter for
+        or plain `as_float(value)` when there's no registered category for
         this measurement.
     """
-    converter = MEASUREMENT_VALUE_CONVERTERS.get(measurement_id)
+    converter = _category_converter(measurement_id, units)
     if not converter:
         return as_float(value), fallback_unit
     convert_fn, unit = converter
@@ -270,13 +357,16 @@ def convert_value(measurement_id, value, fallback_unit):
     return (converted if converted is not None else as_float(value)), unit
 
 
-def fetch_current_readings(config, device_eui):
+def fetch_current_readings(config, device_eui, units):
     """Fetches+parses the latest telemetry for device_eui.
 
     Args:
         config: dict of settings loaded from config.ini, forwarded to
             `common.fetch_sensecap_cached`.
         device_eui: the SenseCAP device EUI to fetch readings for.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`), used to format each
+            reading's `display` string.
 
     Returns:
         A `(readings, error_message, http_status)` tuple. On success,
@@ -307,7 +397,7 @@ def fetch_current_readings(config, device_eui):
                     "label": label,
                     "unit": unit,
                     "value": value,
-                    "display": format_reading(measurement_id, value, unit),
+                    "display": format_reading(measurement_id, value, unit, units),
                     "time": point.get("time"),
                 }
             )
@@ -343,7 +433,7 @@ HISTORY_RANGES = {
 }
 
 
-def fetch_history(config, device_eui, measurement_id, range_key):
+def fetch_history(config, device_eui, measurement_id, range_key, units):
     """Fetches list_telemetry_data for one measurement over a preset range.
 
     Args:
@@ -354,11 +444,14 @@ def fetch_history(config, device_eui, measurement_id, range_key):
             sensor reading to chart.
         range_key: preset lookback window; must be one of the keys in
             `HISTORY_RANGES` ("24h", "7d", "30d").
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`), used to convert each
+            point's value.
 
     Returns:
         {"label", "unit", "points": [[epoch_ms, converted_value], ...]}
         (ascending time), with values converted to their display unit via
-        `MEASUREMENT_VALUE_CONVERTERS` where one exists.
+        `convert_value()`/`MEASUREMENT_UNIT_CATEGORY` where one exists.
 
     Raises:
         common.ApiError: status 400 if `range_key` isn't a recognized
@@ -392,15 +485,18 @@ def fetch_history(config, device_eui, measurement_id, range_key):
     series_lists = raw_list[1] if len(raw_list) > 1 else []
 
     label, fallback_unit = MEASUREMENT_LABELS.get(measurement_id, (f"Measurement {measurement_id}", ""))
-    converter = MEASUREMENT_VALUE_CONVERTERS.get(measurement_id)
-    convert_fn = converter[0] if converter else as_float
-    unit = converter[1] if converter else fallback_unit
+    # The display unit is fixed for the whole response (it depends only on
+    # measurement_id/units, not any individual point's value) — computed
+    # once via a dummy conversion rather than inside the loop below, so an
+    # empty `series_lists` still reports the correct unit rather than
+    # falling back to SenseCAP's raw one.
+    _, unit = convert_value(measurement_id, 0, fallback_unit, units)
 
     points = []
     for series in series_lists:
         for value, iso_time in series:
             ts = parse_iso_to_epoch_ms(iso_time)
-            converted = convert_fn(value)
+            converted, _ = convert_value(measurement_id, value, fallback_unit, units)
             if ts is None or converted is None:
                 continue
             points.append([ts, converted])

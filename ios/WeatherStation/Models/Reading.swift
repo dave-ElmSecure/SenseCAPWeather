@@ -13,21 +13,22 @@ struct Reading: Identifiable {
     let unit: String
     /// The raw measurement value, in SenseCAP's own unit.
     let value: Double
-    /// Pre-formatted display string (unit-converted/labeled per
-    /// ReadingFormatter), ready to show directly on a tile.
-    let display: String
     /// When this reading was taken.
     let time: Date
 }
 
-/// One point on a history chart (already unit-converted).
+/// One point on a history chart, in SenseCAP's own raw unit — converted to
+/// the user's currently-selected display unit at render time (see
+/// HistoryChartView), rather than baked in at fetch time, so changing a
+/// unit preference while a chart is already loaded updates it immediately
+/// with no re-fetch.
 struct HistoryPoint: Identifiable {
     /// Synthetic identity — history points have no natural unique key of
     /// their own from the app's point of view, so a fresh UUID is used.
     let id = UUID()
     /// When this point was recorded.
     let date: Date
-    /// The (already unit-converted) value at `date`.
+    /// The raw value at `date`, in SenseCAP's own unit.
     let value: Double
 }
 

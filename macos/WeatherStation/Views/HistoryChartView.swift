@@ -38,10 +38,16 @@ struct HistoryChartView: View {
 
     /// The currently-selected preset lookback window.
     @State private var range: HistoryRange = .day
-    /// The loaded chart points for `range`.
+    /// The loaded chart points for `range`, in SenseCAP's own raw unit —
+    /// see `convertedPoints` for the values this view actually plots.
     @State private var points: [HistoryPoint] = []
-    /// Display unit for `points`' values, set once the load completes.
-    @State private var unit: String = ""
+    /// The user's currently-selected display units (Settings menu on
+    /// DashboardView) — same `@AppStorage`-same-key pattern as TileView, so
+    /// this chart updates immediately if a preference changes while it's
+    /// already open, with no re-fetch.
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
     /// Whether a load is currently in flight.
     @State private var isLoading = false
     /// Message to show if the last load failed, or nil.
@@ -58,6 +64,36 @@ struct HistoryChartView: View {
     /// Fetches Open-Meteo air-quality history; used only for the
     /// `.airQuality` chart source.
     private let airQualityClient = AirQualityClient()
+
+    /// The currently-selected display units, bundled for `ReadingFormatter`.
+    private var preferences: UnitPreferences {
+        UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+    }
+
+    /// `points` converted to the currently-selected display unit — what
+    /// this view actually plots/measures everywhere below. `.airQuality`
+    /// points have no SenseCAP measurement_id to convert by, so they pass
+    /// through unchanged (AQI has no alternate unit).
+    private var convertedPoints: [HistoryPoint] {
+        guard case .sensecap(let measurementID) = source else { return points }
+        return points.map { point in
+            let converted = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: point.value, fallbackUnit: "", preferences: preferences).value
+            return HistoryPoint(date: point.date, value: converted)
+        }
+    }
+
+    /// The display unit shown in the tooltip and (implicitly, via
+    /// `convertedPoints`) the y-axis — computed from `source`/`preferences`
+    /// rather than stored, so it too stays live if a preference changes.
+    private var unit: String {
+        switch source {
+        case .sensecap(let measurementID):
+            let fallback = MeasurementInfo.info(for: measurementID).unit
+            return ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback, preferences: preferences).unit
+        case .airQuality:
+            return "AQI"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -117,8 +153,8 @@ struct HistoryChartView: View {
     private var paddedYDomain: ClosedRange<Double>? {
         guard case .sensecap(let measurementID) = source,
               Self.paddedYAxisMeasurementIDs.contains(measurementID),
-              var lowerBound = points.map(\.value).min(),
-              var upperBound = points.map(\.value).max() else {
+              var lowerBound = convertedPoints.map(\.value).min(),
+              var upperBound = convertedPoints.map(\.value).max() else {
             return nil
         }
         if lowerBound == upperBound { lowerBound -= 1; upperBound += 1 } // a perfectly flat reading still needs headroom
@@ -140,7 +176,7 @@ struct HistoryChartView: View {
     /// the conditional `.chartYScale(domain:)` can be applied only when
     /// `paddedYDomain` is non-nil without duplicating every other modifier.
     private var chartMarks: some View {
-        Chart(points) { point in
+        Chart(convertedPoints) { point in
             AreaMark(x: .value("Time", point.date), y: .value("Value", point.value))
                 .interpolationMethod(.catmullRom)
                 .foregroundStyle(Color.accentColor.opacity(0.12))
@@ -198,7 +234,7 @@ struct HistoryChartView: View {
     /// - Parameter date: The target date (from `chartXSelection`).
     /// - Returns: The nearest `HistoryPoint`, or nil if `points` is empty.
     private func nearestPoint(to date: Date) -> HistoryPoint? {
-        points.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
+        convertedPoints.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
     }
 
     /// The x-axis tick label format, chosen by the selected range (time of
@@ -211,8 +247,10 @@ struct HistoryChartView: View {
         }
     }
 
-    /// Fetches chart points for the current `source`/`range`, updating
-    /// `points`/`unit` on success or `errorMessage` on failure.
+    /// Fetches raw chart points for the current `source`/`range`, updating
+    /// `points` on success or `errorMessage` on failure. `unit`/
+    /// `convertedPoints` are computed, not set here — see their doc
+    /// comments.
     private func load() async {
         isLoading = true
         defer { isLoading = false }
@@ -221,11 +259,8 @@ struct HistoryChartView: View {
             case .sensecap(let measurementID):
                 guard let client else { return }
                 points = try await client.fetchHistory(measurementID: measurementID, range: range)
-                let fallback = MeasurementInfo.info(for: measurementID).unit
-                unit = ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback).unit
             case .airQuality(let position):
                 points = try await airQualityClient.fetchHistory(latitude: position.latitude, longitude: position.longitude, range: range)
-                unit = "AQI"
             }
             errorMessage = nil
         } catch is CancellationError {

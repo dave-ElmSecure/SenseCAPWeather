@@ -129,6 +129,29 @@ for the device in the SenseCAP Portal (`position_source: 0` in the API
 response means it's manually entered there — SenseCAP hardware without its
 own GPS has no other way to report a position).
 
+## Unit preferences
+
+`current_weather.py` shows a small Temperature/Pressure/Wind Speed picker
+under the page title (Celsius/Fahrenheit; inHg/mmHg/hPa;
+m/s/knots/mph/km-h). This app has no accounts/sessions, so the choice is
+stored as a plain browser cookie (`unit_temperature`/`unit_pressure`/
+`unit_speed`, 1-year expiry) rather than server-side — picking a new option
+just sets that cookie and reloads the page. `_unit_preferences.py` reads
+those cookies back (via `HTTP_COOKIE`) on every request, validates each
+against its category's option set, and falls back to that category's
+default (Fahrenheit/inHg/knots — matching the fresh-install default on
+iOS/macOS/watchOS) for anything missing or unrecognized. `_weather_readings.py`'s
+`format_reading()`/`convert_value()` take the resulting dict and do the
+actual conversion, mirroring `UnitPreferences.swift`'s
+`TemperatureUnit`/`PressureUnit`/`SpeedUnit` enums (same option sets, same
+conversion math) on the three native apps.
+
+`current_weather_txt.py` and `weather_history.py` have no picker UI of
+their own but read the same cookies, so a choice made on `current_weather.py`
+carries over to both automatically — including the history chart's y-axis,
+which needs no client-side conversion logic at all as a result: it just
+plots whatever `unit` the JSON response reports.
+
 ## Forecast (current_weather.py only)
 
 The 24-hour and 7-day forecast at the bottom of `current_weather.py` comes
@@ -139,6 +162,22 @@ just shows "Forecast unavailable: ..." instead of breaking the rest of the
 page. `_forecast.py` maps each period's `shortForecast` text (e.g. "Mostly
 Sunny", "Chance Rain Showers") to an icon by keyword; see `_ICON_KEYWORDS`
 there to extend it.
+
+Temperature and wind also honor the "Unit preferences" cookies above — NWS
+itself only ever reports Fahrenheit/mph, so `_forecast.py` normalizes each
+value to this app's canonical Celsius/m/s (`fahrenheit_to_celsius`/
+`mph_to_mps` in `_weather_readings.py`) before running it through the same
+`TEMPERATURE_CONVERTERS`/`SPEED_CONVERTERS` the SenseCAP tiles use. Wind is
+the trickier of the two: NWS reports it as free text, not a clean number
+("10 mph", or a range like "5 to 10 mph"), so `_convert_wind_text()`
+regex-parses out each number, converts it, and rebuilds the same shape with
+the new numbers/unit suffix — skipped entirely (returning NWS's text
+verbatim) when mph is what's already selected, to avoid a pointless lossy
+round-trip. `get_hourly_forecast()`/`get_daily_forecast()` both take the
+`units` dict and do this conversion once, at fetch time, same as
+`fetch_current_readings()`/`fetch_history()` do for SenseCAP's own
+readings — `render_hour_card()`/`render_day_card()` just display whatever
+they're handed.
 
 Each hour/day card also shows an AQI figure (colored by risk tier, same
 palette as the Air Quality tile's badge — see below), from
