@@ -5,9 +5,16 @@
 //
 // Boot sequence:
 //   1. nvs_flash_init() + credentials_store_init()
-//   2. Wi-Fi station mode connect (see wifi_connect() below — NOT
-//      implemented here; see its doc comment)
-//   3. display_init() — also NOT implemented here; see board/display_init.h
+//   2. display_init() — runs before Wi-Fi deliberately: this app has
+//      nothing else that can put anything on screen, so if step 3 below
+//      fails/hangs, the display should already be up rather than staying
+//      dark with no way to tell why (see the "beeps once, blank screen"
+//      failure this ordering fixes — display_init() never ran because
+//      the previous ordering's wifi_connect() stub aborted the whole app
+//      first via ESP_ERROR_CHECK).
+//   3. Wi-Fi station mode connect (see wifi_connect() below — a
+//      menuconfig-set-SSID bring-up stand-in, not real pairing yet; see
+//      its doc comment). A failure here is logged, not fatal.
 //   4. If no SenseCAP credentials are saved yet: provisioning_start(),
 //      show a "waiting for phone" screen, and wait for its completion
 //      callback. Otherwise skip straight to step 5.
@@ -20,7 +27,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/timers.h"
+#include "freertos/event_groups.h"
 #include "esp_log.h"
+#include "esp_wifi.h"
+#include "esp_netif.h"
+#include "esp_event.h"
 #include "nvs_flash.h"
 #include "lvgl.h"
 
@@ -46,18 +57,89 @@ static lv_obj_t *s_dashboard = NULL;
 static bool s_has_position = false;
 static double s_latitude = 0, s_longitude = 0;
 
-// NOT implemented here — see README.md's "Credential provisioning" and
-// board/display_init.h's doc comment for the same reasoning: Wi-Fi
-// station provisioning (first-time SoftAP/BLE setup, or just connecting
-// with previously-saved AP credentials on subsequent boots) is a
-// well-trodden but nontrivial ESP-IDF subsystem (the `wifi_provisioning`
-// component + its examples) that deserves being wired in against real
-// hardware rather than guessed at here. Must block until an IP address is
-// obtained before returning.
+// Temporary bring-up path, NOT the real "no on-device text entry" design
+// this app is meant to have — see README.md's "Credential provisioning".
+// First-time SoftAP/BLE Wi-Fi provisioning (the `wifi_provisioning`
+// component + its examples) is a well-trodden but nontrivial ESP-IDF
+// subsystem that deserves being wired in properly rather than guessed at;
+// until then, the SSID/password are set via `idf.py menuconfig` ->
+// "SenseCAP Weather Indicator Configuration" (see Kconfig.projbuild) and
+// baked into this device's own sdkconfig/flash image. Standard ESP-IDF
+// station-connect pattern (matches examples/wifi/getting_started/station).
+#define WIFI_CONNECTED_BIT BIT0
+#define WIFI_FAIL_BIT BIT1
+#define WIFI_MAX_RETRIES 10
+
+static EventGroupHandle_t s_wifi_event_group;
+static int s_wifi_retry_count = 0;
+
+static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
+{
+    (void)arg;
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_wifi_retry_count < WIFI_MAX_RETRIES) {
+            esp_wifi_connect();
+            s_wifi_retry_count++;
+            ESP_LOGW(TAG, "Wi-Fi disconnected, retrying (%d/%d)", s_wifi_retry_count, WIFI_MAX_RETRIES);
+        } else {
+            xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
+        }
+    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
+        ESP_LOGI(TAG, "Wi-Fi connected, got IP: " IPSTR, IP2STR(&event->ip_info.ip));
+        s_wifi_retry_count = 0;
+        xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+    }
+}
+
+// Blocks (up to 20s) until connected or out of retries.
+//
+// Deliberately does NOT abort the app on failure (unlike most of this
+// file's ESP_ERROR_CHECK calls) — a missing/wrong Wi-Fi config is a
+// day-one setup mistake, not a programmer error, and this app has
+// display/UI (and, once real provisioning exists, pairing) that should
+// still come up even with no network, the same way the dashboard's own
+// refresh_task already tolerates individual fetch failures.
 static esp_err_t wifi_connect(void)
 {
-    ESP_LOGE(TAG, "wifi_connect() is a stub — see this function's doc comment");
-    return ESP_ERR_NOT_SUPPORTED;
+    if (strlen(CONFIG_SENSECAP_WIFI_SSID) == 0) {
+        ESP_LOGE(TAG, "No Wi-Fi SSID configured — run `idf.py menuconfig`, "
+                       "open \"SenseCAP Weather Indicator Configuration\", "
+                       "set an SSID/password, then reflash. (Temporary "
+                       "bring-up path — see README.md's \"What's stubbed\".)");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    s_wifi_event_group = xEventGroupCreate();
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t init_config = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init_config));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL));
+
+    wifi_config_t wifi_config = {0};
+    strncpy((char *)wifi_config.sta.ssid, CONFIG_SENSECAP_WIFI_SSID, sizeof(wifi_config.sta.ssid) - 1);
+    strncpy((char *)wifi_config.sta.password, CONFIG_SENSECAP_WIFI_PASSWORD, sizeof(wifi_config.sta.password) - 1);
+    wifi_config.sta.threshold.authmode = strlen(CONFIG_SENSECAP_WIFI_PASSWORD) == 0 ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
+    ESP_ERROR_CHECK(esp_wifi_start());
+
+    ESP_LOGI(TAG, "Connecting to Wi-Fi SSID \"%s\"...", CONFIG_SENSECAP_WIFI_SSID);
+    EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
+                                            pdFALSE, pdFALSE, pdMS_TO_TICKS(20000));
+    if (bits & WIFI_CONNECTED_BIT) {
+        return ESP_OK;
+    }
+    ESP_LOGE(TAG, "Failed to connect to Wi-Fi SSID \"%s\"", CONFIG_SENSECAP_WIFI_SSID);
+    return ESP_FAIL;
 }
 
 // Fetches latest readings + Air Quality (if a position is on file) and
@@ -156,9 +238,14 @@ void app_main(void)
 
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(credentials_store_init());
-
-    ESP_ERROR_CHECK(wifi_connect());
     ESP_ERROR_CHECK(display_init());
+
+    esp_err_t wifi_err = wifi_connect();
+    if (wifi_err != ESP_OK) {
+        ESP_LOGE(TAG, "continuing without Wi-Fi (%s) — network calls below will fail "
+                       "until it's configured; see wifi_connect()'s doc comment",
+                 esp_err_to_name(wifi_err));
+    }
 
     if (credentials_store_has_credentials()) {
         credentials_store_load(&s_credentials);

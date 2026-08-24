@@ -144,22 +144,39 @@ Wi-Fi/mDNS instead of a paired-watch channel. Implemented on both sides:
 
 ## What's stubbed
 
-Two things are deliberately left as explicit, logged failures
-(`ESP_ERR_NOT_SUPPORTED`) rather than guessed-at implementations, each
-with a doc comment explaining why and what to wire in instead:
-
-- **`main/app_main.c`'s `wifi_connect()`** — first-time Wi-Fi station
-  provisioning (SoftAP or BLE config) and reconnecting with previously-
-  saved AP credentials on later boots is a well-trodden but nontrivial
-  ESP-IDF subsystem (the `wifi_provisioning` component + its examples)
-  that deserves wiring in against real hardware rather than guessed at
-  here.
+- **`main/app_main.c`'s `wifi_connect()`** — connects using an SSID/
+  password set via `idf.py menuconfig` → "SenseCAP Weather Indicator
+  Configuration" (baked into this device's flashed sdkconfig), not real
+  pairing. This is a stand-in for real first-time Wi-Fi provisioning
+  (SoftAP or BLE config, reconnecting with previously-saved AP
+  credentials on later boots) — a well-trodden but nontrivial ESP-IDF
+  subsystem (the `wifi_provisioning` component, absent as of ESP-IDF
+  v6.0.2 — see "Toolchain" above — so this still needs researching
+  against whichever version this project ends up on) that deserves
+  wiring in properly rather than guessed at here. **Set an SSID before
+  flashing** — with none configured, `wifi_connect()` logs an error and
+  returns rather than connecting (see the next paragraph for why that no
+  longer takes the whole app down with it).
 - A "waiting for the SenseCAP Weather app" screen during provisioning —
   `on_provisioning_complete()` in `app_main.c` currently calls
   `start_dashboard()` directly from the HTTP server's own task rather
   than marshaling through `lv_async_call` the way `ui/history_chart.c`
   does for its own fetches; noted inline as a TODO once there's an actual
   screen for it to interrupt.
+
+**Fixed post-first-flash:** the very first flashed build had
+`ESP_ERROR_CHECK(wifi_connect())` — since `wifi_connect()` was an
+unconditional stub returning `ESP_ERR_NOT_SUPPORTED`, `ESP_ERROR_CHECK`
+aborted the app on every single boot, before `display_init()` ever ran
+(it was called after `wifi_connect()`) — which is exactly a beep (the
+board's own power-on chime, unrelated to app code) followed by a
+permanently blank screen, with the app panicking and rebooting in a loop
+behind it. Fixed by reordering `display_init()` before `wifi_connect()`
+in `app_main()` (so the screen comes up regardless) and no longer
+treating a Wi-Fi failure as fatal (logged instead — matches how
+`refresh_task` already tolerates individual fetch failures). **Reflash
+after pulling this fix**, and set a Wi-Fi SSID per the bullet above, or
+the screen will come up but nothing will load.
 
 Display/touch bring-up itself (`main/board/display_init.c`) is **not** a
 stub — it's real, calls `bsp_board_init()` plus this app's own LVGL v8
