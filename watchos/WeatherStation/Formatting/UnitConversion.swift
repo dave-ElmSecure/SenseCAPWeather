@@ -12,13 +12,13 @@ enum UnitConversion {
         round10(celsius * 9 / 5 + 32)
     }
 
-    /// Converts a pressure reading from pascals to millimeters of mercury,
-    /// rounded to 1 decimal place.
+    /// Converts a pressure reading from pascals to inches of mercury,
+    /// rounded to 2 decimal places.
     ///
     /// - Parameter pascals: Pressure in pascals (Pa).
-    /// - Returns: The mmHg value.
-    static func pascalsToMmHg(_ pascals: Double) -> Double {
-        round10(pascals / 133.322)
+    /// - Returns: The inHg value.
+    static func pascalsToInHg(_ pascals: Double) -> Double {
+        round100(pascals * 0.0002953)
     }
 
     /// Converts a speed reading from meters/second to knots, rounded to 1
@@ -37,13 +37,23 @@ enum UnitConversion {
     private static func round10(_ value: Double) -> Double {
         (value * 10).rounded() / 10
     }
+
+    /// Rounds `value` to 2 decimal places — used for inHg, where 1 decimal
+    /// (as `round10` gives every other conversion here) is too coarse to
+    /// show meaningful pressure movement.
+    ///
+    /// - Parameter value: The value to round.
+    /// - Returns: `value` rounded to the nearest hundredth.
+    private static func round100(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
+    }
 }
 
 /// Per-measurement display string for the "latest reading" tiles — mirrors
 /// MEASUREMENT_FORMATTERS in _weather_readings.py. Temperature shows both
 /// units; pressure/wind show the converted unit only.
 enum ReadingFormatter {
-    /// Builds the combined display string for one reading's row.
+    /// Builds the combined display string for one reading's tile.
     ///
     /// - Parameters:
     ///   - measurementID: SenseCAP measurement_id string identifying the
@@ -51,7 +61,7 @@ enum ReadingFormatter {
     ///   - value: The raw measurement value, in SenseCAP's own unit.
     ///   - unit: SenseCAP's own unit string, used for measurements with no
     ///     registered conversion.
-    /// - Returns: e.g. "21.0 °C / 69.8 °F" for temperature, "760.0 mmHg"
+    /// - Returns: e.g. "21.0 °C / 69.8 °F" for temperature, "29.92 inHg"
     ///   for pressure, "5.2 kn" for wind speed/gust, or "<value> <unit>"
     ///   for anything else.
     static func displayString(measurementID: String, value: Double, unit: String) -> String {
@@ -60,7 +70,7 @@ enum ReadingFormatter {
             let f = UnitConversion.celsiusToFahrenheit(value)
             return "\(formatValue(value)) °C / \(formatValue(f)) °F"
         case "4101": // Barometric Pressure
-            return "\(formatValue(UnitConversion.pascalsToMmHg(value))) mmHg"
+            return "\(formatValue(UnitConversion.pascalsToInHg(value))) inHg"
         case "4105", "4191": // Wind Speed / Peak Wind Gust
             return "\(formatValue(UnitConversion.mpsToKnots(value))) kn"
         default:
@@ -87,7 +97,7 @@ enum ReadingFormatter {
         case "4097":
             return (UnitConversion.celsiusToFahrenheit(rawValue), "°F")
         case "4101":
-            return (UnitConversion.pascalsToMmHg(rawValue), "mmHg")
+            return (UnitConversion.pascalsToInHg(rawValue), "inHg")
         case "4105", "4191":
             return (UnitConversion.mpsToKnots(rawValue), "kn")
         default:

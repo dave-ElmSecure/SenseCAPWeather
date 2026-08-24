@@ -29,9 +29,9 @@ class ConverterTests(unittest.TestCase):
         self.assertIsNone(wr.celsius_to_fahrenheit(None))
         self.assertIsNone(wr.celsius_to_fahrenheit("nope"))
 
-    def test_pascals_to_mmhg(self):
-        """133322 Pa (1 standard atmosphere's mmHg-equivalent) must convert to 1000.0 mmHg."""
-        self.assertEqual(wr.pascals_to_mmhg(133322), 1000.0)
+    def test_pascals_to_inhg(self):
+        """101325 Pa (1 standard atmosphere) must convert to the textbook 29.92 inHg."""
+        self.assertEqual(wr.pascals_to_inhg(101325), 29.92)
 
     def test_mps_to_knots(self):
         """1 m/s must convert to 1.9 knots (rounded to 1 decimal place)."""
@@ -75,15 +75,15 @@ class FormatTemperatureTests(unittest.TestCase):
 
 
 class FormatPressureTests(unittest.TestCase):
-    """Unit tests for _weather_readings.format_pressure_pa_as_mmhg()."""
+    """Unit tests for _weather_readings.format_pressure_pa_as_inhg()."""
 
-    def test_converts_to_mmhg(self):
-        """A valid pascal value must render as the converted "X mmHg" string."""
-        self.assertEqual(wr.format_pressure_pa_as_mmhg(133322, "Pa"), "1000 mmHg")
+    def test_converts_to_inhg(self):
+        """A valid pascal value must render as the converted "X inHg" string."""
+        self.assertEqual(wr.format_pressure_pa_as_inhg(101325, "Pa"), "29.92 inHg")
 
     def test_unparseable_falls_back(self):
         """A non-numeric value must fall back to "<value> <unit>" rather than raising."""
-        self.assertEqual(wr.format_pressure_pa_as_mmhg("bad", "Pa"), "bad Pa")
+        self.assertEqual(wr.format_pressure_pa_as_inhg("bad", "Pa"), "bad Pa")
 
 
 class FormatSpeedTests(unittest.TestCase):

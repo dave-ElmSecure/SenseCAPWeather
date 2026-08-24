@@ -111,18 +111,21 @@ def celsius_to_fahrenheit(value):
     return None if celsius is None else round(celsius * 9 / 5 + 32, 1)
 
 
-def pascals_to_mmhg(value):
-    """Convert a pressure reading from pascals to millimeters of mercury.
+def pascals_to_inhg(value):
+    """Convert a pressure reading from pascals to inches of mercury.
 
     Args:
         value: pressure in pascals (Pa); coerced via `as_float`.
 
     Returns:
-        The mmHg value rounded to 1 decimal place, or None if `value` isn't
-        numeric.
+        The inHg value rounded to 2 decimal places, or None if `value`
+        isn't numeric. Same conversion factor as
+        daemons/publishers/weather_underground/src/unit_conversion.py's
+        `pascals_to_inhg` (independent reimplementation, same reasoning as
+        that module's docstring gives for not sharing code with this one).
     """
     pascals = as_float(value)
-    return None if pascals is None else round(pascals / 133.322, 1)
+    return None if pascals is None else round(pascals * 0.0002953, 2)
 
 
 def mps_to_knots(value):
@@ -161,8 +164,8 @@ def format_temperature_c(value, unit):
     return f"{format_value(round(celsius, 1))} °C / {format_value(fahrenheit)} °F"
 
 
-def format_pressure_pa_as_mmhg(value, unit):
-    """Build the display string for a pressure reading, converted to mmHg.
+def format_pressure_pa_as_inhg(value, unit):
+    """Build the display string for a pressure reading, converted to inHg.
 
     Args:
         value: raw pressure value in pascals.
@@ -170,13 +173,13 @@ def format_pressure_pa_as_mmhg(value, unit):
             when `value` can't be parsed as a number.
 
     Returns:
-        e.g. "760.0 mmHg", or "<value> <unit>" (via `format_value`) if
+        e.g. "29.92 inHg", or "<value> <unit>" (via `format_value`) if
         `value` isn't numeric.
     """
-    mmhg = pascals_to_mmhg(value)
-    if mmhg is None:
+    inhg = pascals_to_inhg(value)
+    if inhg is None:
         return f"{format_value(value)} {unit}".rstrip()
-    return f"{format_value(mmhg)} mmHg"
+    return f"{format_value(inhg)} inHg"
 
 
 def format_speed_ms_as_knots(value, unit):
@@ -201,7 +204,7 @@ def format_speed_ms_as_knots(value, unit):
 # Anything not listed here falls back to "<value> <unit>".
 MEASUREMENT_FORMATTERS = {
     "4097": format_temperature_c,  # Air Temperature: show both C and F
-    "4101": format_pressure_pa_as_mmhg,  # Barometric Pressure: Pa -> mmHg
+    "4101": format_pressure_pa_as_inhg,  # Barometric Pressure: Pa -> inHg
     "4105": format_speed_ms_as_knots,  # Wind Speed: m/s -> knots
     "4191": format_speed_ms_as_knots,  # Peak Wind Gust: m/s -> knots
 }
@@ -235,7 +238,7 @@ def format_reading(measurement_id, value, unit):
 # via convert_value() below.
 MEASUREMENT_VALUE_CONVERTERS = {
     "4097": (celsius_to_fahrenheit, "°F"),
-    "4101": (pascals_to_mmhg, "mmHg"),
+    "4101": (pascals_to_inhg, "inHg"),
     "4105": (mps_to_knots, "kn"),
     "4191": (mps_to_knots, "kn"),
 }

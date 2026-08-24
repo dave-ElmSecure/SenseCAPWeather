@@ -2,7 +2,8 @@ import XCTest
 @testable import WeatherStation
 
 /// Tests for UnitConversion (Formatting/UnitConversion.swift): the raw
-/// Celsius/pascal/m-per-s converters and their 1-decimal rounding.
+/// Celsius/pascal/m-per-s converters and their rounding (1 decimal place,
+/// except pascals-to-inHg which rounds to 2).
 final class UnitConversionTests: XCTestCase {
     /// Celsius values must convert to Fahrenheit using the standard formula.
     func testCelsiusToFahrenheit() {
@@ -10,9 +11,9 @@ final class UnitConversionTests: XCTestCase {
         XCTAssertEqual(UnitConversion.celsiusToFahrenheit(100), 212.0)
     }
 
-    /// 133322 Pa (1 standard atmosphere's mmHg-equivalent) must convert to approximately 1000.0 mmHg.
-    func testPascalsToMmHg() {
-        XCTAssertEqual(UnitConversion.pascalsToMmHg(133322), 1000.0, accuracy: 0.1)
+    /// 101325 Pa (1 standard atmosphere) must convert to the textbook 29.92 inHg.
+    func testPascalsToInHg() {
+        XCTAssertEqual(UnitConversion.pascalsToInHg(101325), 29.92, accuracy: 0.01)
     }
 
     /// 1 m/s must convert to 1.9 knots (rounded to 1 decimal place).
@@ -36,10 +37,10 @@ final class ReadingFormatterTests: XCTestCase {
         XCTAssertEqual(display, "0 °C / 32 °F")
     }
 
-    /// Barometric Pressure must render converted to mmHg.
-    func testPressureConvertsToMmHg() {
-        let display = ReadingFormatter.displayString(measurementID: "4101", value: 133322, unit: "Pa")
-        XCTAssertEqual(display, "1000 mmHg")
+    /// Barometric Pressure must render converted to inHg.
+    func testPressureConvertsToInHg() {
+        let display = ReadingFormatter.displayString(measurementID: "4101", value: 101325, unit: "Pa")
+        XCTAssertEqual(display, "29.92 inHg")
     }
 
     /// Wind Speed must render converted to knots.
