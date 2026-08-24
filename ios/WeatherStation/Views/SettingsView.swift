@@ -64,12 +64,16 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         List {
+            // .labelsHidden() — see UnitsSettingsView's matching comment;
+            // same duplication here, just against the page's own
+            // navigationTitle instead of a Section header.
             Picker("Appearance", selection: $theme) {
                 ForEach(AppTheme.allCases) { theme in
                     Label(theme.label, systemImage: theme.systemImage).tag(theme)
                 }
             }
             .pickerStyle(.inline)
+            .labelsHidden()
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
@@ -88,6 +92,10 @@ struct UnitsSettingsView: View {
 
     var body: some View {
         List {
+            // Each Picker keeps its title (VoiceOver still needs one) but
+            // hides it visually via .labelsHidden() — .inline style repeats
+            // the title as its own in-section row, which duplicated the
+            // Section header above it before this.
             Section("Temperature") {
                 Picker("Temperature", selection: $temperatureUnit) {
                     ForEach(TemperatureUnit.allCasesSortedByLabel) { unit in
@@ -95,6 +103,7 @@ struct UnitsSettingsView: View {
                     }
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
             }
             Section("Pressure") {
                 Picker("Pressure", selection: $pressureUnit) {
@@ -103,6 +112,7 @@ struct UnitsSettingsView: View {
                     }
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
             }
             Section("Wind Speed") {
                 Picker("Wind Speed", selection: $speedUnit) {
@@ -111,6 +121,7 @@ struct UnitsSettingsView: View {
                     }
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
             }
         }
         .navigationTitle("Units")
