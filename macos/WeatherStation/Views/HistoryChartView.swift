@@ -101,8 +101,45 @@ struct HistoryChartView: View {
         .frame(minWidth: 480, minHeight: 420)
     }
 
+    /// Measurement IDs whose y-axis reserves 10% of the plotted range as
+    /// headroom above and below the data, rather than the tight-to-data fit
+    /// Swift Charts uses by default — scoped to Temperature and Barometric
+    /// Pressure, since their readings tend to hover in a narrow band where a
+    /// tight fit reads as more volatile than it is. Mirrors the 10% padding
+    /// current_weather.py's renderChart() applies to every chart, but kept
+    /// narrower here as a deliberate per-measurement choice rather than a
+    /// blanket default.
+    private static let paddedYAxisMeasurementIDs: Set<String> = ["4097", "4101"]
+
+    /// This chart's y-axis domain: the data range padded 10% above and
+    /// below for `paddedYAxisMeasurementIDs`, or nil to let Swift Charts
+    /// pick its own automatic domain for everything else.
+    private var paddedYDomain: ClosedRange<Double>? {
+        guard case .sensecap(let measurementID) = source,
+              Self.paddedYAxisMeasurementIDs.contains(measurementID),
+              var lowerBound = points.map(\.value).min(),
+              var upperBound = points.map(\.value).max() else {
+            return nil
+        }
+        if lowerBound == upperBound { lowerBound -= 1; upperBound += 1 } // a perfectly flat reading still needs headroom
+        let pad = (upperBound - lowerBound) * 0.1
+        return (lowerBound - pad)...(upperBound + pad)
+    }
+
     /// The smoothed line+area chart, with a tap-to-inspect crosshair/tooltip.
+    @ViewBuilder
     private var chart: some View {
+        if let paddedYDomain {
+            chartMarks.chartYScale(domain: paddedYDomain)
+        } else {
+            chartMarks
+        }
+    }
+
+    /// The chart's marks and axes, shared by both `chart` branches above so
+    /// the conditional `.chartYScale(domain:)` can be applied only when
+    /// `paddedYDomain` is non-nil without duplicating every other modifier.
+    private var chartMarks: some View {
         Chart(points) { point in
             AreaMark(x: .value("Time", point.date), y: .value("Value", point.value))
                 .interpolationMethod(.catmullRom)
