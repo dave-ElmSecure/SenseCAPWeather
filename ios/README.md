@@ -249,13 +249,31 @@ byte-for-byte identical with its macOS counterpart anyway: the platform
 difference is handled with a `#if os(macOS)` branch inside the one shared
 file, rather than the two copies diverging.
 
+## Settings screen
+
+The dashboard's ellipsis (⋯) toolbar button opens `SettingsView.swift`'s
+`SettingsView` — a sheet whose top-level page is just a short list of
+`NavigationLink`s (**Appearance**, **Units**) plus the destructive "Change
+Device / Credentials" action, rather than the single flat `Menu` an earlier
+version crammed all of that into (four `Picker`s and a destructive button
+in one dropdown got unwieldy once Temperature/Pressure/Wind Speed joined
+Appearance there). Tapping **Appearance** or **Units** pushes a dedicated
+page for just that concern; see their own sections below. "Change Device /
+Credentials" dismisses this sheet first, then sets the `showingResetConfirmation`
+binding DashboardView passed in — that confirmationDialog is declared on
+DashboardView itself (not SettingsView), since it needs to still be visible
+once this sheet has closed.
+
 ## Display theme
 
-Toolbar menu (⋯) → **Appearance** → Light / Dark / System. Persisted via
-`@AppStorage("appTheme")` — the same key is read in both
+Toolbar (⋯) → **Settings** sheet → **Appearance** → Light / Dark / System.
+`SettingsView.swift` (below) is the settings sheet's top-level page — a
+`List` of `NavigationLink`s, one of which opens `AppearanceSettingsView`,
+a single `.inline`-styled Picker rendered as tappable checkmark rows.
+Persisted via `@AppStorage("appTheme")` — the same key is read in both
 `WeatherStationApp.swift` (where `.preferredColorScheme(theme.colorScheme)`
 is applied once at the window root, so it covers onboarding, the dashboard,
-and sheets alike) and `DashboardView.swift` (where it's picked), and
+and sheets alike) and `AppearanceSettingsView` (where it's picked), and
 `@AppStorage` keeps both in sync automatically since they share one
 UserDefaults-backed value — no custom store needed, unlike credentials.
 `AppTheme.system` maps to `colorScheme == nil`, which tells SwiftUI to defer
@@ -282,14 +300,16 @@ on a theme change, the same clean-slate path a fresh launch already took.
 
 ## Unit preferences
 
-Toolbar menu (⋯) → **Temperature** / **Pressure** / **Wind Speed**, each a
-submenu of that category's options (Celsius/Fahrenheit; inHg/mmHg/hPa;
+Toolbar (⋯) → **Settings** sheet → **Units** → **Temperature** / **Pressure**
+/ **Wind Speed** sections, each an `.inline`-styled Picker (same
+`SettingsView.swift`/`UnitsSettingsView` this sheet uses for Appearance
+above) for that category's options (Celsius/Fahrenheit; inHg/mmHg/hPa;
 m/s/knots/mph/km-h/smoots-per-fortnight — yes, really, `SpeedUnit.smootsPerFortnight`
 is a real case, see its doc comment). Defined in `Formatting/UnitPreferences.swift`
 (`TemperatureUnit`/`PressureUnit`/`SpeedUnit` enums, each with a `convert(...)`
 method plus a `label`/`symbol`) and persisted via `@AppStorage` under the
 three `UnitPreferenceKeys` — same same-key-multiple-declarations pattern as
-`appTheme` above: `DashboardView.swift` (where they're picked), `TileView.swift`
+`appTheme` above: `UnitsSettingsView` (where they're picked), `TileView.swift`
 and `HistoryChartView.swift` (where they're read to format a value), and
 `WeatherStationApp.swift` (to push to the watch — see "Apple Watch companion"
 below) all declare their own `@AppStorage` for the same keys and stay in

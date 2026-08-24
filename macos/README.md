@@ -126,6 +126,18 @@ own `.frame(minWidth: 480, minHeight: 420)` for the same reason iOS's
 `.presentationDetents` doesn't carry over: a macOS sheet has no
 built-in "medium/large" snapping to give it a sensible default size.
 
+## Settings screen
+
+Same `Views/SettingsView.swift` structure as iOS — see
+[`ios/README.md`](../ios/README.md)'s "Settings screen" section for the
+full story (the ellipsis toolbar button opens a sheet whose top-level page
+is just **Appearance**/**Units** `NavigationLink`s plus the destructive
+"Change Device / Credentials" action, each pushing its own dedicated page
+rather than one crowded `Menu`). Only two iOS-only pieces don't carry over,
+same reasoning as `HistoryChartView.swift`: no `.navigationBarTitleDisplayMode`
+on macOS, and an explicit `.frame(minWidth:minHeight:)` in place of iOS's
+`.presentationDetents` (a macOS sheet has no built-in size-snapping of its own).
+
 ## Display theme
 
 Same `AppTheme`/`@AppStorage("appTheme")`/`.id(theme)` mechanism as iOS
@@ -145,10 +157,10 @@ preferences" section for the full story. `Formatting/UnitPreferences.swift`,
 `UnitConversion.swift`, `Models/Reading.swift`, `Models/Forecast.swift`
 (including `ForecastUnitConversion`, used by the forecast cards too), and
 `Networking/SenseCAPClient.swift` are byte-for-byte identical with iOS's
-copies (same as every other file in those directories); only
-`Views/DashboardView.swift`'s Menu gained the same three `Picker`s iOS's
-did. No `WatchConnectivityManager` here to push preferences anywhere —
-macOS has no paired watch (see
+copies (same as every other file in those directories); `Views/SettingsView.swift`
+mirrors iOS's own (see "Settings screen" above) rather than
+`DashboardView.swift` carrying the pickers itself. No `WatchConnectivityManager`
+here to push preferences anywhere — macOS has no paired watch (see
 [`WeatherStationApp.swift`](WeatherStation/WeatherStationApp.swift)'s own
 doc comment).
 

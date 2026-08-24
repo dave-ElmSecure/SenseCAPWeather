@@ -26,13 +26,6 @@ private enum SelectedTile: Identifiable {
 struct DashboardView: View {
     /// Supplies the credentials used to build a `SenseCAPClient`.
     @Environment(CredentialsStore.self) private var credentialsStore
-    /// The user's chosen display theme, persisted under the "appTheme" key.
-    @AppStorage("appTheme") private var theme = AppTheme.system
-    /// The user's chosen display units for Temperature/Pressure/Wind Speed
-    /// tiles and history charts — see UnitPreferences.swift.
-    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
-    @AppStorage(UnitPreferenceKeys.pressure) private var pressureUnit = UnitPreferenceKeys.defaultPressure
-    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
 
     /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
@@ -42,7 +35,14 @@ struct DashboardView: View {
     @State private var errorMessage: String?
     /// Which tile's history chart sheet is open, or nil.
     @State private var selectedTile: SelectedTile?
-    /// Whether to show the "reset credentials" confirmation dialog.
+    /// Whether the Settings sheet (Appearance/Units/Change Device) is open —
+    /// see SettingsView.swift.
+    @State private var showingSettings = false
+    /// Whether to show the "reset credentials" confirmation dialog —
+    /// declared here rather than in SettingsView since it needs to survive
+    /// that sheet's own dismissal (SettingsView dismisses itself before
+    /// setting this, so the dialog appears over the dashboard, not a sheet
+    /// that's already gone).
     @State private var showingResetConfirmation = false
 
     /// Fetches Open-Meteo air-quality data.
@@ -121,32 +121,8 @@ struct DashboardView: View {
                     if isLoading {
                         ProgressView()
                     } else {
-                        Menu {
-                            Picker("Appearance", selection: $theme) {
-                                ForEach(AppTheme.allCases) { theme in
-                                    Label(theme.label, systemImage: theme.systemImage).tag(theme)
-                                }
-                            }
-                            Picker("Temperature", selection: $temperatureUnit) {
-                                ForEach(TemperatureUnit.allCases) { unit in
-                                    Text(unit.label).tag(unit)
-                                }
-                            }
-                            Picker("Pressure", selection: $pressureUnit) {
-                                ForEach(PressureUnit.allCases) { unit in
-                                    Text(unit.label).tag(unit)
-                                }
-                            }
-                            Picker("Wind Speed", selection: $speedUnit) {
-                                ForEach(SpeedUnit.allCases) { unit in
-                                    Text(unit.label).tag(unit)
-                                }
-                            }
-                            Button(role: .destructive) {
-                                showingResetConfirmation = true
-                            } label: {
-                                Label("Change Device / Credentials", systemImage: "gearshape")
-                            }
+                        Button {
+                            showingSettings = true
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
@@ -167,6 +143,9 @@ struct DashboardView: View {
                     HistoryChartView(source: .airQuality(position), label: "Air Quality")
                         .environment(credentialsStore)
                 }
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView(showingResetConfirmation: $showingResetConfirmation)
             }
             .confirmationDialog(
                 "This clears your saved device EUI and API credentials. You'll be asked for them again.",
