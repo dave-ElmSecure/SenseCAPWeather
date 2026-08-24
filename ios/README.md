@@ -284,7 +284,8 @@ on a theme change, the same clean-slate path a fresh launch already took.
 
 Toolbar menu (⋯) → **Temperature** / **Pressure** / **Wind Speed**, each a
 submenu of that category's options (Celsius/Fahrenheit; inHg/mmHg/hPa;
-m/s/knots/mph/km-h). Defined in `Formatting/UnitPreferences.swift`
+m/s/knots/mph/km-h/smoots-per-fortnight — yes, really, `SpeedUnit.smootsPerFortnight`
+is a real case, see its doc comment). Defined in `Formatting/UnitPreferences.swift`
 (`TemperatureUnit`/`PressureUnit`/`SpeedUnit` enums, each with a `convert(...)`
 method plus a `label`/`symbol`) and persisted via `@AppStorage` under the
 three `UnitPreferenceKeys` — same same-key-multiple-declarations pattern as

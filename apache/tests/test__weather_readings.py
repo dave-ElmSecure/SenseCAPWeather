@@ -58,6 +58,10 @@ class ConverterTests(unittest.TestCase):
         """1 m/s must convert to the exact 3.6 km/h."""
         self.assertEqual(wr.mps_to_kph(1), 3.6)
 
+    def test_mps_to_smoots_per_fortnight(self):
+        """1 m/s must convert to 710777 smoots/fortnight (1 smoot = 1.7018 m, 1 fortnight = 1,209,600 s), rounded to the nearest whole smoot."""
+        self.assertEqual(wr.mps_to_smoots_per_fortnight(1), 710777)
+
     def test_as_float_accepts_numeric_strings(self):
         """A numeric string must coerce to its float value."""
         self.assertEqual(wr.as_float("12.5"), 12.5)
@@ -112,6 +116,8 @@ class FormatReadingTests(unittest.TestCase):
         self.assertEqual(wr.format_reading("4191", 1, "m/s", DEFAULT_UNITS), "1.9 kn")
         kph_units = {**DEFAULT_UNITS, "speed": "kph"}
         self.assertEqual(wr.format_reading("4105", 1, "m/s", kph_units), "3.6 km/h")
+        smoots_units = {**DEFAULT_UNITS, "speed": "smootsPerFortnight"}
+        self.assertEqual(wr.format_reading("4105", 1, "m/s", smoots_units), "710777 s/f")
 
     def test_wind_speed_unparseable_falls_back(self):
         """A non-numeric speed value must fall back to "<value> <unit>" rather than raising."""

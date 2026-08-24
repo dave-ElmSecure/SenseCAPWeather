@@ -16,7 +16,7 @@ from http.cookies import SimpleCookie
 # value past this validation.
 TEMPERATURE_UNITS = ("celsius", "fahrenheit")
 PRESSURE_UNITS = ("inHg", "mmHg", "hPa")
-SPEED_UNITS = ("metersPerSecond", "knots", "mph", "kph")
+SPEED_UNITS = ("metersPerSecond", "knots", "mph", "kph", "smootsPerFortnight")
 
 DEFAULT_TEMPERATURE_UNIT = "fahrenheit"
 DEFAULT_PRESSURE_UNIT = "inHg"

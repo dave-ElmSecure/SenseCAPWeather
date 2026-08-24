@@ -133,7 +133,9 @@ own GPS has no other way to report a position).
 
 `current_weather.py` shows a small Temperature/Pressure/Wind Speed picker
 under the page title (Celsius/Fahrenheit; inHg/mmHg/hPa;
-m/s/knots/mph/km-h). This app has no accounts/sessions, so the choice is
+m/s/knots/mph/km-h/smoots-per-fortnight — yes, really; see
+`_weather_readings.py`'s `mps_to_smoots_per_fortnight()`). This app has no
+accounts/sessions, so the choice is
 stored as a plain browser cookie (`unit_temperature`/`unit_pressure`/
 `unit_speed`, 1-year expiry) rather than server-side — picking a new option
 just sets that cookie and reloads the page. `_unit_preferences.py` reads

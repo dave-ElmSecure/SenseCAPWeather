@@ -80,6 +80,11 @@ enum PressureUnit: String, CaseIterable, Identifiable, Codable {
 /// meters/second, so `.metersPerSecond` is a pass-through.
 enum SpeedUnit: String, CaseIterable, Identifiable, Codable {
     case metersPerSecond, knots, mph, kph
+    /// Smoots per fortnight — a whimsical option (the smoot is Oliver R.
+    /// Smoot's height, used since 1958 to mark off Cambridge, Massachusetts's
+    /// Harvard Bridge: https://en.wikipedia.org/wiki/Smoot; a fortnight is
+    /// 14 days), included alongside the serious units above by request.
+    case smootsPerFortnight
 
     var id: String { rawValue }
 
@@ -90,6 +95,7 @@ enum SpeedUnit: String, CaseIterable, Identifiable, Codable {
         case .knots: return "Knots (kn)"
         case .mph: return "Miles/Hour (mph)"
         case .kph: return "Kilometers/Hour (km/h)"
+        case .smootsPerFortnight: return "Smoots/Fortnight (s/f)"
         }
     }
 
@@ -100,6 +106,7 @@ enum SpeedUnit: String, CaseIterable, Identifiable, Codable {
         case .knots: return "kn"
         case .mph: return "mph"
         case .kph: return "km/h"
+        case .smootsPerFortnight: return "s/f"
         }
     }
 
@@ -113,6 +120,7 @@ enum SpeedUnit: String, CaseIterable, Identifiable, Codable {
         case .knots: return UnitConversion.mpsToKnots(metersPerSecond)
         case .mph: return UnitConversion.mpsToMph(metersPerSecond)
         case .kph: return UnitConversion.mpsToKph(metersPerSecond)
+        case .smootsPerFortnight: return UnitConversion.mpsToSmootsPerFortnight(metersPerSecond)
         }
     }
 }

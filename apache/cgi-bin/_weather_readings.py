@@ -216,6 +216,32 @@ def mps_to_kph(value):
     return None if mps is None else round(mps * 3.6, 1)
 
 
+# One smoot, in meters — the height of Oliver R. Smoot, used since 1958 to
+# mark off Cambridge, Massachusetts's Harvard Bridge in 5'7" increments
+# (https://en.wikipedia.org/wiki/Smoot).
+_SMOOT_METERS = 1.7018
+# One fortnight, in seconds (14 days).
+_FORTNIGHT_SECONDS = 14 * 24 * 3600
+
+
+def mps_to_smoots_per_fortnight(value):
+    """Convert a speed reading from meters/second to smoots/fortnight, a
+    deliberately whimsical unit choice (see `_SMOOT_METERS`) offered
+    alongside the serious wind-speed units above by request.
+
+    Args:
+        value: speed in meters per second (m/s); coerced via `as_float`.
+
+    Returns:
+        The smoots/fortnight value rounded to the nearest whole smoot
+        (at this unit's scale — a light breeze already runs well into the
+        millions — a fractional smoot carries no meaningful precision), or
+        None if `value` isn't numeric.
+    """
+    mps = as_float(value)
+    return None if mps is None else round(mps * _FORTNIGHT_SECONDS / _SMOOT_METERS)
+
+
 def mph_to_mps(value):
     """Convert a speed reading from miles/hour to meters/second — the
     inverse of `mps_to_mph`. Used by `_forecast.py` to normalize the
@@ -261,6 +287,7 @@ SPEED_CONVERTERS = {
     "knots": (mps_to_knots, "kn"),
     "mph": (mps_to_mph, "mph"),
     "kph": (mps_to_kph, "km/h"),
+    "smootsPerFortnight": (mps_to_smoots_per_fortnight, "s/f"),
 }
 
 # measurement_id -> (units-dict key, that category's converters above).

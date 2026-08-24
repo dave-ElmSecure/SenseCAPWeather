@@ -42,6 +42,11 @@ class CurrentUnitsTests(unittest.TestCase):
             units = up.current_units()
         self.assertEqual(units, {"temperature": "fahrenheit", "pressure": "mmHg", "speed": "knots"})
 
+    def test_smoots_per_fortnight_cookie_is_respected(self):
+        """The whimsical "smootsPerFortnight" speed option must be accepted like any other valid choice."""
+        with mock.patch.dict(os.environ, {"HTTP_COOKIE": "unit_speed=smootsPerFortnight"}):
+            self.assertEqual(up.current_units()["speed"], "smootsPerFortnight")
+
     def test_malformed_cookie_header_falls_back_to_defaults_rather_than_raising(self):
         """A garbled HTTP_COOKIE value (no `name=value` pairs at all) must not raise — every category still falls back to its default."""
         with mock.patch.dict(os.environ, {"HTTP_COOKIE": "not a cookie;;;==="}):

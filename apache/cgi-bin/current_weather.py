@@ -899,7 +899,10 @@ def render_units_row(units):
     )
     speed = render_select(
         "unit_speed",
-        [("metersPerSecond", "m/s"), ("knots", "Knots"), ("mph", "mph"), ("kph", "km/h")],
+        [
+            ("metersPerSecond", "m/s"), ("knots", "Knots"), ("mph", "mph"), ("kph", "km/h"),
+            ("smootsPerFortnight", "Smoots/Fortnight (s/f)"),
+        ],
         units["speed"],
     )
     return (

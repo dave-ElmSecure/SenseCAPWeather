@@ -81,6 +81,26 @@ enum UnitConversion {
         round10(metersPerSecond * 3.6)
     }
 
+    /// One smoot, in meters — the height of Oliver R. Smoot, used since
+    /// 1958 to mark off Cambridge, Massachusetts's Harvard Bridge in
+    /// 5'7" increments (https://en.wikipedia.org/wiki/Smoot).
+    private static let smootMeters = 1.7018
+
+    /// One fortnight, in seconds (14 days).
+    private static let fortnightSeconds: Double = 14 * 24 * 3600
+
+    /// Converts a speed reading from meters/second to smoots/fortnight, a
+    /// deliberately whimsical unit choice (see `smootMeters`) — rounded to
+    /// the nearest whole smoot/fortnight, since at this unit's scale (a
+    /// light breeze already runs well into the millions) a fractional
+    /// smoot carries no meaningful precision.
+    ///
+    /// - Parameter metersPerSecond: Speed in meters per second (m/s).
+    /// - Returns: The smoots/fortnight value.
+    static func mpsToSmootsPerFortnight(_ metersPerSecond: Double) -> Double {
+        (metersPerSecond * fortnightSeconds / smootMeters).rounded()
+    }
+
     /// Converts a speed reading from miles/hour to meters/second — the
     /// inverse of `mpsToMph`. Used by ForecastCards.swift to normalize the
     /// numbers parsed out of NWS/Open-Meteo's wind-speed/gust text (always

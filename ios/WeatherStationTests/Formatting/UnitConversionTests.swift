@@ -41,6 +41,11 @@ final class UnitConversionTests: XCTestCase {
         XCTAssertEqual(UnitConversion.mpsToKph(1), 3.6)
     }
 
+    /// 1 m/s must convert to 710777 smoots/fortnight (1 smoot = 1.7018 m, 1 fortnight = 1,209,600 s), rounded to the nearest whole smoot.
+    func testMpsToSmootsPerFortnight() {
+        XCTAssertEqual(UnitConversion.mpsToSmootsPerFortnight(1), 710777)
+    }
+
     /// A tiny fractional input must round cleanly to 1 decimal place rather than retaining excess precision.
     func testRoundsToOneDecimalPlace() {
         XCTAssertEqual(UnitConversion.celsiusToFahrenheit(0.001), 32.0)
@@ -78,6 +83,8 @@ final class UnitPreferenceTests: XCTestCase {
         XCTAssertEqual(SpeedUnit.knots.convert(metersPerSecond: 1), 1.9)
         XCTAssertEqual(SpeedUnit.mph.convert(metersPerSecond: 1), 2.2)
         XCTAssertEqual(SpeedUnit.kph.convert(metersPerSecond: 1), 3.6)
+        XCTAssertEqual(SpeedUnit.smootsPerFortnight.convert(metersPerSecond: 1), 710777)
+        XCTAssertEqual(SpeedUnit.smootsPerFortnight.symbol, "s/f")
     }
 }
 
