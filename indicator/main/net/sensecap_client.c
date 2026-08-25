@@ -190,48 +190,30 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
     return ESP_OK;
 }
 
-// Lookback span and record-count cap per preset range — mirrors
-// HistoryRange's spanSeconds/limit in Reading.swift.
-static void history_range_query_params(sensecap_history_range_t range, long *span_seconds, int *limit)
-{
-    switch (range) {
-    case SENSECAP_HISTORY_RANGE_24H:
-        *span_seconds = 24L * 3600L;
-        *limit = 288; // 24h at 5-minute cadence
-        break;
-    case SENSECAP_HISTORY_RANGE_7D:
-        *span_seconds = 7L * 24L * 3600L;
-        *limit = 336; // 7d at 30-minute cadence
-        break;
-    case SENSECAP_HISTORY_RANGE_30D:
-    default:
-        *span_seconds = 30L * 24L * 3600L;
-        *limit = 360; // 30d at 2-hour cadence
-        break;
-    }
-}
+// Fixed 24h lookback / record-count cap — this used to be one of three
+// presets (24h/7d/30d, mirroring HistoryRange in Reading.swift), but 7d
+// and 30d never worked reliably on this device and were dropped rather
+// than left in as unreachable, undiagnosed dead code — see
+// indicator/README.md's "History is 24h only".
+#define HISTORY_SPAN_SECONDS (24L * 3600L)
+#define HISTORY_LIMIT 288 // 24h at 5-minute cadence
 
 esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
-                                         sensecap_history_range_t range,
                                          sensecap_history_point_t *out_points,
                                          size_t max_points,
                                          size_t *out_count)
 {
     *out_count = 0;
 
-    long span_seconds;
-    int limit;
-    history_range_query_params(range, &span_seconds, &limit);
-
     time_t now = time(NULL);
-    time_t start = now - span_seconds;
+    time_t start = now - HISTORY_SPAN_SECONDS;
 
     char url[320];
     snprintf(url, sizeof(url),
              "%s/list_telemetry_data?device_eui=%s&measurement_id=%s&time_start=%lld&time_end=%lld&limit=%d",
              HOST, creds->device_eui, measurement_id,
-             (long long)start * 1000LL, (long long)now * 1000LL, limit);
+             (long long)start * 1000LL, (long long)now * 1000LL, HISTORY_LIMIT);
 
     char auth_header[256];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));

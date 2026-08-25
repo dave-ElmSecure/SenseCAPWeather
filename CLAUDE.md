@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Indicator firmware, the SenseCAP Poller daemon, the SenseCAP Weather Underground Publisher daemon, and the SenseCAP CWOP Publisher daemon (see below) have code so far. The Indicator firmware has been flashed to and verified on physical hardware (Wi-Fi, SenseCAP/Open-Meteo HTTPS fetches, the LVGL dashboard, and the 24h history chart all confirmed working) — see [indicator/README.md](indicator/README.md)'s "Status" and "Fixed after first hardware test" for what that surfaced, and its "Known issues" for the one open item (7d/30d history chart ranges show no data).
+The Apache implementation, the iOS app, the macOS app, the watchOS app, the SenseCAP Indicator firmware, the SenseCAP Poller daemon, the SenseCAP Weather Underground Publisher daemon, and the SenseCAP CWOP Publisher daemon (see below) have code so far. The Indicator firmware has been flashed to and verified on physical hardware (Wi-Fi, SenseCAP/Open-Meteo HTTPS fetches, the LVGL dashboard, and the 24h history chart all confirmed working) — see [indicator/README.md](indicator/README.md)'s "Status" and "Fixed after first hardware test" for what that surfaced. History charts show the last 24 hours only (no 7d/30d range picker — dropped after never working reliably on this device; see that README's "History is 24h only").
 
 ## Commands (Apache implementation)
 

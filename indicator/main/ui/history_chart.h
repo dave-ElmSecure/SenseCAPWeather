@@ -4,10 +4,12 @@
 #include "lvgl.h"
 #include "../storage/credentials_store.h"
 
-// Full-screen line chart + range picker for one tile's history — mirrors
-// HistoryChartView.swift, minus the smoothing curve and per-user unit
-// selection (values render in SenseCAP's/Open-Meteo's own raw units, same
-// simplification format/unit_conversion.h's doc comment notes for tiles).
+// Full-screen line chart of the last 24 hours for one tile's history —
+// mirrors HistoryChartView.swift, minus the smoothing curve, the 7d/30d
+// range picker (see sensecap_client.h's fetch_history doc comment for why
+// it was dropped), and per-user unit selection (values render in
+// SenseCAP's/Open-Meteo's own raw units, same simplification
+// format/unit_conversion.h's doc comment notes for tiles).
 
 // Supplies the credentials/device-position this file needs to fetch data,
 // without every history_chart_show() call site having to pass them
@@ -19,7 +21,7 @@ void history_chart_set_context(const sensecap_credentials_t *creds, bool has_pos
 
 // Creates and loads a new full-screen chart for `measurement_id` (a real
 // SenseCAP measurement_id, or the "air_quality" sentinel — see tile.h),
-// defaulting to the 24h range, and kicks off an async fetch for it. The
+// showing the last 24 hours, and kicks off an async fetch for it. The
 // screen's back button (top-left) returns to the dashboard tileview.
 // Network fetches run on a dedicated FreeRTOS task and marshal their
 // result back onto the LVGL task via lv_async_call — LVGL objects must

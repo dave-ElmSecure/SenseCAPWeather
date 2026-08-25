@@ -20,15 +20,14 @@ connects, the device fetches real SenseCAP readings and Open-Meteo Air
 Quality data over HTTPS, the LVGL dashboard renders them, the screen is
 stable with no rendering artifacts, touch taps/swipes land accurately in
 the correct direction, tapping a tile's visible content opens its history
-chart, and the 24h range plots real data:
+chart, and the chart (fixed to the last 24 hours — see "History is 24h
+only" below) plots real data:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
 I app_main: refresh: updated 10 tile(s) + air quality
 I history_chart: chart: 96 point(s) plotted, raw value range [18.40, 27.30]
 ```
-**One known issue remains open: the 7d/30d history chart ranges show no
-data (24h works)** — see "Known issues" below; not yet diagnosed.
 
 Getting there surfaced a long string of real hardware-only bugs no
 amount of `idf.py build` could have caught — see "Fixed after first
@@ -115,10 +114,12 @@ In:
   `priority`), not a hardcoded fixed list.
 - 5-minute auto-refresh, matching SenseCAP's own update cadence (same
   reasoning as `DashboardView.swift`'s `autoRefreshTimer`).
-- Tap a tile for its history chart (24h/7d/30d range picker), mirroring
-  `HistoryChartView.swift` minus its Catmull-Rom smoothing curve and
-  per-user unit selection (values render in SenseCAP's/Open-Meteo's own
-  raw units — see `format/unit_conversion.h`'s doc comment).
+- Tap a tile for its history chart (last 24 hours only — no range
+  picker; see "History is 24h only" below), mirroring
+  `HistoryChartView.swift` minus its Catmull-Rom smoothing curve, its
+  7d/30d range options, and per-user unit selection (values render in
+  SenseCAP's/Open-Meteo's own raw units — see `format/unit_conversion.h`'s
+  doc comment).
 
 Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
@@ -364,8 +365,9 @@ showing no data:
     out the full refresh interval.
 
 After these three, the 24h history chart is confirmed working with real
-plotted data. **The 7d and 30d ranges are not** — see "Known issues"
-below.
+plotted data. It also used to offer 7d/30d ranges, but those never
+worked reliably and were removed rather than kept as broken, undiagnosed
+dead code — see "History is 24h only" below.
 
 A twelfth bug: **tapping a tile's visible content did nothing — only a
 tap landing in the narrow margin around it (which an accidental swipe
@@ -379,27 +381,31 @@ page. Fixed by attaching a second handler directly to the card (kept the
 page's own handler too, as a larger, more forgiving hit target around
 the card's edges) — see `tile_card_click_cb()` in `dashboard_tileview.c`.
 
-## Known issues
+## History is 24h only
 
-- **7d/30d history chart ranges show no data; 24h works.** Confirmed
-  working: 24h (`chart: 96 point(s) plotted, raw value range [...]`
-  logged and visually confirmed on-screen). Confirmed broken: switching
-  to 7d or 30d shows a blank graph. Not yet diagnosed — every attempt to
-  capture the device's serial log at the moment of tapping 7d/30d instead
-  caught only the unrelated 5-minute background dashboard refresh,
-  because timing a live capture window against an interactive step in a
-  remote debugging session didn't line up reliably; the failure itself
-  was never actually observed in a log. Worth checking first when picking
-  this back up: whether `sensecap_client_fetch_history()`'s 7d/30d
-  `limit` values (336/360) still fit `RESPONSE_BUF_SIZE` in practice
-  (24h's 288-point response measured ~23.7KB against a 40KB buffer — 30d
-  at 360 points measured ~29.6KB directly via the API, which should fit,
-  but hasn't been confirmed to fit *from the device itself*, where
-  available heap differs from a desktop test script); whether
-  `MAX_CHART_POINTS` (96) or `esp_http_client`'s 15s request timeout
-  interact badly with the larger payloads; and whether the range buttons
-  for 7d/30d specifically are even registering taps (never confirmed
-  either way) before assuming it's a fetch-side problem at all.
+History charts originally offered a 24h/7d/30d range picker, mirroring
+iOS's `HistoryChartView.swift`. 24h worked reliably on this device
+(`chart: 96 point(s) plotted, raw value range [...]` logged and visually
+confirmed on-screen); 7d and 30d consistently showed a blank graph and
+were never root-caused — every attempt to capture the device's serial
+log at the moment of tapping 7d/30d instead caught only the unrelated
+5-minute background dashboard refresh, because timing a live capture
+window against an interactive step in a remote debugging session didn't
+line up reliably, and the failure itself was never actually observed in
+a log. Rather than leave that as permanently broken, unreachable code,
+the 7d/30d ranges (range picker UI, the `sensecap_history_range_t` enum,
+and every `range` parameter threading through
+`sensecap_client_fetch_history()`/`air_quality_client_fetch_history()`)
+were removed outright — the app now always fetches and shows the last 24
+hours, which covers this screen's actual use case. If 7d/30d history is
+wanted again later, it would need to be rebuilt from scratch (and
+diagnosed properly on real hardware) rather than restored from this
+history — candidates worth checking first, per the last investigation:
+whether the larger 7d/30d responses actually fit in the device's
+available heap (not just measured against the live API from a desktop
+script), whether `MAX_CHART_POINTS` or `esp_http_client`'s 15s request
+timeout interact badly with larger payloads, and whether the range
+buttons were even registering taps at all.
 
 ## Layout
 
@@ -436,8 +442,8 @@ indicator/
     ui/
       dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page
       tile.c/.h                — one reading's tile content (label/value/icon)
-      history_chart.c/.h       — lv_chart line chart + range picker, mirrors
-                                  HistoryChartView.swift's range logic
+      history_chart.c/.h       — lv_chart line chart, fixed 24h window, mirrors
+                                  HistoryChartView.swift minus its range picker
 ```
 
 ## Next steps
@@ -448,9 +454,7 @@ touch responsive, no rendering artifacts, 24h history chart plotting real
 data (see "Fixed after first hardware test" above for how many rounds
 that took).
 
-1. **Diagnose the 7d/30d blank-chart issue** (see "Known issues") — the
-   next thing to pick up here.
-2. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
+1. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
    deliberate stub.
-3. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
+2. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
    Settings today.

@@ -29,13 +29,6 @@ typedef struct {
     double value;
 } sensecap_history_point_t;
 
-// Mirrors HistoryRange's presets in Reading.swift.
-typedef enum {
-    SENSECAP_HISTORY_RANGE_24H,
-    SENSECAP_HISTORY_RANGE_7D,
-    SENSECAP_HISTORY_RANGE_30D,
-} sensecap_history_range_t;
-
 // The station's own registered position/name — mirrors DeviceInfo.swift.
 typedef struct {
     bool has_position; // false (not an error) if SenseCAP has none on file
@@ -60,12 +53,15 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
                                                  size_t max_readings,
                                                  size_t *out_count);
 
-// Fetches history for one measurement over a preset range — mirrors
-// SenseCAPClient.fetchHistory(measurementID:range:). Points are written
-// ascending by time (points beyond max_points are dropped).
+// Fetches the last 24 hours of history for one measurement — mirrors
+// SenseCAPClient.fetchHistory(measurementID:range:) with its range fixed
+// to 24h (the 7d/30d presets it also offered were dropped here: they
+// never worked reliably on this device and 24h covers this screen's
+// actual use case — see indicator/README.md's "History is 24h only" for
+// why). Points are written ascending by time (points beyond max_points
+// are dropped).
 esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
-                                         sensecap_history_range_t range,
                                          sensecap_history_point_t *out_points,
                                          size_t max_points,
                                          size_t *out_count);

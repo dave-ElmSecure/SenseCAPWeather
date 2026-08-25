@@ -129,43 +129,25 @@ esp_err_t air_quality_client_fetch_current(double latitude, double longitude, ai
     return ESP_OK;
 }
 
-// span (seconds) / past_days per preset range — mirrors
-// AirQualityClient.swift's historyWindow(for:).
-static void history_window(sensecap_history_range_t range, long *span_seconds, int *past_days)
-{
-    switch (range) {
-    case SENSECAP_HISTORY_RANGE_24H:
-        *span_seconds = 24L * 3600L;
-        *past_days = 2;
-        break;
-    case SENSECAP_HISTORY_RANGE_7D:
-        *span_seconds = 7L * 24L * 3600L;
-        *past_days = 8;
-        break;
-    case SENSECAP_HISTORY_RANGE_30D:
-    default:
-        *span_seconds = 30L * 24L * 3600L;
-        *past_days = 31;
-        break;
-    }
-}
+// Fixed 24h lookback — this used to be one of three presets (24h/7d/30d,
+// mirroring AirQualityClient.swift's historyWindow(for:)), but 7d and 30d
+// never worked reliably on this device and were dropped rather than left
+// in as unreachable, undiagnosed dead code — see sensecap_client.h's
+// fetch_history doc comment and indicator/README.md's "History is 24h only".
+#define HISTORY_SPAN_SECONDS (24L * 3600L)
+#define HISTORY_PAST_DAYS 2
 
 esp_err_t air_quality_client_fetch_history(double latitude, double longitude,
-                                            sensecap_history_range_t range,
                                             sensecap_history_point_t *out_points,
                                             size_t max_points,
                                             size_t *out_count)
 {
     *out_count = 0;
 
-    long span_seconds;
-    int past_days;
-    history_window(range, &span_seconds, &past_days);
-
     char url[320];
     snprintf(url, sizeof(url),
              "%s?latitude=%f&longitude=%f&hourly=us_aqi&past_days=%d&forecast_days=1&timezone=UTC",
-             HOST, latitude, longitude, past_days);
+             HOST, latitude, longitude, HISTORY_PAST_DAYS);
 
     char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
     if (resp_buf == NULL) {
@@ -193,7 +175,7 @@ esp_err_t air_quality_client_fetch_history(double latitude, double longitude,
     }
 
     time_t now = time(NULL);
-    time_t start = now - span_seconds;
+    time_t start = now - HISTORY_SPAN_SECONDS;
 
     int count = cJSON_GetArraySize(times);
     int value_count = cJSON_GetArraySize(values);
