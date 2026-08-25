@@ -8,8 +8,26 @@
 
 CONFIG_IDF_TARGET="esp32s3"
 
+# CONFIG_SPIRAM_SPEED_120M (matching indicator_basis's nominal setting)
+# requires `SPIRAM_MODE_QUAD || IDF_EXPERIMENTAL_FEATURES` for our
+# Octal-mode PSRAM — without that dependency satisfied, it silently falls
+# back to 40MHz PSRAM with no error, no warning, which was a real,
+# reproduced-on-hardware bug (see indicator/README.md's "Fixed after
+# first hardware test" — PSRAM running at 1/3 the intended bandwidth is
+# very plausibly why the RGB panel's continuous DMA scan-out visibly
+# glitched). Enabling CONFIG_IDF_EXPERIMENTAL_FEATURES to unlock the full
+# 120M does satisfy that dependency, but then hits a genuine ESP-IDF v5.3.5
+# compiler bug: mspi_timing_tuning_configs.h has no
+# CORE_CLK_240M_MODULE_CLK_80M_STR_MODE table entry, which this specific
+# flash(80M)+PSRAM(120M octal, STR-mode-requiring) combination needs —
+# indicator_basis's own sdkconfig nominally requests the same 120M but its
+# *effective* flash config is internally inconsistent in a way that
+# happens to dodge this path; reproducing that exactly isn't worth
+# chasing. 80MHz is the safe middle ground: still 2x the accidental 40MHz
+# fallback's bandwidth, and SPIRAM_SPEED_80M has no such dependency to
+# trip over.
 CONFIG_SPIRAM=y
-CONFIG_SPIRAM_SPEED_120M=y
+CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
 CONFIG_SPIRAM_RODATA=y
@@ -37,6 +55,37 @@ CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_OFFSET=0x8000
 
 CONFIG_FREERTOS_HZ=1000
+
+# Which physical SenseCAP Indicator board/panel variant this is — pinned
+# explicitly (rather than left to fall out of whatever this project's
+# Kconfig.projbuild default happens to be) after actually testing the
+# other option (SCREEN_DX, "DaXian"/plain-RGB-no-init-chip) on real
+# hardware produced a black screen, confirming this hardware needs
+# SCREEN_GX's ST7701 SPI init sequence to display anything at all. Matches
+# indicator_basis's own already-verified sdkconfig exactly (D1 + GX) —
+# this project's screen-jumping bug (see "Fixed after first hardware
+# test") turned out to be unrelated to this choice, but it's worth
+# pinning explicitly now that it's been verified, rather than leaving it
+# to a Kconfig default that could silently change.
+CONFIG_LCD_BOARD_SENSECAP_INDICATOR_D1=y
+CONFIG_SENSECAP_INDICATOR_SCREEN_GX=y
+
+# The Indicator's LCD is RGB-parallel-interface (continuous DMA scan-out
+# from a dedicated frame buffer — nothing like a write-and-forget SPI
+# panel), so LVGL must draw into a double-buffered "direct mode" frame
+# buffer pair rather than flushing arbitrary small rectangles into
+# whatever's currently being scanned out live. Skipping this (this
+# project's original mistake) reads as UI elements visibly jumping around
+# on their own, with no touch involved — see main/board/display_init.c's
+# doc comment and indicator/README.md's "Fixed after first hardware test".
+CONFIG_LCD_AVOID_TEAR=y
+CONFIG_LCD_LVGL_DIRECT_MODE=y
+# bsp's own internal refresh-commit task cadence (see
+# components/bsp/src/peripherals/bsp_lcd.c's lcd_task) — pinned to match
+# indicator_basis's proven value rather than left at this Kconfig's own
+# default (40ms), for the same "don't silently drift from a verified
+# config" reasoning as the panel-variant pin below.
+CONFIG_LCD_TASK_REFRESH_TIME=10
 
 # LVGL — this app uses Montserrat 20 (tile titles) and 48 (tile values);
 # see main/ui/tile.c.

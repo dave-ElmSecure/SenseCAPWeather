@@ -4,8 +4,11 @@ A SenseCAP Indicator port of the iOS app's Dashboard: one reading per
 swipeable full-screen page, tap/swipe for a smoothed history chart,
 5-minute auto-refresh. Firmware for the
 [SenseCAP Indicator](https://wiki.seeedstudio.com/Sensor/SenseCAP/SenseCAP_Indicator/Get_started_with_SenseCAP_Indicator/)
-— dual MCU (ESP32-S3 running this app, RP2040 driving the display/touch
-controller), 3.95" 480×480 capacitive touchscreen, Wi-Fi + BLE, no battery
+— dual MCU (ESP32-S3 running this app and, per bsp's own board
+descriptor, also driving the LCD directly over its RGB-parallel
+interface — not proxied through the RP2040 the way this doc originally
+assumed; see `main/board/display_init.h`), 3.95" 480×480 capacitive
+touchscreen, Wi-Fi + BLE, no battery
 (USB-C powered only — a plugged-in wall/desk display, not a portable
 device). Like iOS/macOS/watchOS, it's an **independent** client of
 SenseCAP/Open-Meteo — no shared server, no code sharing with the other
@@ -14,18 +17,23 @@ targets, same duplicate-the-logic pattern already used across this repo
 
 **Status:** flashed to and verified on a physical Indicator — Wi-Fi
 connects, the device fetches real SenseCAP readings and Open-Meteo Air
-Quality data over HTTPS, and the LVGL dashboard renders them:
+Quality data over HTTPS, the LVGL dashboard renders them, the screen is
+stable with no rendering artifacts, and touch is responsive:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
 I app_main: refresh: updated 10 tile(s) + air quality
 ```
-Getting there surfaced two real hardware-only bugs no amount of `idf.py
-build` could have caught — see "Fixed after first hardware test" below;
-both are the kind of thing that only shows up once real HTTPS/TLS traffic
-and real concurrent tasks are actually running. One piece is still an
-explicit, logged stub rather than a guessed-at implementation (see
-"What's stubbed" below): real Wi-Fi station provisioning.
+Getting there surfaced a string of real hardware-only bugs no amount of
+`idf.py build` could have caught — see "Fixed after first hardware test"
+below for the full list (boot ordering, LVGL thread-safety, a stack
+overflow, an RGB-panel rendering mode, a PSRAM clock silently falling
+back 3x slower than intended, a Wi-Fi-stack init-ordering crash, and an
+iOS-side mDNS resolution issue). Each is the kind of thing that only
+shows up once real hardware, real HTTPS/TLS traffic, and real concurrent
+tasks are actually running. One piece is still an explicit, logged stub
+rather than a guessed-at implementation (see "What's stubbed" below):
+real Wi-Fi station provisioning.
 
 ## Toolchain
 
@@ -177,7 +185,7 @@ display/touch driver glue (adapted from `indicator_basis`'s
 
 ## Fixed after first hardware test
 
-Three real, hardware-only bugs surfaced getting from "builds clean" to
+Six real, hardware-only bugs surfaced getting from "builds clean" to
 "actually works" — none reproducible from source review or a clean build
 alone, each a lesson for anything else added to this project later:
 
@@ -217,8 +225,64 @@ alone, each a lesson for anything else added to this project later:
    (`start_dashboard_task`, 8192-byte stack) that `start_dashboard()`
    just spawns, matching the stack size `refresh_task`/`history_chart.c`'s
    `fetch_task` already used for the same reason.
+4. **The RGB panel needs double-buffered "direct mode," not simple
+   partial flushes — necessary, but not the whole story (see bug 6).**
+   The Indicator's LCD is RGB-parallel-interface — confirmed from bsp's
+   own `board_res_desc_t` (`LCD_IFACE_RGB`, real `GPIO_LCD_DATA0-15`/
+   `HSYNC`/`VSYNC`/`DE`/`PCLK` pins), not proxied through the RP2040 the
+   way this file originally (and wrongly) assumed from an unverified
+   external source. An RGB interface means the hardware continuously
+   DMA-scans a dedicated frame buffer to the physical screen at all times
+   — nothing like an SPI/8080 panel that just holds whatever was last
+   written — so `display_init.c`'s original single-buffer partial-flush
+   approach (skipping `CONFIG_LCD_AVOID_TEAR`/`CONFIG_LCD_LVGL_DIRECT_MODE`
+   as an "unnecessary simplification for a slow-updating dashboard") had
+   every LVGL flush racing the live scan-out of the same memory. Fixed by
+   porting `indicator_basis`'s exact direct-mode approach: the two real
+   hardware frame buffers from `bsp_lcd_get_frame_buffer()`, LVGL's
+   `direct_mode` flag, and `direct_mode_copy_cb()` (an exact port of
+   their `lv_port_direct_mode_copy()`) to carry forward the parts of the
+   frame direct-mode doesn't redraw. Genuinely necessary — but UI
+   elements kept visibly jumping around the screen on their own even
+   after this fix, which turned out to be bug 6's doing, not this one's.
+5. **A missing Wi-Fi SSID crashed the app instead of just failing to
+   connect.** `wifi_connect()` returned early — before calling
+   `esp_netif_init()`/`esp_event_loop_create_default()` — whenever no
+   SSID was configured. But every other network call in this app (mDNS,
+   `esp_http_client`) runs unconditionally regardless of Wi-Fi state, and
+   none of them fail gracefully against a TCP/IP stack that was never
+   started: `assert failed: tcpip_send_msg_wait_sem ... (Invalid mbox)`,
+   reboot, repeat. Fixed by moving the unconditional network-stack
+   bring-up before the SSID check, so a missing SSID now just means no
+   AP connection (logged) rather than a crash loop.
+6. **The actual cause of the screen-jumping bug: PSRAM silently running
+   at a third of its intended speed.** `sdkconfig.defaults` requested
+   `CONFIG_SPIRAM_SPEED_120M`, but that Kconfig option has a quiet
+   `depends on SPIRAM_MODE_QUAD || IDF_EXPERIMENTAL_FEATURES` — this
+   board's PSRAM is Octal mode, and `IDF_EXPERIMENTAL_FEATURES` was never
+   set, so Kconfig silently fell back to 40MHz PSRAM with no error and no
+   warning. For an RGB panel doing continuous DMA scan-out from that same
+   memory, running its bandwidth at a third of intended is exactly the
+   kind of thing that shows up as visible, continuous screen corruption —
+   which is what "jumping" actually was, independent of touch (confirmed
+   by disabling the touch indev entirely and still seeing it) and
+   independent of the direct-mode fix above (confirmed by flashing
+   Seeed's own unmodified `indicator_basis` reference firmware to this
+   same physical unit and seeing it run perfectly clean, which also ruled
+   out any hardware fault). Found by diffing this project's actual
+   effective `sdkconfig` against `indicator_basis`'s line-by-line rather
+   than continuing to guess. Enabling `IDF_EXPERIMENTAL_FEATURES` to get
+   the full 120MHz hits a separate, genuine ESP-IDF v5.3.5 compiler bug
+   (a missing `CORE_CLK_240M_MODULE_CLK_80M_STR_MODE` entry in
+   `mspi_timing_tuning_configs.h`) — not worth chasing exactly, so this
+   pins `CONFIG_SPIRAM_SPEED_80M` instead: still double the accidental
+   40MHz fallback, with no such dependency to trip over. (Touching the
+   screen making the jumping visibly worse, back when that seemed like a
+   real clue, is consistent with this cause too — any extra concurrent
+   activity competing for the same bandwidth-starved PSRAM bus would
+   worsen the contention.)
 
-A fourth bug surfaced on the iOS pairing side during the same session:
+A seventh bug surfaced on the iOS pairing side during the same session:
 `IndicatorProvisioningClient` originally built its request URL from
 `NetService.hostName` (an mDNS `.local` name) — `URLSession`'s resolver
 doesn't reliably resolve those the way `NetService`'s own
@@ -268,8 +332,12 @@ indicator/
 
 ## Next steps
 
-1. Flash to the physical Indicator and verify display/touch/network
-   actually work end to end — nothing above has run on real hardware yet.
-2. Wire in real Wi-Fi provisioning (see "What's stubbed").
-3. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
+Display/touch/network/pairing are all confirmed working end to end on
+physical hardware — stable dashboard, real tiles, real Air Quality data,
+touch responsive, no rendering artifacts (see "Fixed after first hardware
+test" above for how many rounds that took).
+
+1. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
+   deliberate stub.
+2. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
    Settings today.

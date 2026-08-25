@@ -4,26 +4,37 @@
 
 // Display/touch bring-up.
 //
-// The Indicator's screen and touch controller are driven by the RP2040,
-// not directly by the ESP32-S3 this app's code runs on; the two MCUs talk
-// over a link Seeed's board-support ("bsp") component already implements
-// (see components/bsp/src/boards/sensecap_indicator_board.c in
+// The LCD panel is driven directly by the ESP32-S3's own RGB-parallel LCD
+// peripheral (per bsp's own board_res_desc_t: LCD_IFACE_RGB, with real
+// GPIO_LCD_DATA0-15/HSYNC/VSYNC/DE/PCLK pins) — not proxied through the
+// RP2040 the way this file previously assumed (that assumption came from
+// an external, unverified source; the RP2040's actual role here wasn't
+// investigated further since it isn't needed for this fix). What that
+// RGB interface means in practice: the hardware continuously DMA-scans a
+// dedicated frame buffer to the physical screen at all times, unlike an
+// SPI/8080 panel that just holds whatever was last written — so LVGL
+// must render into a double-buffered "direct mode" pair (see
+// direct_mode_copy_cb() in the .c file) rather than flushing arbitrary
+// small rectangles into a single buffer, or writes race the live scan-out
+// and visibly corrupt (this app's own "elements jumping around the
+// screen with no touch involved" bug — see indicator/README.md's "Fixed
+// after first hardware test" for the full story of getting this wrong
+// once already). Seeed's board-support ("bsp") component (see
+// components/bsp/src/boards/sensecap_indicator_board.c in
 // https://github.com/Seeed-Solution/SenseCAP_Indicator_ESP32, referenced
 // by this project rather than reimplemented — see ../../CMakeLists.txt's
-// EXTRA_COMPONENT_DIRS). This file is this app's own LVGL "port" layer on
-// top of that component — display buffer, flush callback, touch indev —
-// adapted from that repo's examples/indicator_basis/main/lv_port.c to
-// this app's simpler needs (no direct-mode/tear-avoidance double
-// buffering: a slow-updating weather dashboard doesn't need it, and
-// skipping it means this file doesn't need bsp_lcd_get_frame_buffer()'s
-// RGB-panel-specific path).
+// EXTRA_COMPONENT_DIRS) implements the actual panel/touch/IO-expander
+// driving; this file is this app's own LVGL "port" layer on top of it —
+// display buffer, flush callback, touch indev — ported from that repo's
+// examples/indicator_basis/main/lv_port.c's CONFIG_LCD_LVGL_DIRECT_MODE
+// path specifically (not its simpler non-direct-mode branch, which is
+// for different, non-RGB-interface boards that same file also supports).
 //
-// Initializes bsp_board_init() (LCD panel, touch, IO expander, RP2040
-// reset sequencing — everything in the vendored bsp component), then
-// LVGL itself: display driver + draw buffer, touch input device, tick
-// timer, and the task that pumps lv_timer_handler(). Must succeed, and
-// must be called, before any lv_obj_create()/lv_scr_load() call
-// elsewhere in this app.
+// Initializes bsp_board_init() (LCD panel, touch, IO expander — everything
+// in the vendored bsp component), then LVGL itself: display driver + the
+// two hardware frame buffers, touch input device, tick timer, and the
+// task that pumps lv_timer_handler(). Must succeed, and must be called,
+// before any lv_obj_create()/lv_scr_load() call elsewhere in this app.
 esp_err_t display_init(void);
 
 // LVGL is not thread-safe: every LVGL call from any task other than the

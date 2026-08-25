@@ -96,22 +96,24 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
 
 // Blocks (up to 20s) until connected or out of retries.
 //
-// Deliberately does NOT abort the app on failure (unlike most of this
-// file's ESP_ERROR_CHECK calls) — a missing/wrong Wi-Fi config is a
-// day-one setup mistake, not a programmer error, and this app has
-// display/UI (and, once real provisioning exists, pairing) that should
-// still come up even with no network, the same way the dashboard's own
-// refresh_task already tolerates individual fetch failures.
+// Deliberately does NOT abort the app on a failed *connection* (unlike
+// most of this file's ESP_ERROR_CHECK calls) — a missing/wrong Wi-Fi
+// config is a day-one setup mistake, not a programmer error, and this
+// app has display/UI (and, once real provisioning exists, pairing) that
+// should still come up even with no network, the same way the
+// dashboard's own refresh_task already tolerates individual fetch
+// failures. But esp_netif_init()/esp_event_loop_create_default() (which
+// start the underlying TCP/IP task) run unconditionally, before the SSID
+// check below, regardless of whether a connection is even attempted —
+// skipping them on a missing SSID was this function's original bug:
+// every network call elsewhere in this app (mDNS, esp_http_client) still
+// runs unconditionally too, and calling any of them against a TCP/IP
+// stack that was never started doesn't fail gracefully, it hits
+// `assert failed: tcpip_send_msg_wait_sem ... (Invalid mbox)` and reboots
+// — reproduced on hardware, not a hypothetical (see indicator/README.md's
+// "Fixed after first hardware test").
 static esp_err_t wifi_connect(void)
 {
-    if (strlen(CONFIG_SENSECAP_WIFI_SSID) == 0) {
-        ESP_LOGE(TAG, "No Wi-Fi SSID configured — run `idf.py menuconfig`, "
-                       "open \"SenseCAP Weather Indicator Configuration\", "
-                       "set an SSID/password, then reflash. (Temporary "
-                       "bring-up path — see README.md's \"What's stubbed\".)");
-        return ESP_ERR_INVALID_STATE;
-    }
-
     s_wifi_event_group = xEventGroupCreate();
 
     ESP_ERROR_CHECK(esp_netif_init());
@@ -122,6 +124,18 @@ static esp_err_t wifi_connect(void)
     ESP_ERROR_CHECK(esp_wifi_init(&init_config));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL));
+
+    if (strlen(CONFIG_SENSECAP_WIFI_SSID) == 0) {
+        ESP_LOGE(TAG, "No Wi-Fi SSID configured — run `idf.py menuconfig`, "
+                       "open \"SenseCAP Weather Indicator Configuration\", "
+                       "set an SSID/password, then reflash. (Temporary "
+                       "bring-up path — see README.md's \"What's stubbed\".) "
+                       "TCP/IP stack is up regardless, so network calls "
+                       "elsewhere in this app will fail cleanly rather than "
+                       "crash — they just won't succeed without an AP to "
+                       "reach.");
+        return ESP_ERR_INVALID_STATE;
+    }
 
     wifi_config_t wifi_config = {0};
     strncpy((char *)wifi_config.sta.ssid, CONFIG_SENSECAP_WIFI_SSID, sizeof(wifi_config.sta.ssid) - 1);
