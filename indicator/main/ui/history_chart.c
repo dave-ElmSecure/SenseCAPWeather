@@ -27,6 +27,22 @@ static const char *AIR_QUALITY_ID = "air_quality"; // matches tile.c's sentinel
 // air_quality_client_fetch_history()'s own max_points parameter).
 #define MAX_CHART_POINTS 96
 
+// Number of Y-axis scale labels shown in the column to the left of the
+// chart — evenly spaced from the topmost (highest-value) label to the
+// bottommost (lowest-value) one, inclusive, matching how
+// LV_FLEX_ALIGN_SPACE_BETWEEN spaces them vertically (see
+// history_chart_show()). Fixed at 5 (highest, two intermediate values,
+// lowest); not user-configurable. Must match the size of the
+// s_axis_labels array below.
+#define AXIS_LABEL_COUNT 5
+
+// Width, in pixels, of the column reserved for Y-axis scale labels to
+// the left of the chart. Meaning/range: wide enough for a typical
+// "1234.5 unit"-shaped label at Montserrat 14pt without wrapping or
+// overflowing, on this device's 480px-wide screen; not
+// user-configurable.
+#define AXIS_COL_WIDTH 68
+
 // Credentials this file uses for its own sensecap_client_fetch_history()
 // calls — a copy set once via history_chart_set_context(), independent
 // of whatever app_main.c's s_credentials currently holds (so this file
@@ -63,14 +79,22 @@ static lv_chart_series_t *s_series = NULL;
 // The header label showing the current chart's title (a measurement
 // label, or "Air Quality"), or NULL when no chart screen exists.
 static lv_obj_t *s_title_label = NULL;
+// The Y-axis scale labels shown to the left of the chart, top to bottom
+// — s_axis_labels[0] is the topmost label (the highest plotted value),
+// s_axis_labels[AXIS_LABEL_COUNT - 1] is the bottommost (the lowest).
+// Created once (empty) in history_chart_show(); their text is
+// (re)computed by apply_result_cb() each time new data arrives, and
+// cleared to "" when a fetch returns no data. All NULL when no chart
+// screen exists.
+static lv_obj_t *s_axis_labels[AXIS_LABEL_COUNT];
 
 // The measurement_id (or AIR_QUALITY_ID) the currently-shown/most-recently-
 // requested chart is for — set at the top of history_chart_show(), at
 // most SENSECAP_MEASUREMENT_ID_MAX - 1 characters plus the NUL (longer
-// ids are truncated by the strncpy() call that sets it). Currently
-// write-only in practice (nothing reads it back), kept for future
-// features that might need to know "which chart is open" without
-// threading the id through separately.
+// ids are truncated by the strncpy() call that sets it). Read back by
+// apply_result_cb() to look up the right unit suffix for the Y-axis
+// scale labels (measurement_info_for()'s unit, or "" for the Air Quality
+// sentinel).
 static char s_current_measurement_id[SENSECAP_MEASUREMENT_ID_MAX];
 
 // Parameters handed from start_fetch() to fetch_task() across the task
@@ -107,8 +131,39 @@ void history_chart_set_context(const sensecap_credentials_t *creds, bool has_pos
     s_longitude = longitude;
 }
 
+// Formats one Y-axis scale label from a raw data value plus an optional
+// unit suffix. Same trailing-zero-trimming idea as tile.c's own
+// format_value_into() (duplicated rather than shared — matches this
+// repo's no-shared-code-between-files convention noted elsewhere in this
+// app), but always rounds to at most 1 decimal place (not tile.c's 2), to
+// keep the label narrow enough for AXIS_COL_WIDTH's fixed pixel budget.
+// out: caller-owned buffer the formatted, NUL-terminated string is
+// written into; must not be NULL, and must have room for at least
+// out_size bytes.
+// out_size: capacity of `out` in bytes, including room for the trailing
+// NUL. Every call site in this file passes a 16-byte buffer, comfortably
+// large enough for any real value/unit pair this screen plots.
+// value: the axis value to format; any finite double.
+// unit: NUL-terminated unit suffix to append after a space (e.g. "°C"),
+// or "" to omit the suffix entirely (used for the unitless Air Quality
+// axis, matching tile.c's plain "AQI %d" display). Must not be NULL.
+// Returns: nothing (void).
+static void format_axis_label(char *out, size_t out_size, double value, const char *unit)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.1f", value);
+    size_t len = strlen(buf);
+    while (len > 0 && buf[len - 1] == '0') buf[--len] = '\0';
+    if (len > 0 && buf[len - 1] == '.') buf[--len] = '\0';
+    if (unit[0] != '\0') {
+        snprintf(out, out_size, "%s %s", buf, unit);
+    } else {
+        snprintf(out, out_size, "%s", buf);
+    }
+}
+
 // Runs on the LVGL task (marshaled via lv_async_call from fetch_task) —
-// safe to touch s_chart/s_series here.
+// safe to touch s_chart/s_series/s_axis_labels here.
 //
 // Raw SenseCAP/Open-Meteo values span wildly different magnitudes
 // depending on measurement — Barometric Pressure is in pascals (~100,000)
@@ -118,10 +173,10 @@ void history_chart_set_context(const sensecap_credentials_t *creds, bool has_pos
 // overflows the storage itself. Rather than special-case every
 // measurement's known unit range, every dataset here is normalized into
 // a fixed 0-1000 display range based on its own min/max, which works for
-// any measurement without per-type knowledge (the tradeoff, acceptable
-// for this screen's scope: no real Y-axis unit labels, same
-// no-per-user-unit-selection simplification format/unit_conversion.h's
-// doc comment already notes for tiles).
+// any measurement without per-type knowledge. The chart itself only ever
+// plots this normalized 0-1000 range internally — s_axis_labels (see
+// below) is what shows the real min/max span next to it, so the
+// normalization stays invisible to the person looking at the screen.
 //
 // user_data: the fetch_result_t* produced by fetch_task() and passed
 // through lv_async_call(); must not be NULL (fetch_task() always passes
@@ -159,9 +214,31 @@ static void apply_result_cb(void *user_data)
             lv_coord_t scaled = (lv_coord_t)(display_min + normalized * (display_max - display_min));
             lv_chart_set_next_value(s_chart, s_series, scaled);
         }
+
+        // s_axis_labels[0] sits at the top of its flex column (the
+        // highest value); the last entry sits at the bottom (the
+        // lowest) — see history_chart_show()'s LV_FLEX_ALIGN_SPACE_BETWEEN
+        // column layout, which spaces AXIS_LABEL_COUNT children evenly
+        // from top to bottom to match this same linear min-to-max span.
+        const char *unit = strcmp(s_current_measurement_id, AIR_QUALITY_ID) == 0
+                                ? ""
+                                : measurement_info_for(s_current_measurement_id)->unit;
+        for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
+            double fraction = (double)i / (AXIS_LABEL_COUNT - 1); // 0.0 (top) .. 1.0 (bottom)
+            double label_value = max_value - fraction * (max_value - min_value);
+            char label_text[16];
+            format_axis_label(label_text, sizeof(label_text), label_value, unit);
+            lv_label_set_text(s_axis_labels[i], label_text);
+        }
+
         ESP_LOGI(TAG, "chart: %u point(s) plotted, raw value range [%.2f, %.2f]",
                  (unsigned)result->count, min_value, max_value);
     } else {
+        // No data to show a scale for — clear any labels left over from
+        // a previous, different chart rather than showing stale numbers.
+        for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
+            lv_label_set_text(s_axis_labels[i], "");
+        }
         ESP_LOGW(TAG, "chart: fetch returned 0 points");
     }
 
@@ -269,8 +346,46 @@ void history_chart_show(const char *measurement_id)
     s_title_label = lv_label_create(header);
     lv_label_set_text(s_title_label, is_air_quality ? "Air Quality" : measurement_info_for(measurement_id)->label);
 
-    s_chart = lv_chart_create(s_screen);
-    lv_obj_set_size(s_chart, lv_pct(95), lv_pct(65));
+    // Row holding the Y-axis scale column on the left and the chart
+    // itself on the right — occupies the same footprint the chart alone
+    // used to (95% width, 65% height). "Don't worry about the x axis":
+    // this app only adds a Y-axis scale, per the request that introduced
+    // it — no x-axis (time) labels are added.
+    lv_obj_t *chart_row = lv_obj_create(s_screen);
+    lv_obj_set_size(chart_row, lv_pct(95), lv_pct(65));
+    lv_obj_set_style_pad_all(chart_row, 0, 0);
+    lv_obj_set_style_border_width(chart_row, 0, 0);
+    lv_obj_set_style_bg_opa(chart_row, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(chart_row, LV_FLEX_FLOW_ROW);
+    // LVGL v8's flex align enum has no "stretch" value — axis_col and
+    // s_chart each get an explicit lv_pct(100) height below instead, so
+    // they already fill chart_row's full height regardless of this
+    // cross-axis alignment choice; START is used here for no particular
+    // reason beyond it being the default.
+    lv_obj_set_flex_align(chart_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+    // Y-axis scale column: AXIS_LABEL_COUNT labels, evenly spaced from
+    // top (highest value) to bottom (lowest) via
+    // LV_FLEX_ALIGN_SPACE_BETWEEN — see apply_result_cb()'s doc comment
+    // for why this lines up with the chart's own linear min-to-max
+    // normalization. Text starts empty; apply_result_cb() fills it in
+    // once the first fetch completes.
+    lv_obj_t *axis_col = lv_obj_create(chart_row);
+    lv_obj_set_size(axis_col, AXIS_COL_WIDTH, lv_pct(100));
+    lv_obj_set_style_pad_all(axis_col, 2, 0);
+    lv_obj_set_style_border_width(axis_col, 0, 0);
+    lv_obj_set_style_bg_opa(axis_col, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(axis_col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(axis_col, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
+        s_axis_labels[i] = lv_label_create(axis_col);
+        lv_obj_set_style_text_font(s_axis_labels[i], &lv_font_montserrat_14, 0);
+        lv_label_set_text(s_axis_labels[i], "");
+    }
+
+    s_chart = lv_chart_create(chart_row);
+    lv_obj_set_flex_grow(s_chart, 1); // fills the width left over after axis_col's fixed width
+    lv_obj_set_height(s_chart, lv_pct(100));
     lv_chart_set_type(s_chart, LV_CHART_TYPE_LINE);
     lv_chart_set_update_mode(s_chart, LV_CHART_UPDATE_MODE_CIRCULAR);
     s_series = lv_chart_add_series(s_chart, lv_palette_main(LV_PALETTE_BLUE), LV_CHART_AXIS_PRIMARY_Y);

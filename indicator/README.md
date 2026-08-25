@@ -119,7 +119,9 @@ In:
   `HistoryChartView.swift` minus its Catmull-Rom smoothing curve, its
   7d/30d range options, and per-user unit selection (values render in
   SenseCAP's/Open-Meteo's own raw units — see `format/unit_conversion.h`'s
-  doc comment).
+  doc comment). A Y-axis scale (5 labels, real min-to-max value span,
+  unit included) is shown to the left of the chart; no X-axis (time)
+  scale is shown.
 
 Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
@@ -406,6 +408,24 @@ available heap (not just measured against the live API from a desktop
 script), whether `MAX_CHART_POINTS` or `esp_http_client`'s 15s request
 timeout interact badly with larger payloads, and whether the range
 buttons were even registering taps at all.
+
+## Y-axis scale
+
+History charts show a real-value Y-axis scale (5 labels, unit included)
+in a fixed-width column to the left of the plot — added because the
+chart originally had none (values were normalized for plotting but never
+surfaced back to the screen). The plot itself still normalizes every
+dataset into a fixed 0-1000 internal range based on its own fetched
+min/max (`ui/history_chart.c`'s `apply_result_cb()`) — necessary because
+raw values span wildly different magnitudes (Barometric Pressure in
+pascals, ~100,000, vs. AQI's 0-500) and LVGL's `lv_coord_t` is a 16-bit
+type by default (max ~32767), so plotting a raw pascal value would
+overflow the storage, not just render off-scale. The axis labels are
+computed from the same real min/max the normalization uses, evenly
+spaced top (highest) to bottom (lowest) via LVGL flex's
+`LV_FLEX_ALIGN_SPACE_BETWEEN` — so the labels always describe the actual
+data even though the plotted line itself never leaves its internal
+0-1000 space. No X-axis (time) scale was requested or added.
 
 ## Layout
 

@@ -9,7 +9,11 @@
 // range picker (see sensecap_client.h's fetch_history doc comment for why
 // it was dropped), and per-user unit selection (values render in
 // SenseCAP's/Open-Meteo's own raw units, same simplification
-// format/unit_conversion.h's doc comment notes for tiles).
+// format/unit_conversion.h's doc comment notes for tiles). A Y-axis scale
+// (5 labels, real min-to-max value span, unit included) is shown to the
+// left of the chart — see history_chart.c's apply_result_cb() doc
+// comment for how that's derived from the chart's internal 0-1000
+// normalized plot. No X-axis (time) scale is shown, by design.
 
 // Supplies the credentials/device-position this file needs to fetch data,
 // without every history_chart_show() call site having to pass them
