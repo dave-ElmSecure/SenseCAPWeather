@@ -18,23 +18,30 @@ targets, same duplicate-the-logic pattern already used across this repo
 **Status:** flashed to and verified on a physical Indicator — Wi-Fi
 connects, the device fetches real SenseCAP readings and Open-Meteo Air
 Quality data over HTTPS, the LVGL dashboard renders them, the screen is
-stable with no rendering artifacts, and touch taps/swipes land accurately
-in the correct direction:
+stable with no rendering artifacts, touch taps/swipes land accurately in
+the correct direction, and the 24h history chart plots real data:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
 I app_main: refresh: updated 10 tile(s) + air quality
+I history_chart: chart: 96 point(s) plotted, raw value range [18.40, 27.30]
 ```
-Getting there surfaced a string of real hardware-only bugs no amount of
-`idf.py build` could have caught — see "Fixed after first hardware test"
-below for the full list (boot ordering, LVGL thread-safety, a stack
-overflow, an RGB-panel rendering mode, a PSRAM clock silently falling
-back 3x slower than intended, a Wi-Fi-stack init-ordering crash, a
-mirrored touch X-axis, and an iOS-side mDNS resolution issue). Each is
-the kind of thing that only shows up once real hardware, real HTTPS/TLS
-traffic, and real concurrent tasks are actually running. One piece is
-still an explicit, logged stub rather than a guessed-at implementation
-(see "What's stubbed" below): real Wi-Fi station provisioning.
+**One known issue remains open: the 7d/30d history chart ranges show no
+data (24h works)** — see "Known issues" below; not yet diagnosed.
+
+Getting there surfaced a long string of real hardware-only bugs no
+amount of `idf.py build` could have caught — see "Fixed after first
+hardware test" below for the full list (boot ordering, LVGL
+thread-safety, a stack overflow, an RGB-panel rendering mode, a PSRAM
+clock silently falling back 3x slower than intended, a Wi-Fi-stack
+init-ordering crash, a mirrored touch axis on both X and Y, a missing NTP
+time sync, undersized response buffers, those buffers' own fix starving
+mbedTLS from scarce internal DRAM, and an iOS-side mDNS resolution
+issue). Each is the kind of thing that only shows up once real hardware,
+real HTTPS/TLS traffic, and real concurrent tasks are actually running.
+One piece is still an explicit, logged stub rather than a guessed-at
+implementation (see "What's stubbed" below): real Wi-Fi station
+provisioning.
 
 ## Toolchain
 
@@ -186,9 +193,10 @@ display/touch driver glue (adapted from `indicator_basis`'s
 
 ## Fixed after first hardware test
 
-Seven real, hardware-only bugs surfaced getting from "builds clean" to
-"actually works" — none reproducible from source review or a clean build
-alone, each a lesson for anything else added to this project later:
+Eleven real, hardware-only bugs surfaced across two rounds of hardware
+testing getting from "builds clean" to "actually works" — none
+reproducible from source review or a clean build alone, each a lesson
+for anything else added to this project later:
 
 1. **Every boot aborted before the screen ever lit up.** The first
    flashed build had `ESP_ERROR_CHECK(wifi_connect())` where
@@ -308,6 +316,73 @@ the network yet still fail to reach it. Fixed by resolving to the actual
 IPv4 address from `NetService.addresses` instead (see
 `DiscoveredIndicator.ipAddress`'s doc comment).
 
+Three more surfaced in a later session debugging the history chart
+showing no data:
+
+9. **No NTP time sync, ever.** ESP32 has no real-time clock backed by a
+   real clock source until something sets it — without a sync,
+   `time(NULL)` just counts seconds since boot. `net/sensecap_client.c`'s
+   `fetch_history()` computes `time_start`/`time_end` from it, so every
+   request sent SenseCAP a nonsensical window — rejected outright
+   ("Request parameters are invalid", confirmed via added logging).
+   `net/air_quality_client.c`'s `fetch_history()` didn't even get a
+   server error — it silently filtered out every real (year-2020s) point
+   because they all sorted after its own bogus "now". Fixed by syncing
+   over NTP (`esp_netif_sntp_init`/`_sync_wait`) right after Wi-Fi
+   connects, in a new `sync_time()` in `app_main.c`.
+10. **Response buffers too small for real history payloads.** A real
+    measured 24h/limit=288 SenseCAP response ran ~23.7KB and a 30d/
+    limit=360 response ~29.6KB (Open-Meteo's 30d air-quality history ran
+    ~17.3KB) — all well past `sensecap_client.c`/`air_quality_client.c`'s
+    original 12KB/16KB `RESPONSE_BUF_SIZE`s. The response was silently
+    truncated mid-JSON, `cJSON_Parse` failed, and the chart showed no
+    data with no obvious cause until `fetch_history()`'s own
+    truncation-detection logging was added. Fixed by measuring real
+    response sizes directly (via `curl`-equivalent test calls against the
+    live API with real credentials) and sizing both buffers with
+    headroom (40KB/24KB) instead of guessing.
+11. **That fix's own side effect: enlarging those buffers as `static`
+    arrays starved mbedTLS.** A plain `static char buf[N]` lands in
+    scarce internal DRAM by default, not the 8MB of PSRAM — at the sizes
+    bug 10 needed, that pushed ~64KB total into internal DRAM, which then
+    intermittently starved mbedTLS's own TLS connection buffers for
+    whichever HTTPS request happened next. Reproduced on hardware as
+    `ESP_ERR_HTTP_CONNECT` on the dashboard's very first tile-populating
+    fetch — with no retry on that path, a single failure there left the
+    dashboard permanently empty (no tiles ever added) until the next
+    scheduled refresh 5 minutes later, which read as the device having
+    frozen on a blank white screen. Fixed by allocating both buffers from
+    PSRAM (`heap_caps_malloc(..., MALLOC_CAP_SPIRAM)`) per call instead
+    of as `static` arrays, and by giving `refresh_task()`'s first fetch a
+    short retry (3 attempts, 5s apart) so a one-off failure doesn't wait
+    out the full refresh interval.
+
+After these three, the 24h history chart is confirmed working with real
+plotted data. **The 7d and 30d ranges are not** — see "Known issues"
+below.
+
+## Known issues
+
+- **7d/30d history chart ranges show no data; 24h works.** Confirmed
+  working: 24h (`chart: 96 point(s) plotted, raw value range [...]`
+  logged and visually confirmed on-screen). Confirmed broken: switching
+  to 7d or 30d shows a blank graph. Not yet diagnosed — every attempt to
+  capture the device's serial log at the moment of tapping 7d/30d instead
+  caught only the unrelated 5-minute background dashboard refresh,
+  because timing a live capture window against an interactive step in a
+  remote debugging session didn't line up reliably; the failure itself
+  was never actually observed in a log. Worth checking first when picking
+  this back up: whether `sensecap_client_fetch_history()`'s 7d/30d
+  `limit` values (336/360) still fit `RESPONSE_BUF_SIZE` in practice
+  (24h's 288-point response measured ~23.7KB against a 40KB buffer — 30d
+  at 360 points measured ~29.6KB directly via the API, which should fit,
+  but hasn't been confirmed to fit *from the device itself*, where
+  available heap differs from a desktop test script); whether
+  `MAX_CHART_POINTS` (96) or `esp_http_client`'s 15s request timeout
+  interact badly with the larger payloads; and whether the range buttons
+  for 7d/30d specifically are even registering taps (never confirmed
+  either way) before assuming it's a fetch-side problem at all.
+
 ## Layout
 
 ```
@@ -351,10 +426,13 @@ indicator/
 
 Display/touch/network/pairing are all confirmed working end to end on
 physical hardware — stable dashboard, real tiles, real Air Quality data,
-touch responsive, no rendering artifacts (see "Fixed after first hardware
-test" above for how many rounds that took).
+touch responsive, no rendering artifacts, 24h history chart plotting real
+data (see "Fixed after first hardware test" above for how many rounds
+that took).
 
-1. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
+1. **Diagnose the 7d/30d blank-chart issue** (see "Known issues") — the
+   next thing to pick up here.
+2. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
    deliberate stub.
-2. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
+3. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
    Settings today.

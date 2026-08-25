@@ -24,6 +24,7 @@
 //      5-minute refresh timer.
 
 #include <string.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/timers.h"
@@ -31,6 +32,7 @@
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_event.h"
 #include "nvs_flash.h"
 #include "lvgl.h"
@@ -156,6 +158,20 @@ static esp_err_t wifi_connect(void)
     return ESP_FAIL;
 }
 
+// How many times to retry a failed fetch within one refresh_task() run,
+// and how long to wait between attempts. Exists because the very first
+// refresh (fired immediately after start_dashboard_task() creates the
+// tileview — see start_refresh()) can land before the network is fully
+// settled right after Wi-Fi association, even though the connection
+// itself reports connected — reproduced on hardware as
+// ESP_ERR_HTTP_CONNECT on that first attempt. Without a retry, that
+// single failure left the dashboard permanently empty (no tiles were
+// ever added) until the next scheduled refresh 5 minutes later — which
+// reads, to someone looking at the screen, as the device having frozen
+// on a blank white screen, not as "will recover shortly."
+#define REFRESH_RETRY_COUNT 3
+#define REFRESH_RETRY_DELAY_MS 5000
+
 // Fetches latest readings + Air Quality (if a position is on file) and
 // pushes them into the dashboard tileview. Runs on its own task (network
 // calls block), so the actual LVGL update is wrapped in
@@ -169,9 +185,19 @@ static void refresh_task(void *arg)
 
     static sensecap_reading_t readings[MAX_READINGS];
     size_t reading_count = 0;
-    esp_err_t err = sensecap_client_fetch_latest_readings(&s_credentials, readings, MAX_READINGS, &reading_count);
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 1; attempt <= REFRESH_RETRY_COUNT; attempt++) {
+        err = sensecap_client_fetch_latest_readings(&s_credentials, readings, MAX_READINGS, &reading_count);
+        if (err == ESP_OK) {
+            break;
+        }
+        ESP_LOGW(TAG, "refresh: fetch_latest_readings failed (attempt %d/%d): %s",
+                 attempt, REFRESH_RETRY_COUNT, esp_err_to_name(err));
+        if (attempt < REFRESH_RETRY_COUNT) {
+            vTaskDelay(pdMS_TO_TICKS(REFRESH_RETRY_DELAY_MS));
+        }
+    }
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "refresh: fetch_latest_readings failed: %s", esp_err_to_name(err));
         vTaskDelete(NULL);
         return;
     }
@@ -254,6 +280,50 @@ static void start_dashboard(void)
     xTaskCreate(start_dashboard_task, "start_dashboard", 8192, NULL, tskIDLE_PRIORITY + 5, NULL);
 }
 
+// Syncs the system clock over NTP — must happen after Wi-Fi connects,
+// before any code computes a "now" timestamp to send to a server or to
+// filter a fetched history series by. Without this, time(NULL) just
+// counts seconds since boot (ESP32 has no RTC backed by a real clock
+// source until something sets it), so every timestamp derived from it is
+// nonsense relative to the real calendar. This was a real,
+// reproduced-on-hardware bug, not a hypothetical: with no time sync,
+// net/sensecap_client.c's fetch_history() sent list_telemetry_data a
+// bogus time_start/time_end window, which SenseCAP correctly rejected
+// ("Request parameters are invalid"); net/air_quality_client.c's
+// fetch_history() didn't even get a server-side error — it silently
+// filtered every real (year-2020s) point out because they all sorted
+// after its own bogus "now". See indicator/README.md's "Fixed after
+// first hardware test".
+//
+// Blocks up to 10s waiting for the first sync; a failure here is logged,
+// not fatal, same reasoning as a failed Wi-Fi connection — the dashboard
+// itself doesn't need real time (only the history chart's fetches do),
+// so there's no reason to hold up the rest of boot over it.
+static void sync_time(void)
+{
+    esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    esp_err_t err = esp_netif_sntp_init(&config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_netif_sntp_init failed: %s", esp_err_to_name(err));
+        return;
+    }
+
+    err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(10000));
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "NTP time sync did not complete within 10s (%s) — history chart "
+                       "fetches will fail until it does; will keep retrying in the background",
+                 esp_err_to_name(err));
+        return;
+    }
+
+    time_t now = time(NULL);
+    struct tm now_tm;
+    localtime_r(&now, &now_tm);
+    char now_str[32];
+    strftime(now_str, sizeof(now_str), "%Y-%m-%d %H:%M:%S", &now_tm);
+    ESP_LOGI(TAG, "NTP time sync complete: %s UTC", now_str);
+}
+
 // provisioning.c's completion callback — runs on the HTTP server's task,
 // not lvgl_task; safe to call start_dashboard() directly from here now
 // that it takes display_lvgl_lock() itself.
@@ -283,6 +353,8 @@ void app_main(void)
         ESP_LOGE(TAG, "continuing without Wi-Fi (%s) — network calls below will fail "
                        "until it's configured; see wifi_connect()'s doc comment",
                  esp_err_to_name(wifi_err));
+    } else {
+        sync_time();
     }
 
     if (credentials_store_has_credentials()) {

@@ -6,6 +6,7 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "mbedtls/base64.h"
 #include "cJSON.h"
 #include "http_time.h"
@@ -16,12 +17,25 @@ static const char *TAG = "sensecap_client";
 // SenseCAP Open API base URL — mirrors SenseCAPClient.swift's `host`.
 static const char *HOST = "https://sensecap.seeed.cc/openapi";
 
-// Response bodies are read fully into RAM (no streaming JSON parser here)
-// — 12KB comfortably covers view_latest_telemetry_data and view_devices;
-// list_telemetry_data is capped by the `limit` query param this client
-// always sends, chosen so its response also fits (see
-// history_range_query_params()).
-#define RESPONSE_BUF_SIZE 12288
+// Response bodies are read fully into RAM (no streaming JSON parser here).
+// view_latest_telemetry_data/view_devices are small, but
+// list_telemetry_data's own {value, iso_timestamp} pairs add up fast — a
+// real measured 24h/limit=288 response ran ~23.7KB and a 30d/limit=360
+// response ~29.6KB, both well past this buffer's original 12KB (a real,
+// reproduced bug: response silently truncated mid-JSON, cJSON_Parse
+// failed, chart showed no data with no obvious error until
+// fetch_history()'s own truncation-detection logging was added — see
+// indicator/README.md's "Fixed after first hardware test"). Sized here
+// with real measured sizes plus headroom, not guessed.
+//
+// Allocated from PSRAM (MALLOC_CAP_SPIRAM) per call, not a `static`
+// array: a `static char[RESPONSE_BUF_SIZE]` lands in scarce internal
+// DRAM by default, and at this size competes directly with the internal
+// DRAM mbedTLS's own TLS buffers need for the *next* HTTPS connection
+// shortly after — reproduced on hardware as that next connection failing
+// outright with ESP_ERR_HTTP_CONNECT once this buffer grew past 12KB
+// (see indicator/README.md's "Fixed after first hardware test").
+#define RESPONSE_BUF_SIZE 40960
 
 typedef struct {
     char *buf;
@@ -115,13 +129,20 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
     char auth_header[256];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
-    static char resp_buf[RESPONSE_BUF_SIZE];
-    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, sizeof(resp_buf));
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, RESPONSE_BUF_SIZE);
     if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
         return err;
     }
 
     cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
     if (root == NULL) {
         ESP_LOGE(TAG, "malformed JSON from view_latest_telemetry_data");
         return ESP_ERR_INVALID_RESPONSE;
@@ -215,18 +236,38 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
     char auth_header[256];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
-    static char resp_buf[RESPONSE_BUF_SIZE];
-    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, sizeof(resp_buf));
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_request(url, auth_header, NULL, resp_buf, RESPONSE_BUF_SIZE);
     if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
         return err;
     }
 
+    size_t resp_len = strlen(resp_buf);
     cJSON *root = cJSON_Parse(resp_buf);
     if (root == NULL) {
+        // Most likely cause: resp_len == RESPONSE_BUF_SIZE - 1, i.e. the
+        // response was truncated by RESPONSE_BUF_SIZE mid-JSON — a full
+        // 24h/7d/30d history response can be large. Logged explicitly
+        // (unlike a plain ESP_ERR_INVALID_RESPONSE) so this is diagnosable
+        // from the field rather than guessed at.
+        ESP_LOGE(TAG, "malformed JSON from list_telemetry_data (measurement_id=%s, response %u/%u bytes%s)",
+                 measurement_id, (unsigned)resp_len, (unsigned)RESPONSE_BUF_SIZE,
+                 resp_len >= (size_t)RESPONSE_BUF_SIZE - 1 ? ", likely truncated" : "");
+        heap_caps_free(resp_buf);
         return ESP_ERR_INVALID_RESPONSE;
     }
+    heap_caps_free(resp_buf);
     const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
     if (!cJSON_IsString(code) || strcmp(code->valuestring, "0") != 0) {
+        const cJSON *msg = cJSON_GetObjectItemCaseSensitive(root, "msg");
+        ESP_LOGE(TAG, "SenseCAP API error for list_telemetry_data (measurement_id=%s): %s",
+                 measurement_id, cJSON_IsString(msg) ? msg->valuestring : "(no message)");
         cJSON_Delete(root);
         return ESP_ERR_INVALID_RESPONSE;
     }
@@ -285,13 +326,20 @@ esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds,
     char auth_header[256];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
-    static char resp_buf[RESPONSE_BUF_SIZE];
-    esp_err_t err = perform_request(url, auth_header, post_body, resp_buf, sizeof(resp_buf));
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_request(url, auth_header, post_body, resp_buf, RESPONSE_BUF_SIZE);
     if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
         return err;
     }
 
     cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
     if (root == NULL) {
         return ESP_ERR_INVALID_RESPONSE;
     }

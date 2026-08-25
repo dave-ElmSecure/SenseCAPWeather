@@ -5,6 +5,7 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "cJSON.h"
 #include "http_time.h"
 
@@ -13,7 +14,15 @@ static const char *TAG = "air_quality_client";
 // Mirrors AirQualityClient.swift's `host`.
 static const char *HOST = "https://air-quality-api.open-meteo.com/v1/air-quality";
 
-#define RESPONSE_BUF_SIZE 16384 // hourly history responses run larger than SenseCAP's
+// A real measured 30d/past_days=31 hourly history response ran ~17.3KB —
+// just over this buffer's original 16KB (same class of truncation bug as
+// sensecap_client.c's RESPONSE_BUF_SIZE — see its doc comment). Sized
+// with real measured size plus headroom, not guessed. Allocated from
+// PSRAM per call rather than a `static` array for the same reason
+// documented on sensecap_client.c's RESPONSE_BUF_SIZE — a `static`
+// buffer this size in internal DRAM starved mbedTLS's own connection
+// buffers for whichever HTTPS request happened next.
+#define RESPONSE_BUF_SIZE 24576
 
 typedef struct {
     char *buf;
@@ -79,13 +88,20 @@ esp_err_t air_quality_client_fetch_current(double latitude, double longitude, ai
     char url[256];
     snprintf(url, sizeof(url), "%s?latitude=%f&longitude=%f&current=us_aqi,pm2_5,pm10", HOST, latitude, longitude);
 
-    static char resp_buf[RESPONSE_BUF_SIZE];
-    esp_err_t err = perform_get(url, resp_buf, sizeof(resp_buf));
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_get(url, resp_buf, RESPONSE_BUF_SIZE);
     if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
         return err;
     }
 
     cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
     if (root == NULL) {
         return ESP_ERR_INVALID_RESPONSE;
     }
@@ -151,13 +167,20 @@ esp_err_t air_quality_client_fetch_history(double latitude, double longitude,
              "%s?latitude=%f&longitude=%f&hourly=us_aqi&past_days=%d&forecast_days=1&timezone=UTC",
              HOST, latitude, longitude, past_days);
 
-    static char resp_buf[RESPONSE_BUF_SIZE];
-    esp_err_t err = perform_get(url, resp_buf, sizeof(resp_buf));
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_get(url, resp_buf, RESPONSE_BUF_SIZE);
     if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
         return err;
     }
 
     cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
     if (root == NULL) {
         return ESP_ERR_INVALID_RESPONSE;
     }

@@ -49,17 +49,56 @@ void history_chart_set_context(const sensecap_credentials_t *creds, bool has_pos
 
 // Runs on the LVGL task (marshaled via lv_async_call from fetch_task) —
 // safe to touch s_chart/s_series here.
+//
+// Raw SenseCAP/Open-Meteo values span wildly different magnitudes
+// depending on measurement — Barometric Pressure is in pascals (~100,000)
+// and AQI runs 0-500, while LVGL's chart defaults to a 0-100 Y-range and
+// `lv_coord_t` is a 16-bit type by default (max ~32767) — casting a raw
+// pascal value straight into it doesn't just render off-scale, it
+// overflows the storage itself. Rather than special-case every
+// measurement's known unit range, every dataset here is normalized into
+// a fixed 0-1000 display range based on its own min/max, which works for
+// any measurement without per-type knowledge (the tradeoff, acceptable
+// for this screen's scope: no real Y-axis unit labels, same
+// no-per-user-unit-selection simplification format/unit_conversion.h's
+// doc comment already notes for tiles).
 static void apply_result_cb(void *user_data)
 {
     fetch_result_t *result = (fetch_result_t *)user_data;
 
     lv_chart_set_point_count(s_chart, result->count > 0 ? result->count : 1);
     lv_chart_set_all_value(s_chart, s_series, LV_CHART_POINT_NONE);
-    for (size_t i = 0; i < result->count; i++) {
-        lv_chart_set_next_value(s_chart, s_series, (lv_coord_t)result->points[i].value);
-    }
-    lv_chart_refresh(s_chart);
 
+    if (result->count > 0) {
+        double min_value = result->points[0].value;
+        double max_value = result->points[0].value;
+        for (size_t i = 1; i < result->count; i++) {
+            if (result->points[i].value < min_value) min_value = result->points[i].value;
+            if (result->points[i].value > max_value) max_value = result->points[i].value;
+        }
+        if (max_value <= min_value) {
+            // All points equal (or only one point) — pad symmetrically so
+            // the range below isn't degenerate (zero-width).
+            min_value -= 1;
+            max_value += 1;
+        }
+
+        const lv_coord_t display_min = 0;
+        const lv_coord_t display_max = 1000;
+        lv_chart_set_range(s_chart, LV_CHART_AXIS_PRIMARY_Y, display_min, display_max);
+
+        for (size_t i = 0; i < result->count; i++) {
+            double normalized = (result->points[i].value - min_value) / (max_value - min_value);
+            lv_coord_t scaled = (lv_coord_t)(display_min + normalized * (display_max - display_min));
+            lv_chart_set_next_value(s_chart, s_series, scaled);
+        }
+        ESP_LOGI(TAG, "chart: %u point(s) plotted, raw value range [%.2f, %.2f]",
+                 (unsigned)result->count, min_value, max_value);
+    } else {
+        ESP_LOGW(TAG, "chart: fetch returned 0 points");
+    }
+
+    lv_chart_refresh(s_chart);
     lv_mem_free(result);
 }
 
