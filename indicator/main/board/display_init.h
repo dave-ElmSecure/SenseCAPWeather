@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esp_err.h"
+#include "../storage/theme_store.h"
 
 // Display/touch bring-up.
 //
@@ -52,8 +53,8 @@ esp_err_t display_init(void);
 // Seeed's own lv_port.c's lv_port_sem_take()/lv_port_sem_give(), which
 // this file's boot-crash history (see README.md's "What's stubbed") is
 // exactly what happens when that's skipped: app_main.c's start_dashboard()
-// and refresh_task(), and history_chart.c's fetch_task(), all touch LVGL
-// objects from outside lvgl_task and must take this lock around doing so.
+// and refresh_task() touch LVGL objects from outside lvgl_task and must
+// take this lock around doing so.
 // Calls made from *inside* an LVGL event callback (touch handlers, an
 // lv_async_call callback) don't need it — those already run on lvgl_task,
 // inside the very lv_timer_handler() call this lock already covers.
@@ -71,3 +72,34 @@ void display_lvgl_lock(void);
 // (per FreeRTOS semaphore semantics) — every call site in this app
 // always pairs it with a preceding display_lvgl_lock().
 void display_lvgl_unlock(void);
+
+// Applies `theme` immediately, to every object already on screen as well
+// as any created afterward — the on-device analog to iOS's
+// AppTheme.swift being applied via WeatherStationApp.swift's
+// .preferredColorScheme(theme.colorScheme). Called once at boot (after
+// loading the saved/default theme from storage/theme_store.h — see
+// app_main.c) and again every time the user picks a different option on
+// ui/settings_screen.h's Appearance row.
+//
+// theme: APP_THEME_LIGHT or APP_THEME_DARK. Must be called after
+// display_init() has already registered the display driver (this
+// function calls lv_theme_default_init(), which needs a valid
+// lv_disp_t* — lv_disp_get_default() only returns one once
+// display_init() has run).
+// Returns: nothing (void). Must be called from the LVGL task, or with
+// display_lvgl_lock() held — like any other LVGL call from outside
+// lvgl_task, this one touches LVGL's global theme/style state and every
+// existing on-screen object.
+void display_set_theme(app_theme_t theme);
+
+// Returns the theme most recently applied via display_set_theme() —
+// lets ui/settings_screen.c sync its Appearance row's initial button
+// selection without needing its own separate NVS read.
+// Takes no arguments.
+// Returns: the current app_theme_t. Before the first display_set_theme()
+// call this boot, returns this file's own static default,
+// APP_THEME_LIGHT — callers that need the *saved* preference before
+// display_set_theme() has run should read storage/theme_store.h
+// directly instead (see app_main.c's boot sequence, which does exactly
+// that).
+app_theme_t display_get_theme(void);

@@ -63,7 +63,7 @@ static air_quality_reading_t s_cached_air_quality;
 static bool s_cached_has_air_quality = false;
 
 // LV_EVENT_CLICKED handler for the floating settings-gear button —
-// opens the Units preferences page.
+// opens the Settings page (Appearance/Temperature/Pressure/Wind Speed).
 // e: the LVGL click event; unused (this handler doesn't need any details
 // from it beyond the fact that a click happened).
 // Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback

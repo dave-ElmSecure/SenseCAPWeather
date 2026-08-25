@@ -113,15 +113,24 @@ In:
   Quality tile — same data-driven set as iOS (`Measurement.swift`'s `all`/
   `priority`), not a hardcoded fixed list.
 - 5-minute auto-refresh, matching SenseCAP's own update cadence (same
-  reasoning as `DashboardView.swift`'s `autoRefreshTimer`).
+  reasoning as `DashboardView.swift`'s `autoRefreshTimer`). Each refresh
+  also re-fetches every tile's 24h history into a background cache (see
+  "History is fetched continuously, not on tap" below) — history charts
+  never trigger a network fetch of their own.
 - Tap a tile for its history chart (last 24 hours only — no range
   picker; see "History is 24h only" below), mirroring
-  `HistoryChartView.swift` minus its Catmull-Rom smoothing curve, its
-  7d/30d range options, and per-user unit selection (values render in
-  SenseCAP's/Open-Meteo's own raw units — see `format/unit_conversion.h`'s
-  doc comment). A Y-axis scale (5 labels, real min-to-max value span,
-  unit included) is shown to the left of the chart; no X-axis (time)
-  scale is shown.
+  `HistoryChartView.swift` minus its Catmull-Rom smoothing curve and its
+  7d/30d range options. A Y-axis scale (5 labels, real min-to-max value
+  span, unit included) is shown to the left of the chart; no X-axis
+  (time) scale is shown.
+- On-device Settings page (gear icon, top-right of the dashboard —
+  `ui/settings_screen.c`) covering Appearance (Light/Dark — see
+  "Light/Dark appearance" below) and per-user display units for
+  Temperature/Pressure/Wind Speed (`format/unit_preferences.h`), applied
+  to both tiles and history chart Y-axis labels — the on-device
+  counterpart to iOS's Settings/Appearance/Units screens, flattened onto
+  one screen since this device's small option counts don't need iOS's
+  drill-down navigation.
 
 Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
@@ -416,16 +425,80 @@ in a fixed-width column to the left of the plot — added because the
 chart originally had none (values were normalized for plotting but never
 surfaced back to the screen). The plot itself still normalizes every
 dataset into a fixed 0-1000 internal range based on its own fetched
-min/max (`ui/history_chart.c`'s `apply_result_cb()`) — necessary because
-raw values span wildly different magnitudes (Barometric Pressure in
-pascals, ~100,000, vs. AQI's 0-500) and LVGL's `lv_coord_t` is a 16-bit
-type by default (max ~32767), so plotting a raw pascal value would
-overflow the storage, not just render off-scale. The axis labels are
-computed from the same real min/max the normalization uses, evenly
+min/max (`ui/history_chart.c`'s `apply_points_to_chart()`) — necessary
+because raw values span wildly different magnitudes (Barometric Pressure
+in pascals, ~100,000, vs. AQI's 0-500) and LVGL's `lv_coord_t` is a
+16-bit type by default (max ~32767), so plotting a raw pascal value
+would overflow the storage, not just render off-scale. The axis labels
+are computed from the same real min/max the normalization uses, evenly
 spaced top (highest) to bottom (lowest) via LVGL flex's
 `LV_FLEX_ALIGN_SPACE_BETWEEN` — so the labels always describe the actual
 data even though the plotted line itself never leaves its internal
 0-1000 space. No X-axis (time) scale was requested or added.
+
+## History is fetched continuously, not on tap
+
+Originally, tapping a tile kicked off a fresh SenseCAP/Open-Meteo fetch
+for that one measurement's 24h history, on its own dedicated FreeRTOS
+task, with the chart showing a blank plot until it completed. Requested
+directly: "Change the code so that history data is continuously fetched
+in the same way the tiles update. Tapping on a tile should display the
+latest fetched data without doing a new fetch." Now `net/history_cache.c`
+holds a PSRAM-backed cache (same PSRAM-not-static-DRAM reasoning as
+`net/sensecap_client.c`'s `RESPONSE_BUF_SIZE` — see "Fixed after first
+hardware test" above), keyed by measurement_id (plus the `"air_quality"`
+sentinel), refreshed by `app_main.c`'s `refresh_task()` right after it
+updates the dashboard tiles — same background task, same 5-minute
+cadence, sequentially fetching every currently-reported measurement's
+history plus Air Quality. `ui/history_chart.c`'s `history_chart_show()`
+is now a synchronous cache lookup: no task, no async hand-off, no
+network I/O, no loading state — the chart shows whatever's cached the
+instant it opens. A fetch failure for one measurement during a refresh
+cycle leaves that measurement's previously cached data in place rather
+than blanking it, so a single transient failure doesn't wipe out a chart
+that had real data a moment ago.
+
+## Display units (Temperature/Pressure/Wind Speed)
+
+On-device counterpart to iOS's Units settings page
+(`ios/WeatherStation/Views/SettingsView.swift`'s `UnitsSettingsView`) —
+`format/unit_preferences.h`/`storage/unit_preferences_store.h` hold the
+user's chosen unit per category (Celsius/Fahrenheit;
+inHg/mmHg/hPa; m/s/knots/mph/km-h/Smoots-per-Fortnight), defaulting to
+Fahrenheit/inHg/knots to match this app's original single-unit behavior
+exactly. Both `ui/tile.c` (dashboard tiles) and `ui/history_chart.c`
+(Y-axis labels) convert through the same `unit_preferences_apply()` call
+before formatting a value — since every conversion here is a linear
+scale and/or offset, the history chart's internal 0-1000 normalization
+(see "Y-axis scale" above) doesn't need to know or care which unit is
+selected; only the axis *labels* change. Selecting an option on
+`ui/settings_screen.c`'s Settings page takes effect immediately and
+persists to NVS; the dashboard behind that screen picks it up as soon as
+the screen is dismissed (`ui/dashboard_tileview.h`'s
+`dashboard_tileview_refresh_display()`, which redraws the cached
+last-fetched readings without a new network fetch).
+
+## Light/Dark appearance
+
+On-device counterpart to iOS's Appearance settings page
+(`ios/WeatherStation/Views/SettingsView.swift`'s
+`AppearanceSettingsView`/`AppTheme.swift`), minus its "System" option —
+this device has no OS-level appearance setting to defer to the way a
+phone does, so `storage/theme_store.h` only offers Light and Dark,
+defaulting to Light (this app's original, pre-this-feature appearance).
+`board/display_init.c`'s `display_set_theme()` applies a choice by
+re-running LVGL's built-in `lv_theme_default_init()` with the
+corresponding `dark` flag, assigning it via `lv_disp_set_theme()`, and
+then calling `lv_obj_report_style_change(NULL)` — that last call is
+required: `lv_disp_set_theme()` alone only affects objects created
+*after* the call, so without it, the dashboard (created once at boot and
+never recreated wholesale) and whichever screen is currently on top of
+it would keep their old-theme colors indefinitely. Applied once at boot
+(after loading the saved/default theme, before any screen is created)
+and again immediately on every tap of `ui/settings_screen.c`'s
+Appearance row — unlike the unit-selection rows, the effect is visible
+right there on the Settings screen itself, with no need to return to the
+dashboard first.
 
 ## Layout
 
@@ -449,21 +522,36 @@ indicator/
                                   SenseCAPClient.swift / _common.py's fetch_sensecap
       air_quality_client.c/.h  — Open-Meteo air-quality fetch — mirrors
                                   AirQualityClient.swift / _air_quality.py
+      history_cache.c/.h       — PSRAM-backed 24h-history cache, refreshed on the
+                                  same 5-minute cadence as the tiles (see "History
+                                  is fetched continuously, not on tap" above)
       provisioning.c/.h        — mDNS advertise + local credential-receive
                                   endpoint (see "Credential provisioning" above)
     storage/
       credentials_store.c/.h   — NVS wrapper for EUI/App ID/API Key —
                                   the analog to KeychainStore.swift
+      unit_preferences_store.c/.h — NVS wrapper for the Temperature/Pressure/
+                                  Wind Speed unit choices (see "Display units" above)
+      theme_store.c/.h         — NVS wrapper for the Light/Dark choice (see
+                                  "Light/Dark appearance" above)
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
       unit_conversion.c/.h     — °C<->°F, Pa<->mmHg/inHg, m/s<->knots/mph/kph —
                                   mirrors UnitConversion.swift / _weather_readings.py
+      unit_preferences.c/.h    — in-memory unit-preference cache + measurement-id-
+                                  aware apply logic — mirrors UnitPreferences.swift
+                                  + ReadingFormatter
     ui/
-      dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page
+      dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page, plus the
+                                  floating settings-gear button
       tile.c/.h                — one reading's tile content (label/value/icon)
       history_chart.c/.h       — lv_chart line chart, fixed 24h window, mirrors
-                                  HistoryChartView.swift minus its range picker
+                                  HistoryChartView.swift minus its range picker;
+                                  reads net/history_cache.h, never fetches itself
+      settings_screen.c/.h     — on-device Settings page: Appearance +
+                                  Temperature/Pressure/Wind Speed (see "Display
+                                  units" and "Light/Dark appearance" above)
 ```
 
 ## Next steps

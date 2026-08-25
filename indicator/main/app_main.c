@@ -4,14 +4,18 @@
 // tile) on a fixed cadence and keep the dashboard's tiles current.
 //
 // Boot sequence:
-//   1. nvs_flash_init() + credentials_store_init()
+//   1. nvs_flash_init() + credentials_store_init() +
+//      unit_preferences_store_init()/unit_preferences_init() +
+//      theme_store_init() + history_cache_init()
 //   2. display_init() — runs before Wi-Fi deliberately: this app has
 //      nothing else that can put anything on screen, so if step 3 below
 //      fails/hangs, the display should already be up rather than staying
 //      dark with no way to tell why (see the "beeps once, blank screen"
 //      failure this ordering fixes — display_init() never ran because
 //      the previous ordering's wifi_connect() stub aborted the whole app
-//      first via ESP_ERROR_CHECK).
+//      first via ESP_ERROR_CHECK). display_set_theme() with the saved
+//      (or default) appearance runs right after, so the first thing
+//      shown is already in the right theme.
 //   3. Wi-Fi station mode connect (see wifi_connect() below — a
 //      menuconfig-set-SSID bring-up stand-in, not real pairing yet; see
 //      its doc comment). A failure here is logged, not fatal.
@@ -41,6 +45,7 @@
 
 #include "storage/credentials_store.h"
 #include "storage/unit_preferences_store.h"
+#include "storage/theme_store.h"
 #include "format/unit_preferences.h"
 #include "net/sensecap_client.h"
 #include "net/air_quality_client.h"
@@ -529,6 +534,7 @@ void app_main(void)
     ESP_ERROR_CHECK(credentials_store_init());
     ESP_ERROR_CHECK(unit_preferences_store_init());
     unit_preferences_init(); // loads saved (or default) display units — see ui/settings_screen.h
+    ESP_ERROR_CHECK(theme_store_init());
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it
@@ -541,6 +547,20 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(display_init());
+
+    // Applies the saved (or default, Light) appearance — must come after
+    // display_init() (display_set_theme() needs the display driver
+    // already registered) and before any screen is created/loaded, so
+    // the very first thing the user sees is already in the right theme
+    // rather than flashing light-then-dark (or vice versa).
+    // display_lvgl_lock()/unlock() wraps this because app_main() runs on
+    // its own startup task, not lvgl_task (see display_init.h's doc
+    // comment on why every cross-task LVGL touch needs this).
+    app_theme_t saved_theme;
+    theme_store_load(&saved_theme);
+    display_lvgl_lock();
+    display_set_theme(saved_theme);
+    display_lvgl_unlock();
 
     esp_err_t wifi_err = wifi_connect();
     if (wifi_err != ESP_OK) {

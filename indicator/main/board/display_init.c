@@ -34,6 +34,13 @@ static lv_indev_drv_t s_indev_drv_tp;
 // display_lvgl_lock()'s doc comment in display_init.h.
 static SemaphoreHandle_t s_lvgl_mutex;
 
+// The theme most recently applied via display_set_theme() — see
+// display_get_theme()'s doc comment in display_init.h. Defaults to
+// APP_THEME_LIGHT (this app's original, pre-this-feature appearance)
+// until the first real display_set_theme() call, which app_main.c makes
+// during boot right after display_init() succeeds.
+static app_theme_t s_current_theme = APP_THEME_LIGHT;
+
 // This board's touch-coordinate transform and screen size, cached from
 // bsp_board_get_description() in display_init() for touchpad_read_cb()
 // to apply. board_res_desc_t's own TOUCH_PANEL_SWAP_XY/INVERSE_X/
@@ -395,4 +402,42 @@ esp_err_t display_init(void)
 
     xTaskCreate(lvgl_task, "lvgl_task", 4096 * 4, NULL, 5, NULL);
     return ESP_OK;
+}
+
+// See display_init.h for this function's full argument/return-value
+// contract.
+void display_set_theme(app_theme_t theme)
+{
+    bool dark = (theme == APP_THEME_DARK);
+
+    lv_disp_t *disp = lv_disp_get_default();
+    // lv_theme_default_init() reinitializes LVGL's own internal static
+    // theme object in place (it isn't a fresh heap allocation per call),
+    // so calling this repeatedly — once at boot, then again on every
+    // Appearance change — is cheap and doesn't leak. Primary/secondary
+    // colors both reuse the same blue palette the history chart's line
+    // series (ui/history_chart.c) already uses, for visual consistency;
+    // this app has no distinct second accent color to give it instead.
+    lv_theme_t *lvgl_theme =
+        lv_theme_default_init(disp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_BLUE), dark,
+                               LV_FONT_DEFAULT);
+    lv_disp_set_theme(disp, lvgl_theme);
+
+    // lv_disp_set_theme() alone only affects objects created *after*
+    // this call — LVGL computes and caches each object's style at
+    // creation time. Without this, the dashboard (created once at boot
+    // and never recreated wholesale — see ui/dashboard_tileview.c) and
+    // whichever screen is currently on top of it would keep their
+    // old-theme colors indefinitely. Passing NULL means "every object
+    // using any style," which is what a global theme swap needs.
+    lv_obj_report_style_change(NULL);
+
+    s_current_theme = dark ? APP_THEME_DARK : APP_THEME_LIGHT;
+}
+
+// See display_init.h for this function's full argument/return-value
+// contract.
+app_theme_t display_get_theme(void)
+{
+    return s_current_theme;
 }

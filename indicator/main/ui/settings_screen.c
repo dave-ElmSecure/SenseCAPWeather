@@ -2,7 +2,22 @@
 
 #include "lvgl.h"
 #include "dashboard_tileview.h"
+#include "../board/display_init.h"
+#include "../storage/theme_store.h"
 #include "../format/unit_preferences.h"
+
+// The two Appearance options, in the fixed order their buttons are
+// created in — index i's button corresponds to kAppearanceValues[i]/
+// kAppearanceLabels[i]. Light first since it's this app's own default
+// (matches its original, pre-this-feature appearance) — same
+// "declaration order, not alphabetical" reasoning as kTemperatureValues
+// below (there's no scrolling list here to alphabetize for).
+static const app_theme_t kAppearanceValues[] = {APP_THEME_LIGHT, APP_THEME_DARK};
+static const char *kAppearanceLabels[] = {"Light", "Dark"};
+// Number of Appearance options — always 2 (recomputed at compile time
+// via sizeof). Must match kAppearanceValues/kAppearanceLabels's length
+// and s_appearance_buttons's capacity.
+#define APPEARANCE_OPTION_COUNT (sizeof(kAppearanceValues) / sizeof(kAppearanceValues[0]))
 
 // The two Temperature options, in the fixed order their buttons are
 // created in — index i's button corresponds to kTemperatureValues[i]/
@@ -56,6 +71,7 @@ static lv_obj_t *s_previous_screen = NULL;
 // a clicked button back to its index into kXValues. Populated in
 // settings_screen_show(); stale (pointing at deleted objects) once
 // back_btn_cb() has torn down s_screen, but never read after that point.
+static lv_obj_t *s_appearance_buttons[APPEARANCE_OPTION_COUNT];
 static lv_obj_t *s_temperature_buttons[TEMPERATURE_OPTION_COUNT];
 static lv_obj_t *s_pressure_buttons[PRESSURE_OPTION_COUNT];
 static lv_obj_t *s_speed_buttons[SPEED_OPTION_COUNT];
@@ -103,6 +119,30 @@ static int find_button_index(lv_obj_t **buttons, size_t count, lv_obj_t *target)
         }
     }
     return -1;
+}
+
+// LV_EVENT_CLICKED handler for one Appearance option button — applies
+// the tapped theme immediately (display_set_theme() restyles every
+// object already on screen, including this settings screen itself, not
+// just future ones — see its own doc comment) and persists it, so unlike
+// the Temperature/Pressure/Wind Speed handlers below there's no need to
+// wait for Back to see the effect.
+// e: the LVGL click event; its target is the tapped button. Must not be
+// NULL, and its target must be one of s_appearance_buttons (always true
+// for events reaching this handler).
+// Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
+// signature.
+static void appearance_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_appearance_buttons, APPEARANCE_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return; // defensive — see find_button_index()'s doc comment
+    }
+    select_button(s_appearance_buttons, APPEARANCE_OPTION_COUNT, (size_t)index);
+
+    app_theme_t theme = kAppearanceValues[index];
+    display_set_theme(theme);
+    theme_store_save(theme);
 }
 
 // LV_EVENT_CLICKED handler for one Temperature option button — applies
@@ -239,8 +279,10 @@ void settings_screen_show(void)
     lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
 
     lv_obj_t *title_label = lv_label_create(header);
-    lv_label_set_text(title_label, "Units");
+    lv_label_set_text(title_label, "Settings");
 
+    add_category(s_screen, "Appearance", kAppearanceLabels, APPEARANCE_OPTION_COUNT, s_appearance_buttons,
+                 appearance_btn_cb);
     add_category(s_screen, "Temperature", kTemperatureLabels, TEMPERATURE_OPTION_COUNT, s_temperature_buttons,
                  temperature_btn_cb);
     add_category(s_screen, "Pressure", kPressureLabels, PRESSURE_OPTION_COUNT, s_pressure_buttons, pressure_btn_cb);
@@ -252,8 +294,18 @@ void settings_screen_show(void)
     // linear search per category (each *_VALUES array has at most 5
     // entries, so there's no reason for anything fancier); falls back to
     // index 0 if somehow not found, which shouldn't happen since every
-    // unit_preferences_t field only ever holds a value from its own enum,
-    // all of which appear in these arrays.
+    // unit_preferences_t/app_theme_t field only ever holds a value from
+    // its own enum, all of which appear in these arrays.
+    app_theme_t current_theme = display_get_theme();
+    size_t appearance_index = 0;
+    for (size_t i = 0; i < APPEARANCE_OPTION_COUNT; i++) {
+        if (kAppearanceValues[i] == current_theme) {
+            appearance_index = i;
+            break;
+        }
+    }
+    select_button(s_appearance_buttons, APPEARANCE_OPTION_COUNT, appearance_index);
+
     unit_preferences_t prefs = unit_preferences_get();
 
     size_t temperature_index = 0;
