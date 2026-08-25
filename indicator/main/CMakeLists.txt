@@ -2,15 +2,18 @@ idf_component_register(
     SRCS
         "app_main.c"
         "storage/credentials_store.c"
+        "storage/unit_preferences_store.c"
         "net/http_time.c"
         "net/sensecap_client.c"
         "net/air_quality_client.c"
         "net/provisioning.c"
         "format/measurement.c"
         "format/unit_conversion.c"
+        "format/unit_preferences.c"
         "ui/dashboard_tileview.c"
         "ui/tile.c"
         "ui/history_chart.c"
+        "ui/settings_screen.c"
         "board/display_init.c"
     INCLUDE_DIRS
         "."

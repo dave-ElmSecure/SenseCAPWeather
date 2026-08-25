@@ -5,10 +5,11 @@
 #include "../net/air_quality_client.h"
 
 // One reading's tile content — label, icon, formatted value — mirrors
-// TileView.swift, minus per-user unit selection (see
-// format/unit_conversion.h's doc comment: no on-device unit picker in
-// v1, so values render in SenseCAP's own raw unit, same as this app's
-// history_chart.h).
+// TileView.swift. Values are converted into the user's currently-selected
+// display unit (Temperature/Pressure/Wind Speed only — see
+// format/unit_preferences.h and ui/settings_screen.h); every other
+// measurement renders in SenseCAP's own raw unit, same as this app's
+// history_chart.h.
 //
 // Creates a tile as a child of `parent` (one lv_tileview page — see
 // ui/dashboard_tileview.h) showing `reading`'s current value. Returns the

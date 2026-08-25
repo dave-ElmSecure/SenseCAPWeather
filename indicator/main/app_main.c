@@ -38,6 +38,8 @@
 #include "lvgl.h"
 
 #include "storage/credentials_store.h"
+#include "storage/unit_preferences_store.h"
+#include "format/unit_preferences.h"
 #include "net/sensecap_client.h"
 #include "net/air_quality_client.h"
 #include "net/provisioning.h"
@@ -70,9 +72,13 @@ static const char *TAG = "app_main";
 // zero-initialized (all-empty strings) until credentials_store_load() or
 // on_provisioning_complete() populates it.
 static sensecap_credentials_t s_credentials;
-// The dashboard's lv_tileview object, or NULL before start_dashboard_task()
-// creates it. refresh_task() writes into this via
-// dashboard_tileview_update() on each refresh.
+// The dashboard's root screen object (see
+// dashboard_tileview_create()'s doc comment — it internally owns the
+// swipeable tileview and the floating settings button), or NULL before
+// start_dashboard_task() creates it. Only ever passed to lv_scr_load();
+// refresh_task() no longer needs to pass this to
+// dashboard_tileview_update() directly (that module now tracks its own
+// tileview internally — see ui/dashboard_tileview.h).
 static lv_obj_t *s_dashboard = NULL;
 // Whether the station has a registered SenseCAP position on file — set
 // once in start_dashboard_task() from sensecap_client_fetch_device_info(),
@@ -309,7 +315,7 @@ static void refresh_task(void *arg)
     }
 
     display_lvgl_lock();
-    dashboard_tileview_update(s_dashboard, readings, reading_count, &air_quality, have_air_quality);
+    dashboard_tileview_update(readings, reading_count, &air_quality, have_air_quality);
     display_lvgl_unlock();
     ESP_LOGI(TAG, "refresh: updated %u tile(s)%s", (unsigned)reading_count, have_air_quality ? " + air quality" : "");
     vTaskDelete(NULL);
@@ -499,6 +505,8 @@ void app_main(void)
 
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(credentials_store_init());
+    ESP_ERROR_CHECK(unit_preferences_store_init());
+    unit_preferences_init(); // loads saved (or default) display units — see ui/settings_screen.h
     ESP_ERROR_CHECK(display_init());
 
     esp_err_t wifi_err = wifi_connect();

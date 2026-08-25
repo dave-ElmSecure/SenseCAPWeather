@@ -12,35 +12,46 @@
 // a scrollable grid, tap a page to open its history chart
 // (ui/history_chart.h). Readings are data-driven (whatever SenseCAP
 // reports, ordered by format/measurement.h's measurement_priority_rank),
-// not a fixed tile list — same as iOS.
+// not a fixed tile list — same as iOS. A small settings-gear button
+// floats over the tileview's top-right corner (see ui/settings_screen.h)
+// — this module owns that overlay too, since it lives on the same root
+// screen object and must survive dashboard_tileview_update()'s tile
+// rebuilds, which this module also owns.
 
-// Creates the tileview as a new full-screen object (not yet loaded — call
-// lv_scr_load() or let app_main.c do it as part of the boot sequence).
+// Creates the dashboard's root screen object — a full-screen container
+// holding the swipeable tileview plus the floating settings button — and
+// returns it (not yet loaded — call lv_scr_load() or let app_main.c do
+// it as part of the boot sequence). The returned object is what
+// app_main.c should treat as "the dashboard screen"; the tileview itself
+// is this module's own internal state (not exposed), reached only
+// through dashboard_tileview_update()/dashboard_tileview_refresh_display()
+// below.
 // Takes no arguments.
-// Returns: the newly-created lv_tileview object (non-NULL barring LVGL's
-// own out-of-memory failure). Has no pages/tiles yet — call
+// Returns: the newly-created root screen object (non-NULL barring
+// LVGL's own out-of-memory failure). Has no reading tiles yet — call
 // dashboard_tileview_update() to populate it.
 lv_obj_t *dashboard_tileview_create(void);
 
 // Rebuilds every page from a fresh set of readings (called on each
 // 5-minute refresh and once after the first successful fetch — see
-// app_main.c). v1 simply clears and recreates all pages rather than
-// diffing/reusing them in place; a visible page position reset on refresh
-// is an acceptable rough edge for now (a future pass could track which
-// page the user is on and restore it after rebuilding, the way
-// DashboardView.swift's SwiftUI diffing does implicitly).
+// app_main.c), and remembers this data (measurement_id array, air
+// quality reading) so a later dashboard_tileview_refresh_display() call
+// can redraw the same tiles without needing a fresh fetch. v1 simply
+// clears and recreates all pages rather than diffing/reusing them in
+// place; a visible page position reset on refresh is an acceptable rough
+// edge for now (a future pass could track which page the user is on and
+// restore it after rebuilding, the way DashboardView.swift's SwiftUI
+// diffing does implicitly).
 //
-// tileview: the lv_tileview object previously returned by
-// dashboard_tileview_create(); must not be NULL. Its existing children
-// (from a previous call, if any) are deleted first.
 // readings: array of readings to display, one tile each; must not be
 // NULL if reading_count > 0. Order in this array doesn't matter — tiles
 // are re-sorted internally by format/measurement.h's
 // measurement_priority_rank().
 // reading_count: number of valid entries in `readings`. Valid range:
 // [0, 64] — indices beyond 64 are silently ignored (see this function's
-// internal `order[64]` sort-index array); a real device is expected to
-// report well under this many measurements.
+// internal `order[64]` sort-index array and reading cache, both sized
+// 64); a real device is expected to report well under this many
+// measurements.
 // air_quality: pointer to the current Air Quality reading to show as an
 // extra tile; may be NULL or point to unspecified data when
 // has_air_quality is false (this function doesn't read through it in
@@ -49,8 +60,24 @@ lv_obj_t *dashboard_tileview_create(void);
 // regular reading tiles (false when the station has no registered
 // position on file — see app_main.c's start_dashboard_task()).
 // Returns: nothing (void) — tiles are created directly as children of
-// `tileview`. Must be called from the LVGL task, or with
-// display_lvgl_lock() held (see board/display_init.h) — this function
-// creates/deletes LVGL objects directly, with no locking of its own.
-void dashboard_tileview_update(lv_obj_t *tileview, const sensecap_reading_t *readings, size_t reading_count,
+// this module's internal tileview object. Must be called from the LVGL
+// task, or with display_lvgl_lock() held (see board/display_init.h) —
+// this function creates/deletes LVGL objects directly, with no locking
+// of its own.
+void dashboard_tileview_update(const sensecap_reading_t *readings, size_t reading_count,
                                 const air_quality_reading_t *air_quality, bool has_air_quality);
+
+// Redraws the dashboard's tiles from the data most recently passed to
+// dashboard_tileview_update() — without a new SenseCAP/Open-Meteo fetch
+// — so a change made on ui/settings_screen.h's Units page (a display
+// unit selection) is reflected as soon as the user returns to the
+// dashboard, rather than waiting for the next 5-minute refresh.
+// Takes no arguments. Safe to call before any dashboard_tileview_update()
+// call has ever happened (e.g. Settings opened during the brief window
+// before the first successful fetch) — it just redraws zero tiles in
+// that case, since there's no cached data yet.
+// Returns: nothing (void). Same threading requirement as
+// dashboard_tileview_update() above (LVGL task, or display_lvgl_lock()
+// held) — ui/settings_screen.c's button handlers, which run inside an
+// LVGL event callback, satisfy this.
+void dashboard_tileview_refresh_display(void);

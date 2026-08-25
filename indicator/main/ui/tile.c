@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../format/measurement.h"
 #include "../format/unit_conversion.h"
+#include "../format/unit_preferences.h"
 
 // Per-tile state stashed in the container's user_data, freed on
 // LV_EVENT_DELETE — dashboard_tileview.c reads measurement_id back out of
@@ -139,8 +140,17 @@ lv_obj_t *tile_create(lv_obj_t *parent, const sensecap_reading_t *reading)
 void tile_update(lv_obj_t *tile, const sensecap_reading_t *reading)
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
+
+    // Converts into the user's currently-selected display unit for
+    // Temperature/Pressure/Wind Speed (see format/unit_preferences.h);
+    // every other measurement_id passes reading->value/unit through
+    // unchanged.
+    double display_value;
+    const char *display_unit;
+    unit_preferences_apply(reading->measurement_id, reading->value, reading->unit, &display_value, &display_unit);
+
     char text[48];
-    format_value_into(text, sizeof(text), reading->value, reading->unit);
+    format_value_into(text, sizeof(text), display_value, display_unit);
     lv_label_set_text(data->label_value, text);
 }
 

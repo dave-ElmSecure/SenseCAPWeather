@@ -5,15 +5,18 @@
 #include "../storage/credentials_store.h"
 
 // Full-screen line chart of the last 24 hours for one tile's history —
-// mirrors HistoryChartView.swift, minus the smoothing curve, the 7d/30d
-// range picker (see sensecap_client.h's fetch_history doc comment for why
-// it was dropped), and per-user unit selection (values render in
-// SenseCAP's/Open-Meteo's own raw units, same simplification
-// format/unit_conversion.h's doc comment notes for tiles). A Y-axis scale
-// (5 labels, real min-to-max value span, unit included) is shown to the
-// left of the chart — see history_chart.c's apply_result_cb() doc
-// comment for how that's derived from the chart's internal 0-1000
-// normalized plot. No X-axis (time) scale is shown, by design.
+// mirrors HistoryChartView.swift, minus the smoothing curve and the
+// 7d/30d range picker (see sensecap_client.h's fetch_history doc comment
+// for why it was dropped). The Y-axis scale's labels (5 of them, real
+// min-to-max value span) are converted into the user's currently-selected
+// display unit, same as ui/tile.h's tiles — see format/unit_preferences.h
+// and ui/settings_screen.h; every other measurement's axis renders in
+// SenseCAP's/Open-Meteo's own raw unit. See history_chart.c's
+// apply_result_cb() doc comment for how the labels are derived from the
+// chart's internal 0-1000 normalized plot (which itself is unaffected by
+// unit conversion — every conversion here is a linear scale/offset, so
+// the normalized curve's shape is identical regardless of display unit).
+// No X-axis (time) scale is shown, by design.
 
 // Supplies the credentials/device-position this file needs to fetch data,
 // without every history_chart_show() call site having to pass them

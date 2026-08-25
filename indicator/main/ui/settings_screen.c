@@ -1,0 +1,287 @@
+#include "settings_screen.h"
+
+#include "lvgl.h"
+#include "dashboard_tileview.h"
+#include "../format/unit_preferences.h"
+
+// The two Temperature options, in the fixed order their buttons are
+// created in — index i's button corresponds to kTemperatureValues[i]/
+// kTemperatureLabels[i]. Declaration order (Celsius before Fahrenheit),
+// not alphabetical — unlike iOS's Picker (see
+// LabeledUnit.allCasesSortedByLabel in UnitPreferences.swift), this
+// screen shows every option as a single row of buttons rather than a
+// scrolling list, so alphabetizing buys no browsing convenience and a
+// fixed logical order (raw SenseCAP unit first, then its conversions) is
+// clearer.
+static const unit_temperature_t kTemperatureValues[] = {UNIT_TEMPERATURE_CELSIUS, UNIT_TEMPERATURE_FAHRENHEIT};
+static const char *kTemperatureLabels[] = {"\xC2\xB0" "C", "\xC2\xB0" "F"};
+// Number of Temperature options — always 2 (recomputed at compile time
+// via sizeof). Must match kTemperatureValues/kTemperatureLabels's length
+// and s_temperature_buttons's capacity.
+#define TEMPERATURE_OPTION_COUNT (sizeof(kTemperatureValues) / sizeof(kTemperatureValues[0]))
+
+// The three Pressure options — see kTemperatureValues's doc comment for
+// the ordering rationale (inHg first since it's this app's own default,
+// not because of any alphabetical rule).
+static const unit_pressure_t kPressureValues[] = {UNIT_PRESSURE_INHG, UNIT_PRESSURE_MMHG, UNIT_PRESSURE_HPA};
+static const char *kPressureLabels[] = {"inHg", "mmHg", "hPa"};
+// Number of Pressure options — always 3 (recomputed at compile time via
+// sizeof). Must match kPressureValues/kPressureLabels's length and
+// s_pressure_buttons's capacity.
+#define PRESSURE_OPTION_COUNT (sizeof(kPressureValues) / sizeof(kPressureValues[0]))
+
+// The five Wind Speed options — see kTemperatureValues's doc comment for
+// the ordering rationale (m/s first as SenseCAP's own raw unit).
+static const unit_speed_t kSpeedValues[] = {UNIT_SPEED_MPS, UNIT_SPEED_KNOTS, UNIT_SPEED_MPH, UNIT_SPEED_KPH,
+                                             UNIT_SPEED_SMOOTS_PER_FORTNIGHT};
+static const char *kSpeedLabels[] = {"m/s", "kn", "mph", "km/h", "s/f"};
+// Number of Wind Speed options — always 5 (recomputed at compile time via
+// sizeof). Must match kSpeedValues/kSpeedLabels's length and
+// s_speed_buttons's capacity.
+#define SPEED_OPTION_COUNT (sizeof(kSpeedValues) / sizeof(kSpeedValues[0]))
+
+// The currently-shown full-screen settings object, or NULL when no
+// settings screen is currently displayed/being built. Created in
+// settings_screen_show(), deleted (asynchronously) in back_btn_cb().
+static lv_obj_t *s_screen = NULL;
+// The screen that was active before settings_screen_show() was called
+// (always the dashboard root — this screen is only ever opened from
+// there, via dashboard_tileview.c's settings button) — back_btn_cb()
+// reloads this on Back.
+static lv_obj_t *s_previous_screen = NULL;
+
+// The option buttons for each category, in the same order as their
+// corresponding kXValues/kXLabels arrays — used both to restyle the
+// selected one (LV_STATE_CHECKED) and, via linear search on tap, to map
+// a clicked button back to its index into kXValues. Populated in
+// settings_screen_show(); stale (pointing at deleted objects) once
+// back_btn_cb() has torn down s_screen, but never read after that point.
+static lv_obj_t *s_temperature_buttons[TEMPERATURE_OPTION_COUNT];
+static lv_obj_t *s_pressure_buttons[PRESSURE_OPTION_COUNT];
+static lv_obj_t *s_speed_buttons[SPEED_OPTION_COUNT];
+
+// Marks exactly one button in a category as selected (LV_STATE_CHECKED,
+// which this app's default LVGL theme renders with a distinct
+// background color), clearing that state on every other button in the
+// same category — implements single-selection ("radio button") behavior
+// without LVGL's LV_OBJ_FLAG_CHECKABLE auto-toggle (this function's own
+// unconditional add/clear on every call makes the end state correct
+// regardless of whatever toggle behavior, if any, ran before it).
+// buttons: array of this category's option buttons; must not be NULL,
+// and every element must be a valid, non-deleted lv_obj_t*.
+// count: number of valid entries in `buttons`. Valid range: > 0 (every
+// call site passes one of the fixed *_OPTION_COUNT constants above).
+// selected_index: which button to mark selected. Valid range:
+// [0, count - 1].
+// Returns: nothing (void).
+static void select_button(lv_obj_t **buttons, size_t count, size_t selected_index)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (i == selected_index) {
+            lv_obj_add_state(buttons[i], LV_STATE_CHECKED);
+        } else {
+            lv_obj_clear_state(buttons[i], LV_STATE_CHECKED);
+        }
+    }
+}
+
+// Finds the index of `target` within `buttons`, for mapping a click
+// event's target object back to "which option was this."
+// buttons: array to search; must not be NULL.
+// count: number of valid entries in `buttons`. Valid range: > 0.
+// target: the lv_obj_t* to search for (typically from
+// lv_event_get_target()); must not be NULL.
+// Returns: the index in [0, count - 1] where buttons[index] == target,
+// or -1 if `target` isn't in `buttons` at all (shouldn't happen for any
+// event this file's own click handlers receive, since they're only ever
+// attached to buttons that were also stored in one of these arrays).
+static int find_button_index(lv_obj_t **buttons, size_t count, lv_obj_t *target)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (buttons[i] == target) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+// LV_EVENT_CLICKED handler for one Temperature option button — applies
+// and persists the tapped option, then redraws the (currently hidden,
+// behind this screen) dashboard so it reflects the change as soon as the
+// user taps Back.
+// e: the LVGL click event; its target is the tapped button. Must not be
+// NULL, and its target must be one of s_temperature_buttons (always true
+// for events reaching this handler).
+// Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
+// signature.
+static void temperature_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_temperature_buttons, TEMPERATURE_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return; // defensive — see find_button_index()'s doc comment
+    }
+    select_button(s_temperature_buttons, TEMPERATURE_OPTION_COUNT, (size_t)index);
+
+    unit_preferences_t prefs = unit_preferences_get();
+    prefs.temperature = kTemperatureValues[index];
+    unit_preferences_set(&prefs);
+    dashboard_tileview_refresh_display();
+}
+
+// LV_EVENT_CLICKED handler for one Pressure option button — see
+// temperature_btn_cb()'s doc comment for the full behavior; identical
+// except for which category/array it acts on.
+static void pressure_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_pressure_buttons, PRESSURE_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return;
+    }
+    select_button(s_pressure_buttons, PRESSURE_OPTION_COUNT, (size_t)index);
+
+    unit_preferences_t prefs = unit_preferences_get();
+    prefs.pressure = kPressureValues[index];
+    unit_preferences_set(&prefs);
+    dashboard_tileview_refresh_display();
+}
+
+// LV_EVENT_CLICKED handler for one Wind Speed option button — see
+// temperature_btn_cb()'s doc comment for the full behavior; identical
+// except for which category/array it acts on.
+static void speed_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_speed_buttons, SPEED_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return;
+    }
+    select_button(s_speed_buttons, SPEED_OPTION_COUNT, (size_t)index);
+
+    unit_preferences_t prefs = unit_preferences_get();
+    prefs.speed = kSpeedValues[index];
+    unit_preferences_set(&prefs);
+    dashboard_tileview_refresh_display();
+}
+
+// LV_EVENT_CLICKED handler for the settings screen's "Back" button —
+// returns to the dashboard and deletes this screen. Structurally
+// identical to history_chart.c's own back_btn_cb() (this app's standard
+// pattern for a full-screen page reached from, and returning to, the
+// dashboard).
+// e: the LVGL click event; unused.
+// Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
+// signature.
+static void back_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_previous_screen != NULL) {
+        lv_scr_load(s_previous_screen);
+    }
+    lv_obj_t *to_delete = s_screen;
+    s_screen = NULL;
+    lv_obj_del_async(to_delete); // deferred: the screen we're deleting may still be mid-event-dispatch
+}
+
+// Creates one category's label + row of option buttons.
+// parent: the container these become children of; must not be NULL.
+// category_label: NUL-terminated section title (e.g. "Temperature");
+// must not be NULL.
+// option_labels: array of NUL-terminated button labels; must not be
+// NULL, and must have at least `option_count` entries.
+// option_count: number of options/buttons to create. Valid range: > 0.
+// buttons_out: caller-owned array this function fills with the created
+// button objects, in the same order as option_labels; must not be NULL,
+// and must have room for at least `option_count` entries.
+// click_cb: event callback to attach to every created button for
+// LV_EVENT_CLICKED; must not be NULL.
+// Returns: nothing (void).
+static void add_category(lv_obj_t *parent, const char *category_label, const char **option_labels,
+                          size_t option_count, lv_obj_t **buttons_out, lv_event_cb_t click_cb)
+{
+    lv_obj_t *section = lv_obj_create(parent);
+    lv_obj_set_size(section, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_border_width(section, 0, 0);
+    lv_obj_set_flex_flow(section, LV_FLEX_FLOW_COLUMN);
+
+    lv_obj_t *label = lv_label_create(section);
+    lv_label_set_text(label, category_label);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+
+    lv_obj_t *btn_row = lv_obj_create(section);
+    lv_obj_set_size(btn_row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_border_width(btn_row, 0, 0);
+    lv_obj_set_flex_flow(btn_row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(btn_row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    for (size_t i = 0; i < option_count; i++) {
+        lv_obj_t *btn = lv_btn_create(btn_row);
+        lv_label_set_text(lv_label_create(btn), option_labels[i]);
+        lv_obj_add_event_cb(btn, click_cb, LV_EVENT_CLICKED, NULL);
+        buttons_out[i] = btn;
+    }
+}
+
+// See settings_screen.h for this function's full contract.
+void settings_screen_show(void)
+{
+    s_previous_screen = lv_scr_act();
+
+    s_screen = lv_obj_create(NULL);
+    lv_obj_set_flex_flow(s_screen, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_screen, 12, 0);
+
+    lv_obj_t *header = lv_obj_create(s_screen);
+    lv_obj_set_size(header, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *back_btn = lv_btn_create(header);
+    lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
+
+    lv_obj_t *title_label = lv_label_create(header);
+    lv_label_set_text(title_label, "Units");
+
+    add_category(s_screen, "Temperature", kTemperatureLabels, TEMPERATURE_OPTION_COUNT, s_temperature_buttons,
+                 temperature_btn_cb);
+    add_category(s_screen, "Pressure", kPressureLabels, PRESSURE_OPTION_COUNT, s_pressure_buttons, pressure_btn_cb);
+    add_category(s_screen, "Wind Speed", kSpeedLabels, SPEED_OPTION_COUNT, s_speed_buttons, speed_btn_cb);
+
+    // Sync each category's button styling to the currently-saved
+    // preference — without this, a returning user would see no option
+    // highlighted (or the wrong one) until they tapped something. Plain
+    // linear search per category (each *_VALUES array has at most 5
+    // entries, so there's no reason for anything fancier); falls back to
+    // index 0 if somehow not found, which shouldn't happen since every
+    // unit_preferences_t field only ever holds a value from its own enum,
+    // all of which appear in these arrays.
+    unit_preferences_t prefs = unit_preferences_get();
+
+    size_t temperature_index = 0;
+    for (size_t i = 0; i < TEMPERATURE_OPTION_COUNT; i++) {
+        if (kTemperatureValues[i] == prefs.temperature) {
+            temperature_index = i;
+            break;
+        }
+    }
+    select_button(s_temperature_buttons, TEMPERATURE_OPTION_COUNT, temperature_index);
+
+    size_t pressure_index = 0;
+    for (size_t i = 0; i < PRESSURE_OPTION_COUNT; i++) {
+        if (kPressureValues[i] == prefs.pressure) {
+            pressure_index = i;
+            break;
+        }
+    }
+    select_button(s_pressure_buttons, PRESSURE_OPTION_COUNT, pressure_index);
+
+    size_t speed_index = 0;
+    for (size_t i = 0; i < SPEED_OPTION_COUNT; i++) {
+        if (kSpeedValues[i] == prefs.speed) {
+            speed_index = i;
+            break;
+        }
+    }
+    select_button(s_speed_buttons, SPEED_OPTION_COUNT, speed_index);
+
+    lv_scr_load(s_screen);
+}

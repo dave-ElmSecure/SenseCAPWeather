@@ -7,6 +7,7 @@
 #include "../net/sensecap_client.h"
 #include "../net/air_quality_client.h"
 #include "../format/measurement.h"
+#include "../format/unit_preferences.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -220,14 +221,29 @@ static void apply_result_cb(void *user_data)
         // lowest) — see history_chart_show()'s LV_FLEX_ALIGN_SPACE_BETWEEN
         // column layout, which spaces AXIS_LABEL_COUNT children evenly
         // from top to bottom to match this same linear min-to-max span.
-        const char *unit = strcmp(s_current_measurement_id, AIR_QUALITY_ID) == 0
-                                ? ""
-                                : measurement_info_for(s_current_measurement_id)->unit;
+        //
+        // Each raw label value is converted into the user's
+        // currently-selected display unit via unit_preferences_apply() —
+        // safe to do per-label (rather than converting min_value/
+        // max_value once up front) because every conversion it applies
+        // is a linear scale and/or offset, so converting first and
+        // interpolating after (or interpolating first and converting
+        // after, as done here) produce the same result.
+        // measurement_info_for(AIR_QUALITY_ID) hits its own generic
+        // fallback case (unrecognized id) and returns unit == "", so the
+        // Air Quality axis's fallback_unit comes out empty automatically
+        // without needing to special-case it here the way tile.c's
+        // sibling code doesn't need to either.
+        const char *fallback_unit = measurement_info_for(s_current_measurement_id)->unit;
         for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
             double fraction = (double)i / (AXIS_LABEL_COUNT - 1); // 0.0 (top) .. 1.0 (bottom)
-            double label_value = max_value - fraction * (max_value - min_value);
+            double raw_label_value = max_value - fraction * (max_value - min_value);
+            double display_value;
+            const char *display_unit;
+            unit_preferences_apply(s_current_measurement_id, raw_label_value, fallback_unit,
+                                    &display_value, &display_unit);
             char label_text[16];
-            format_axis_label(label_text, sizeof(label_text), label_value, unit);
+            format_axis_label(label_text, sizeof(label_text), display_value, display_unit);
             lv_label_set_text(s_axis_labels[i], label_text);
         }
 

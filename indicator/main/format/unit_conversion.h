@@ -2,10 +2,12 @@
 
 // Mirrors ios/WeatherStation/Formatting/UnitConversion.swift's constants
 // exactly, so a reading looks the same on the Indicator as everywhere
-// else. v1 has no on-device unit picker (see README.md's "Scope for v1")
-// — these are here so the tile/chart code has somewhere to call into once
-// one exists, using the same defaults iOS ships with (Fahrenheit, inHg,
-// knots — see UnitPreferenceKeys in UnitPreferences.swift).
+// else. Pure conversion math only — no measurement_id or user-preference
+// awareness here; format/unit_preferences.h is what actually decides
+// which of these to call for a given reading, based on the user's
+// on-device unit selection (see ui/settings_screen.h) or, before any
+// selection is ever made, the same defaults iOS ships with (Fahrenheit,
+// inHg, knots — see UnitPreferenceKeys in UnitPreferences.swift).
 
 // Converts a temperature from Celsius to Fahrenheit.
 // celsius: any finite double (no valid-range restriction — SenseCAP
