@@ -26,14 +26,28 @@ static void tile_delete_cb(lv_event_t *e)
     lv_mem_free(data);
 }
 
+// No explicit size/position here — the caller (dashboard_tileview.c)
+// places this as one cell of a 3x3 grid via lv_obj_set_grid_cell() with
+// LV_GRID_ALIGN_STRETCH, which sizes it to fill that cell automatically.
 static lv_obj_t *create_container(lv_obj_t *parent)
 {
     lv_obj_t *card = lv_obj_create(parent);
-    lv_obj_set_size(card, lv_pct(90), lv_pct(60));
-    lv_obj_center(card);
+    lv_obj_set_style_pad_all(card, 4, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     return card;
+}
+
+// Applied to label_title so a full measurement name ("Barometric
+// Pressure") wraps to two lines instead of overflowing a grid cell's
+// ~150px width the way it could get away with on the old one-tile-per-
+// screen layout's much larger cards.
+static void style_title_label(lv_obj_t *label)
+{
+    lv_obj_set_width(label, lv_pct(100));
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
 }
 
 static void format_value_into(char *out, size_t out_size, double value, const char *unit)
@@ -63,10 +77,10 @@ lv_obj_t *tile_create(lv_obj_t *parent, const sensecap_reading_t *reading)
     const char *symbol = measurement_lv_symbol(reading->measurement_id);
     data->label_title = lv_label_create(card);
     lv_label_set_text_fmt(data->label_title, "%s  %s", symbol, reading->label);
-    lv_obj_set_style_text_font(data->label_title, &lv_font_montserrat_20, 0);
+    style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
-    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
 
     lv_obj_set_user_data(card, data);
     lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);
@@ -93,10 +107,10 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
 
     data->label_title = lv_label_create(card);
     lv_label_set_text(data->label_title, LV_SYMBOL_WARNING "  Air Quality");
-    lv_obj_set_style_text_font(data->label_title, &lv_font_montserrat_20, 0);
+    style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
-    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
 
     lv_obj_set_user_data(card, data);
     lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);

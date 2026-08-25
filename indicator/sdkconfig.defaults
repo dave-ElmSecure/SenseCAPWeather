@@ -87,13 +87,13 @@ CONFIG_LCD_LVGL_DIRECT_MODE=y
 # config" reasoning as the panel-variant pin below.
 CONFIG_LCD_TASK_REFRESH_TIME=10
 
-# LVGL — this app uses Montserrat 20 (tile titles) and 48 (tile values);
-# see main/ui/tile.c.
+# LVGL — this app uses Montserrat 14 (tile titles, sized for a 3x3 grid
+# of tiles per screen) and 24 (tile values); see main/ui/tile.c.
 CONFIG_LV_MEM_CUSTOM=y
 CONFIG_LV_TXT_ENC_UTF8=y
 CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
-CONFIG_LV_FONT_MONTSERRAT_20=y
-CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_24=y
 
 # --- This app's own additions (not present in indicator_basis) ---
 

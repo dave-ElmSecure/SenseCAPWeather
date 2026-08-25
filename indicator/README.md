@@ -131,12 +131,17 @@ Out (can follow later, each as its own separate pass):
 
 ## Screen design
 
-480×480 is too small to show a scrollable grid of every tile at once the
-way iOS does — `ui/dashboard_tileview.c` uses LVGL's `lv_tileview` (a
-native swipeable-page container) instead: one reading full-screen per
-page, swipe left/right between them, tap to open that tile's chart page
-(`ui/history_chart.c`). Same underlying idea as iOS's tile grid, adapted
-to the smaller, touch-swipe-first screen rather than ported pixel-for-pixel.
+`ui/dashboard_tileview.c` shows a 3x3 grid of tiles per screen (LVGL's
+grid layout, one page of an `lv_tileview`), swiping left/right between
+pages of 9 — closer to iOS's own scrollable tile grid than this app's
+original one-tile-per-full-screen design (each page there held exactly
+one reading; see the "Fixed after first hardware test" bug list below
+for one real gotcha that design change surfaced: a page can no longer
+have "the" single tap target once it holds 9 tiles, so the per-page
+click handler was replaced with a per-card one only). Tapping any tile
+opens that tile's chart page (`ui/history_chart.c`). `ui/tile.c`'s fonts
+(Montserrat 14 for the title, 24 for the value) are sized for a roughly
+150x150px grid cell, not a full screen.
 
 ## Credential provisioning
 
@@ -429,7 +434,7 @@ indicator/
       unit_conversion.c/.h     — °C<->°F, Pa<->mmHg/inHg, m/s<->knots/mph/kph —
                                   mirrors UnitConversion.swift / _weather_readings.py
     ui/
-      dashboard_tileview.c/.h  — lv_tileview page-per-reading screen
+      dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page
       tile.c/.h                — one reading's tile content (label/value/icon)
       history_chart.c/.h       — lv_chart line chart + range picker, mirrors
                                   HistoryChartView.swift's range logic
