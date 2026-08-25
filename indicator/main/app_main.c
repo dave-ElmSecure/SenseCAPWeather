@@ -19,9 +19,11 @@
 //      show a "waiting for phone" screen, and wait for its completion
 //      callback. Otherwise skip straight to step 5.
 //   5. sensecap_client_fetch_device_info() once (feeds the Air Quality
-//      tile's location and history_chart's Air Quality fetches — see
-//      history_chart_set_context()), then start the dashboard and the
-//      5-minute refresh timer.
+//      tile's/chart's location), then start the dashboard and the
+//      5-minute refresh timer. Each refresh also re-fetches every tile's
+//      24h history into net/history_cache.h's background cache — see
+//      refresh_task()'s doc comment — so opening a chart never has to
+//      fetch anything itself.
 
 #include <string.h>
 #include <time.h>
@@ -42,6 +44,7 @@
 #include "format/unit_preferences.h"
 #include "net/sensecap_client.h"
 #include "net/air_quality_client.h"
+#include "net/history_cache.h"
 #include "net/provisioning.h"
 #include "board/display_init.h"
 #include "ui/dashboard_tileview.h"
@@ -267,12 +270,29 @@ static esp_err_t wifi_connect(void)
 #define REFRESH_RETRY_DELAY_MS 5000
 
 // Fetches latest readings + Air Quality (if a position is on file) and
-// pushes them into the dashboard tileview. Runs on its own task (network
-// calls block), so the actual LVGL update is wrapped in
-// display_lvgl_lock()/unlock() — required for *any* LVGL call made
-// outside lvgl_task, not just to guard s_dashboard against concurrent
-// mutation (see display_init.h's doc comment on why — this app's
-// original boot-crash history is exactly what skipping this looks like).
+// pushes them into the dashboard tileview, then (see the
+// history_cache_refresh() call below) re-fetches every one of those
+// measurement_ids' 24h history into net/history_cache.h's background
+// cache — the same "continuously fetched" cadence as the tiles
+// themselves, requested directly: "Change the code so that history data
+// is continuously fetched in the same way the tiles update. Tapping on
+// a tile should display the latest fetched data without doing a new
+// fetch." This app previously fetched a tile's history on demand, only
+// when its chart was opened; now every chart's data is always already
+// sitting in the cache, so ui/history_chart.c's history_chart_show()
+// never blocks on the network at all.
+//
+// Runs on its own task (network calls block), so the actual LVGL update
+// is wrapped in display_lvgl_lock()/unlock() — required for *any* LVGL
+// call made outside lvgl_task, not just to guard s_dashboard against
+// concurrent mutation (see display_init.h's doc comment on why — this
+// app's original boot-crash history is exactly what skipping this looks
+// like). The history_cache_refresh() call below touches no LVGL object
+// at all (net/history_cache.h's cache is guarded by its own separate
+// mutex), so it deliberately runs *outside* the
+// display_lvgl_lock()/unlock() pair — there's no reason to hold the UI
+// lock for the many-seconds-long sequence of per-measurement HTTP
+// fetches that call performs.
 // arg: FreeRTOS task pvParameters; unused (this task needs no
 // parameters — it reads s_credentials/s_has_position/s_latitude/
 // s_longitude/s_dashboard directly).
@@ -318,6 +338,9 @@ static void refresh_task(void *arg)
     dashboard_tileview_update(readings, reading_count, &air_quality, have_air_quality);
     display_lvgl_unlock();
     ESP_LOGI(TAG, "refresh: updated %u tile(s)%s", (unsigned)reading_count, have_air_quality ? " + air quality" : "");
+
+    history_cache_refresh(&s_credentials, readings, reading_count, s_has_position, s_latitude, s_longitude);
+
     vTaskDelete(NULL);
 }
 
@@ -373,7 +396,6 @@ static void start_dashboard_task(void *arg)
     } else {
         ESP_LOGW(TAG, "no SenseCAP position on file — Air Quality tile will be omitted");
     }
-    history_chart_set_context(&s_credentials, s_has_position, s_latitude, s_longitude);
 
     display_lvgl_lock();
     s_dashboard = dashboard_tileview_create();
@@ -507,6 +529,17 @@ void app_main(void)
     ESP_ERROR_CHECK(credentials_store_init());
     ESP_ERROR_CHECK(unit_preferences_store_init());
     unit_preferences_init(); // loads saved (or default) display units — see ui/settings_screen.h
+
+    // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
+    // exhausted) only degrades history charts to permanently empty, it
+    // doesn't prevent the rest of the app (Wi-Fi, dashboard tiles,
+    // provisioning) from working, so it isn't worth aborting boot over.
+    esp_err_t history_cache_err = history_cache_init();
+    if (history_cache_err != ESP_OK) {
+        ESP_LOGE(TAG, "history_cache_init failed (%s) — history charts will stay empty",
+                 esp_err_to_name(history_cache_err));
+    }
+
     ESP_ERROR_CHECK(display_init());
 
     esp_err_t wifi_err = wifi_connect();

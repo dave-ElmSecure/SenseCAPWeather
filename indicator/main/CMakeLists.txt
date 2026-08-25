@@ -6,6 +6,7 @@ idf_component_register(
         "net/http_time.c"
         "net/sensecap_client.c"
         "net/air_quality_client.c"
+        "net/history_cache.c"
         "net/provisioning.c"
         "format/measurement.c"
         "format/unit_conversion.c"
