@@ -144,12 +144,11 @@ static esp_err_t wifi_connect(void)
 
 // Fetches latest readings + Air Quality (if a position is on file) and
 // pushes them into the dashboard tileview. Runs on its own task (network
-// calls block) and only touches LVGL objects via dashboard_tileview_update,
-// which callers must ensure is safe to call from here — v1 calls it
-// directly for simplicity, which is only sound because nothing else
-// mutates s_dashboard concurrently (no gesture handler deletes/recreates
-// it) — a stricter version would marshal through lv_async_call the same
-// way ui/history_chart.c does for its own fetches.
+// calls block), so the actual LVGL update is wrapped in
+// display_lvgl_lock()/unlock() — required for *any* LVGL call made
+// outside lvgl_task, not just to guard s_dashboard against concurrent
+// mutation (see display_init.h's doc comment on why — this app's
+// original boot-crash history is exactly what skipping this looks like).
 static void refresh_task(void *arg)
 {
     (void)arg;
@@ -169,7 +168,10 @@ static void refresh_task(void *arg)
         have_air_quality = air_quality_client_fetch_current(s_latitude, s_longitude, &air_quality) == ESP_OK;
     }
 
+    display_lvgl_lock();
     dashboard_tileview_update(s_dashboard, readings, reading_count, &air_quality, have_air_quality);
+    display_lvgl_unlock();
+    ESP_LOGI(TAG, "refresh: updated %u tile(s)%s", (unsigned)reading_count, have_air_quality ? " + air quality" : "");
     vTaskDelete(NULL);
 }
 
@@ -184,12 +186,19 @@ static void refresh_timer_cb(TimerHandle_t timer)
     start_refresh();
 }
 
-// Called once credentials exist (either already saved, or just received
-// via provisioning) — fetches the station's position/name once, wires
-// history_chart's context, creates+loads the dashboard, and starts the
-// 5-minute refresh cycle.
-static void start_dashboard(void)
+// Does the actual work described on start_dashboard() below — split out
+// so start_dashboard() can run it on its own task with an adequately
+// large stack (see that function's doc comment for why: this fetches
+// over HTTPS, and the default main-task-sized stack it used to run on
+// directly is nowhere near big enough for a TLS handshake plus the
+// certificate bundle's RSA verification math, which was a real,
+// reproduced-on-hardware stack overflow — Guru Meditation Error, unhandled
+// debug exception, deep inside mbedtls_ssl_handshake — not a hypothetical
+// concern).
+static void start_dashboard_task(void *arg)
 {
+    (void)arg;
+
     sensecap_device_info_t device_info;
     esp_err_t err = sensecap_client_fetch_device_info(&s_credentials, &device_info);
     if (err == ESP_OK && device_info.has_position) {
@@ -201,19 +210,39 @@ static void start_dashboard(void)
     }
     history_chart_set_context(&s_credentials, s_has_position, s_latitude, s_longitude);
 
+    display_lvgl_lock();
     s_dashboard = dashboard_tileview_create();
     lv_scr_load(s_dashboard);
+    display_lvgl_unlock();
+    ESP_LOGI(TAG, "dashboard started (position on file: %s)", s_has_position ? "yes" : "no");
 
     start_refresh();
 
     static TimerHandle_t refresh_timer;
     refresh_timer = xTimerCreate("refresh_timer", pdMS_TO_TICKS(REFRESH_INTERVAL_MS), pdTRUE, NULL, refresh_timer_cb);
     xTimerStart(refresh_timer, 0);
+
+    vTaskDelete(NULL);
+}
+
+// Called once credentials exist (either already saved, or just received
+// via provisioning) — fetches the station's position/name once, wires
+// history_chart's context, creates+loads the dashboard, and starts the
+// 5-minute refresh cycle. A thin trigger: the real work runs on its own
+// task (see start_dashboard_task() above) rather than whichever caller's
+// task this function itself runs on (app_main()'s own task at boot, or
+// provisioning's httpd task via on_provisioning_complete() below) —
+// neither is sized for an HTTPS fetch, and neither is lvgl_task, so the
+// LVGL-touching lines need display_lvgl_lock()/unlock() regardless (see
+// display_init.h's doc comment on why that part matters too).
+static void start_dashboard(void)
+{
+    xTaskCreate(start_dashboard_task, "start_dashboard", 8192, NULL, tskIDLE_PRIORITY + 5, NULL);
 }
 
 // provisioning.c's completion callback — runs on the HTTP server's task,
-// not the LVGL task, so it only loads credentials into s_credentials and
-// hands off; the actual UI transition happens back on... (see note below)
+// not lvgl_task; safe to call start_dashboard() directly from here now
+// that it takes display_lvgl_lock() itself.
 static void on_provisioning_complete(void)
 {
     if (credentials_store_load(&s_credentials) != ESP_OK) {
@@ -221,11 +250,6 @@ static void on_provisioning_complete(void)
         return;
     }
     provisioning_stop();
-    // NOTE: start_dashboard() creates/loads LVGL objects and must run on
-    // the LVGL task, not this callback's (esp_http_server request) task —
-    // wire this through lv_async_call(start_dashboard_cb, NULL) once
-    // display_init()/the LVGL task loop exist; left as a direct call here
-    // since neither does yet (see board/display_init.h).
     start_dashboard();
 }
 

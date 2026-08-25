@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// One SenseCAP Indicator discovered on the local network.
 struct DiscoveredIndicator: Identifiable, Equatable {
@@ -6,7 +7,14 @@ struct DiscoveredIndicator: Identifiable, Equatable {
     /// The mDNS instance name — indicator/main/net/provisioning.c
     /// advertises this as "SenseCAP Indicator".
     let name: String
-    let hostName: String
+    /// The resolved IPv4 address as a dotted-decimal string (e.g.
+    /// "192.168.4.44") — deliberately not `NetService.hostName` (an mDNS
+    /// `.local` name): `URLSession`'s own resolver doesn't reliably
+    /// resolve those the way `NetService`'s own mDNSResponder-backed
+    /// resolution does, so a request built from `hostName` can fail even
+    /// though discovery itself succeeded. See
+    /// `IndicatorProvisioningClient.ipv4Address(from:)`.
+    let ipAddress: String
     let port: Int
 }
 
@@ -97,7 +105,7 @@ final class IndicatorProvisioningClient: NSObject {
     ///   - indicator: The discovered device to send them to.
     /// - Throws: `IndicatorProvisioningError` on any request/HTTP-status failure.
     func provision(_ credentials: Credentials, to indicator: DiscoveredIndicator) async throws {
-        var request = URLRequest(url: URL(string: "http://\(indicator.hostName):\(indicator.port)/provision")!)
+        var request = URLRequest(url: URL(string: "http://\(indicator.ipAddress):\(indicator.port)/provision")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
@@ -140,8 +148,8 @@ extension IndicatorProvisioningClient: @preconcurrency NetServiceBrowserDelegate
 extension IndicatorProvisioningClient: @preconcurrency NetServiceDelegate {
     func netServiceDidResolveAddress(_ sender: NetService) {
         resolvingServices.removeAll { $0 === sender }
-        guard let hostName = sender.hostName else { return }
-        let indicator = DiscoveredIndicator(name: sender.name, hostName: hostName, port: sender.port)
+        guard let addresses = sender.addresses, let ipAddress = Self.ipv4Address(from: addresses) else { return }
+        let indicator = DiscoveredIndicator(name: sender.name, ipAddress: ipAddress, port: sender.port)
         if !discovered.contains(indicator) {
             discovered.append(indicator)
         }
@@ -149,5 +157,36 @@ extension IndicatorProvisioningClient: @preconcurrency NetServiceDelegate {
 
     func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
         resolvingServices.removeAll { $0 === sender }
+    }
+
+    /// Extracts the first IPv4 address from a resolved `NetService`'s
+    /// `addresses` (each a raw `sockaddr` — `sockaddr_in` for IPv4,
+    /// `sockaddr_in6` for IPv6). Prefers IPv4 since the Indicator's Wi-Fi
+    /// station interface is IPv4-only (see indicator/main/app_main.c's
+    /// `wifi_connect()` — no IPv6 netif config).
+    ///
+    /// - Parameter addresses: Raw socket addresses from `NetService.addresses`.
+    /// - Returns: A dotted-decimal IPv4 address string, or nil if none found.
+    private static func ipv4Address(from addresses: [Data]) -> String? {
+        for data in addresses {
+            let ipString: String? = data.withUnsafeBytes { rawBuffer -> String? in
+                guard let sockaddrPtr = rawBuffer.bindMemory(to: sockaddr.self).baseAddress,
+                      sockaddrPtr.pointee.sa_family == sa_family_t(AF_INET),
+                      let inPtr = rawBuffer.bindMemory(to: sockaddr_in.self).baseAddress
+                else {
+                    return nil
+                }
+                var addr = inPtr.pointee.sin_addr
+                var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                guard inet_ntop(AF_INET, &addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else {
+                    return nil
+                }
+                return String(cString: buffer)
+            }
+            if let ipString {
+                return ipString
+            }
+        }
+        return nil
     }
 }

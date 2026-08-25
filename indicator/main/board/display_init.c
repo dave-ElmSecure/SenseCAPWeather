@@ -2,6 +2,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -16,6 +17,20 @@ static const char *TAG = "display_init";
 // pointers into them), hence static rather than stack-local.
 static lv_disp_drv_t s_disp_drv;
 static lv_indev_drv_t s_indev_drv_tp;
+
+// Guards every LVGL call made from outside lvgl_task — see
+// display_lvgl_lock()'s doc comment in display_init.h.
+static SemaphoreHandle_t s_lvgl_mutex;
+
+void display_lvgl_lock(void)
+{
+    xSemaphoreTake(s_lvgl_mutex, portMAX_DELAY);
+}
+
+void display_lvgl_unlock(void)
+{
+    xSemaphoreGive(s_lvgl_mutex);
+}
 
 // Partial draw buffer, this many display rows tall — plenty for a
 // dashboard that redraws a handful of times a minute, not a video; avoids
@@ -94,13 +109,21 @@ static void lvgl_task(void *arg)
 {
     (void)arg;
     while (1) {
+        display_lvgl_lock();
         lv_timer_handler();
+        display_lvgl_unlock();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
 esp_err_t display_init(void)
 {
+    s_lvgl_mutex = xSemaphoreCreateMutex();
+    if (s_lvgl_mutex == NULL) {
+        ESP_LOGE(TAG, "failed to create LVGL mutex");
+        return ESP_ERR_NO_MEM;
+    }
+
     esp_err_t err = bsp_board_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "bsp_board_init failed: %s", esp_err_to_name(err));

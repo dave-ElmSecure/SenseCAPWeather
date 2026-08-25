@@ -25,3 +25,17 @@
 // must be called, before any lv_obj_create()/lv_scr_load() call
 // elsewhere in this app.
 esp_err_t display_init(void);
+
+// LVGL is not thread-safe: every LVGL call from any task other than the
+// one that pumps lv_timer_handler() (the task display_init() creates)
+// must be wrapped in display_lvgl_lock()/display_lvgl_unlock() — matches
+// Seeed's own lv_port.c's lv_port_sem_take()/lv_port_sem_give(), which
+// this file's boot-crash history (see README.md's "What's stubbed") is
+// exactly what happens when that's skipped: app_main.c's start_dashboard()
+// and refresh_task(), and history_chart.c's fetch_task(), all touch LVGL
+// objects from outside lvgl_task and must take this lock around doing so.
+// Calls made from *inside* an LVGL event callback (touch handlers, an
+// lv_async_call callback) don't need it — those already run on lvgl_task,
+// inside the very lv_timer_handler() call this lock already covers.
+void display_lvgl_lock(void);
+void display_lvgl_unlock(void);

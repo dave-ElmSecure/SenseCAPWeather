@@ -12,13 +12,20 @@ SenseCAP/Open-Meteo — no shared server, no code sharing with the other
 targets, same duplicate-the-logic pattern already used across this repo
 (see root [CLAUDE.md](../CLAUDE.md)'s "Architecture").
 
-**Status:** builds clean end-to-end against a real local ESP-IDF install
-(`idf.py build` produces a flashable `.bin` — see "Toolchain" below) and
-the matching iOS-side pairing feature compiles. **Not yet flashed to or
-tested against physical hardware.** Two pieces are explicit, logged stubs
-rather than guessed-at implementations (see "What's stubbed" below):
-Wi-Fi station provisioning, and no other on-device UI beyond the
-dashboard itself yet.
+**Status:** flashed to and verified on a physical Indicator — Wi-Fi
+connects, the device fetches real SenseCAP readings and Open-Meteo Air
+Quality data over HTTPS, and the LVGL dashboard renders them:
+```
+I app_main: Wi-Fi connected, got IP: 192.168.4.44
+I app_main: dashboard started (position on file: yes)
+I app_main: refresh: updated 10 tile(s) + air quality
+```
+Getting there surfaced two real hardware-only bugs no amount of `idf.py
+build` could have caught — see "Fixed after first hardware test" below;
+both are the kind of thing that only shows up once real HTTPS/TLS traffic
+and real concurrent tasks are actually running. One piece is still an
+explicit, logged stub rather than a guessed-at implementation (see
+"What's stubbed" below): real Wi-Fi station provisioning.
 
 ## Toolchain
 
@@ -158,30 +165,67 @@ Wi-Fi/mDNS instead of a paired-watch channel. Implemented on both sides:
   returns rather than connecting (see the next paragraph for why that no
   longer takes the whole app down with it).
 - A "waiting for the SenseCAP Weather app" screen during provisioning —
-  `on_provisioning_complete()` in `app_main.c` currently calls
-  `start_dashboard()` directly from the HTTP server's own task rather
-  than marshaling through `lv_async_call` the way `ui/history_chart.c`
-  does for its own fetches; noted inline as a TODO once there's an actual
-  screen for it to interrupt.
-
-**Fixed post-first-flash:** the very first flashed build had
-`ESP_ERROR_CHECK(wifi_connect())` — since `wifi_connect()` was an
-unconditional stub returning `ESP_ERR_NOT_SUPPORTED`, `ESP_ERROR_CHECK`
-aborted the app on every single boot, before `display_init()` ever ran
-(it was called after `wifi_connect()`) — which is exactly a beep (the
-board's own power-on chime, unrelated to app code) followed by a
-permanently blank screen, with the app panicking and rebooting in a loop
-behind it. Fixed by reordering `display_init()` before `wifi_connect()`
-in `app_main()` (so the screen comes up regardless) and no longer
-treating a Wi-Fi failure as fatal (logged instead — matches how
-`refresh_task` already tolerates individual fetch failures). **Reflash
-after pulling this fix**, and set a Wi-Fi SSID per the bullet above, or
-the screen will come up but nothing will load.
+  right now the screen is just LVGL's default blank background while
+  `net/provisioning.c` waits for a `/provision` POST; noted inline as a
+  TODO in `app_main.c` once there's real content for a "waiting" screen
+  to show.
 
 Display/touch bring-up itself (`main/board/display_init.c`) is **not** a
 stub — it's real, calls `bsp_board_init()` plus this app's own LVGL v8
 display/touch driver glue (adapted from `indicator_basis`'s
 `main/lv_port.c`), and is included in the verified build above.
+
+## Fixed after first hardware test
+
+Three real, hardware-only bugs surfaced getting from "builds clean" to
+"actually works" — none reproducible from source review or a clean build
+alone, each a lesson for anything else added to this project later:
+
+1. **Every boot aborted before the screen ever lit up.** The first
+   flashed build had `ESP_ERROR_CHECK(wifi_connect())` where
+   `wifi_connect()` was still an unconditional stub returning
+   `ESP_ERR_NOT_SUPPORTED` — `ESP_ERROR_CHECK` aborts on any non-`ESP_OK`
+   result, and this ran *before* `display_init()`. Symptom: the board's
+   own power-on beep (hardware, unrelated to app code), then a
+   permanently blank screen, panicking and rebooting in a loop behind it.
+   Fixed by reordering `display_init()` first in `app_main()` (so the
+   screen comes up no matter what runs after it) and giving
+   `wifi_connect()` a real (menuconfig-SSID) implementation that logs
+   rather than aborts on failure.
+2. **LVGL isn't thread-safe, and two call sites touched it from outside
+   the dedicated LVGL task with no locking:** `start_dashboard()`
+   (running on `app_main()`'s own task when credentials already exist at
+   boot) and `refresh_task()` (its own FreeRTOS task). Concurrent,
+   unsynchronized access to LVGL's internal state from a second task
+   while `lvgl_task` is mid-`lv_timer_handler()` is exactly the kind of
+   bug that "usually" doesn't crash — until it does. Fixed by adding
+   `display_lvgl_lock()`/`display_lvgl_unlock()` (a mutex `lvgl_task`
+   holds for the duration of every `lv_timer_handler()` call, matching
+   Seeed's own `lv_port.c`'s `lv_port_sem_take()`/`give()`) and wrapping
+   every LVGL call made from those two places in it.
+3. **A stack overflow during the first real HTTPS request.**
+   `start_dashboard()` used to call `sensecap_client_fetch_device_info()`
+   (a full HTTPS/TLS request) directly on whichever task called it —
+   `app_main()`'s own "main task," whose stack
+   (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`) is only 3584 bytes by default,
+   nowhere near enough for an mbedTLS handshake plus the certificate
+   bundle's RSA verification math. Reproduced on hardware as a genuine
+   "Guru Meditation Error: Core 0 panic'ed (Unhandled debug exception)"
+   with a corrupted backtrace a few seconds after Wi-Fi connected — not a
+   hypothetical, and not caught by (1) or (2)'s fixes. Fixed by splitting
+   the fetch+dashboard-creation work into its own task
+   (`start_dashboard_task`, 8192-byte stack) that `start_dashboard()`
+   just spawns, matching the stack size `refresh_task`/`history_chart.c`'s
+   `fetch_task` already used for the same reason.
+
+A fourth bug surfaced on the iOS pairing side during the same session:
+`IndicatorProvisioningClient` originally built its request URL from
+`NetService.hostName` (an mDNS `.local` name) — `URLSession`'s resolver
+doesn't reliably resolve those the way `NetService`'s own
+mDNSResponder-backed discovery does, so pairing could find the device on
+the network yet still fail to reach it. Fixed by resolving to the actual
+IPv4 address from `NetService.addresses` instead (see
+`DiscoveredIndicator.ipAddress`'s doc comment).
 
 ## Layout
 
