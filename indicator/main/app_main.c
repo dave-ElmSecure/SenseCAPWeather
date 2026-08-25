@@ -39,6 +39,7 @@
 #include "esp_wifi.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "esp_sntp.h" // esp_sntp_set_sync_interval() — not re-exported by esp_netif_sntp.h
 #include "esp_event.h"
 #include "nvs_flash.h"
 #include "lvgl.h"
@@ -444,6 +445,42 @@ static void start_dashboard(void)
     xTaskCreate(start_dashboard_task, "start_dashboard", 8192, NULL, tskIDLE_PRIORITY + 5, NULL);
 }
 
+// Interval, in milliseconds, between automatic NTP resyncs — requested
+// directly: "resync the time every hour." Fixed at 60 * 60 * 1000 =
+// 3600000 (1 hour); not user-configurable. Applied explicitly via
+// esp_sntp_set_sync_interval() in sync_time() below rather than left to
+// fall out of whatever CONFIG_LWIP_SNTP_UPDATE_DELAY's own Kconfig
+// default happens to be (which is *also* 3600000 by default, as it
+// happens — but pinning it here makes the 1-hour cadence an explicit,
+// visible choice in code instead of an invisible dependency on a
+// Kconfig default that could silently change, same reasoning
+// sdkconfig.defaults's own doc comments give for pinning other
+// Kconfig-derived values explicitly).
+#define NTP_RESYNC_INTERVAL_MS (60UL * 60UL * 1000UL)
+
+// Logs every completed NTP sync — both the initial one at boot and every
+// automatic resync afterward (see NTP_RESYNC_INTERVAL_MS above).
+// Registered as sync_time()'s esp_sntp_config_t.sync_cb, so the SNTP
+// module calls this itself on every sync; this file no longer needs its
+// own separate "log after the first sync_wait() call" logic; ui/
+// dashboard_tileview.c's clock display doesn't depend on this in any
+// way (it just reads time(NULL) directly on its own timer) — this
+// function exists purely for the serial log's diagnostic value.
+// tv: the newly-synced time, as a struct timeval; must not be NULL
+// (the SNTP module never calls this with NULL). Only tv->tv_sec is used
+// here; tv->tv_usec (sub-second precision) isn't meaningful at this
+// log's %H:%M:%S resolution.
+// Returns: nothing (void) — matches esp_sntp_time_cb_t's signature.
+static void ntp_sync_notification_cb(struct timeval *tv)
+{
+    time_t now = tv->tv_sec;
+    struct tm now_tm;
+    localtime_r(&now, &now_tm);
+    char now_str[32];
+    strftime(now_str, sizeof(now_str), "%Y-%m-%d %H:%M:%S", &now_tm);
+    ESP_LOGI(TAG, "NTP time sync complete: %s UTC", now_str);
+}
+
 // Syncs the system clock over NTP — must happen after Wi-Fi connects,
 // before any code computes a "now" timestamp to send to a server or to
 // filter a fetched history series by. Without this, time(NULL) just
@@ -461,36 +498,36 @@ static void start_dashboard(void)
 //
 // Blocks up to 10s waiting for the first sync; a failure here is logged,
 // not fatal, same reasoning as a failed Wi-Fi connection — the dashboard
-// itself doesn't need real time (only the history chart's fetches do),
-// so there's no reason to hold up the rest of boot over it.
+// itself doesn't need real time (only the history chart's fetches, and
+// ui/dashboard_tileview.c's clock display, do), so there's no reason to
+// hold up the rest of boot over it. Once this first sync succeeds (or
+// even if it doesn't — the underlying SNTP client keeps running and
+// retrying in the background regardless), the clock keeps itself synced
+// automatically every NTP_RESYNC_INTERVAL_MS from here on, with no
+// further action needed from this app.
 //
 // Takes no arguments (always syncs against the fixed "pool.ntp.org"
 // server).
-// Returns: nothing (void) — success/failure is only logged, not reported
-// to the caller, matching the "not fatal" behavior described above.
+// Returns: nothing (void) — success/failure is only logged (via
+// ntp_sync_notification_cb() above), not reported to the caller,
+// matching the "not fatal" behavior described above.
 static void sync_time(void)
 {
     esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    config.sync_cb = ntp_sync_notification_cb;
     esp_err_t err = esp_netif_sntp_init(&config);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_netif_sntp_init failed: %s", esp_err_to_name(err));
         return;
     }
+    esp_sntp_set_sync_interval(NTP_RESYNC_INTERVAL_MS);
 
     err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(10000));
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "NTP time sync did not complete within 10s (%s) — history chart "
                        "fetches will fail until it does; will keep retrying in the background",
                  esp_err_to_name(err));
-        return;
     }
-
-    time_t now = time(NULL);
-    struct tm now_tm;
-    localtime_r(&now, &now_tm);
-    char now_str[32];
-    strftime(now_str, sizeof(now_str), "%Y-%m-%d %H:%M:%S", &now_tm);
-    ESP_LOGI(TAG, "NTP time sync complete: %s UTC", now_str);
 }
 
 // provisioning.c's completion callback — runs on the HTTP server's task,

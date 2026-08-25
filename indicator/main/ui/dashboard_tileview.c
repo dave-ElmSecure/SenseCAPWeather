@@ -1,6 +1,7 @@
 #include "dashboard_tileview.h"
 
 #include <string.h>
+#include <time.h>
 #include "tile.h"
 #include "history_chart.h"
 #include "settings_screen.h"
@@ -61,6 +62,54 @@ static air_quality_reading_t s_cached_air_quality;
 // until the first dashboard_tileview_update() call with
 // has_air_quality == true.
 static bool s_cached_has_air_quality = false;
+
+// Interval, in milliseconds, between refreshes of the floating date/time
+// label's text. Meaning/range: the label shows minute resolution (no
+// seconds — see update_datetime_label()'s doc comment), so anything
+// noticeably shorter than 60000 (1 minute) would be wasted work; fixed
+// at 30000 (30 seconds) as a safety margin against the label sitting up
+// to a full interval stale right after a minute boundary, not because
+// sub-minute precision is ever shown. Not user-configurable.
+#define DATETIME_LABEL_REFRESH_MS 30000
+
+// The floating date/time label in the dashboard's top-left corner, or
+// NULL before dashboard_tileview_create() runs. A sibling of s_tileview
+// under the root screen (like the settings button), so it survives
+// dashboard_tileview_update()'s tile rebuilds. Its text is (re)computed
+// by update_datetime_label() below, both once immediately at creation
+// and every DATETIME_LABEL_REFRESH_MS thereafter via an lv_timer.
+static lv_obj_t *s_datetime_label = NULL;
+
+// Refreshes s_datetime_label's text to the current wall-clock date/time
+// — requested directly: "Display the date and time in the upper left
+// and resync the time every hour. The time should be in 24 hour format
+// without seconds and the date in mm/dd/yy format." (The hourly resync
+// itself is handled independently, in app_main.c's sync_time(); this
+// function just displays whatever time(NULL) currently reports, however
+// recently it was synced.) Shown in UTC, not a local timezone — this app
+// has no timezone selection anywhere (app_main.c pins the whole process
+// to "UTC0" for its own ISO-8601 parsing — see net/http_time.c), so a
+// "local" time would need new, unrequested scope to mean anything.
+// Runs both as a direct call (dashboard_tileview_create()'s initial
+// render, so the label isn't blank until the first timer tick) and as an
+// lv_timer callback — lv_timer callbacks execute on lvgl_task itself
+// (inside lv_timer_handler()), so this is safe to call without
+// display_lvgl_lock()/unlock() either way, same as any other LVGL event
+// callback.
+// timer: the lv_timer_t that fired, or NULL for the initial direct call;
+// unused either way (this app only has one such timer, so there's
+// nothing to distinguish).
+// Returns: nothing (void) — matches lv_timer_cb_t's signature.
+static void update_datetime_label(lv_timer_t *timer)
+{
+    (void)timer;
+    time_t now = time(NULL);
+    struct tm now_tm;
+    localtime_r(&now, &now_tm);
+    char text[16]; // "mm/dd/yy HH:MM" is 14 chars + NUL, with headroom
+    strftime(text, sizeof(text), "%m/%d/%y %H:%M", &now_tm);
+    lv_label_set_text(s_datetime_label, text);
+}
 
 // LV_EVENT_CLICKED handler for the floating settings-gear button —
 // opens the Settings page (Appearance/Temperature/Pressure/Wind Speed).
@@ -223,6 +272,24 @@ lv_obj_t *dashboard_tileview_create(void)
     lv_obj_t *settings_icon = lv_label_create(settings_btn);
     lv_label_set_text(settings_icon, LV_SYMBOL_SETTINGS);
     lv_obj_center(settings_icon);
+
+    // Floating date/time label, top-left — same "sibling of s_tileview,
+    // fixed in place across tile rebuilds/pages" reasoning as the
+    // settings button above, mirrored to the opposite corner. A plain
+    // container (not a button — nothing to tap here) with a translucent
+    // background for legibility over whatever tile content sits behind
+    // it, matching the settings button's own LV_OPA_70 backing.
+    lv_obj_t *datetime_box = lv_obj_create(root);
+    lv_obj_set_size(datetime_box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_clear_flag(datetime_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_all(datetime_box, 6, 0);
+    lv_obj_set_style_radius(datetime_box, 6, 0);
+    lv_obj_set_style_bg_opa(datetime_box, LV_OPA_70, 0);
+    lv_obj_align(datetime_box, LV_ALIGN_TOP_LEFT, 4, 4);
+    s_datetime_label = lv_label_create(datetime_box);
+    lv_obj_set_style_text_font(s_datetime_label, &lv_font_montserrat_14, 0);
+    update_datetime_label(NULL); // render immediately — don't wait for the first timer tick
+    lv_timer_create(update_datetime_label, DATETIME_LABEL_REFRESH_MS, NULL);
 
     return root;
 }

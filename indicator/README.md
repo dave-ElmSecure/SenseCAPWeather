@@ -131,6 +131,10 @@ In:
   counterpart to iOS's Settings/Appearance/Units screens, flattened onto
   one screen since this device's small option counts don't need iOS's
   drill-down navigation.
+- A date/time label floats over the dashboard's top-left corner (24-hour
+  time, no seconds; mm/dd/yy date, UTC — see "Date/time display" below),
+  and the system clock resyncs over NTP every hour, not just once at
+  boot.
 
 Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
@@ -500,6 +504,35 @@ Appearance row — unlike the unit-selection rows, the effect is visible
 right there on the Settings screen itself, with no need to return to the
 dashboard first.
 
+## Date/time display
+
+A small translucent label floats over the dashboard's top-left corner
+(`ui/dashboard_tileview.c`'s `update_datetime_label()`), mirroring the
+settings-gear button's own styling on the opposite corner — a sibling of
+the tileview on the root screen, so it stays fixed in place across page
+swipes and tile rebuilds. Format is fixed, not user-configurable —
+requested directly: "The time should be in 24 hour format without
+seconds and the date in mm/dd/yy format" — rendered via
+`strftime(..., "%m/%d/%y %H:%M", ...)`, e.g. `08/25/26 15:47`. Shown in
+UTC: this app has no timezone selection anywhere (the whole process is
+pinned to `"UTC0"` in `app_main.c`, for `net/http_time.c`'s ISO-8601
+parsing), so a "local" time would need new, unrequested scope to mean
+anything. An `lv_timer` refreshes the label's text every 30 seconds —
+frequent enough that the minute never reads more than half a minute
+stale, without refreshing on every LVGL tick for no visible benefit
+(seconds aren't shown).
+
+Separately, `app_main.c`'s `sync_time()` now explicitly pins the
+underlying NTP client's resync interval to 1 hour via
+`esp_sntp_set_sync_interval()`, and logs every sync (not just the first)
+through an `esp_sntp_config_t.sync_cb` callback — requested directly:
+"resync the time every hour." The 1-hour cadence already matched
+`CONFIG_LWIP_SNTP_UPDATE_DELAY`'s own Kconfig default, so the underlying
+resync behavior didn't actually need to change; pinning it explicitly in
+code instead makes that cadence a visible, intentional choice rather
+than an invisible dependency on a default that could change out from
+under this app.
+
 ## Layout
 
 ```
@@ -544,7 +577,7 @@ indicator/
                                   + ReadingFormatter
     ui/
       dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page, plus the
-                                  floating settings-gear button
+                                  floating settings-gear button and date/time label
       tile.c/.h                — one reading's tile content (label/value/icon)
       history_chart.c/.h       — lv_chart line chart, fixed 24h window, mirrors
                                   HistoryChartView.swift minus its range picker;

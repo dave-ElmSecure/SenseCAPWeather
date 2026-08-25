@@ -13,16 +13,20 @@
 // (ui/history_chart.h). Readings are data-driven (whatever SenseCAP
 // reports, ordered by format/measurement.h's measurement_priority_rank),
 // not a fixed tile list — same as iOS. A small settings-gear button
-// floats over the tileview's top-right corner (see ui/settings_screen.h)
-// — this module owns that overlay too, since it lives on the same root
-// screen object and must survive dashboard_tileview_update()'s tile
-// rebuilds, which this module also owns.
+// floats over the tileview's top-right corner (see ui/settings_screen.h),
+// and a date/time label floats over its top-left corner (24-hour time,
+// no seconds; mm/dd/yy date — requested directly, see
+// update_datetime_label()'s doc comment in the .c file) — this module
+// owns both overlays, since they live on the same root screen object and
+// must survive dashboard_tileview_update()'s tile rebuilds, which this
+// module also owns.
 
 // Creates the dashboard's root screen object — a full-screen container
-// holding the swipeable tileview plus the floating settings button — and
-// returns it (not yet loaded — call lv_scr_load() or let app_main.c do
-// it as part of the boot sequence). The returned object is what
-// app_main.c should treat as "the dashboard screen"; the tileview itself
+// holding the swipeable tileview plus the floating settings button and
+// date/time label — and returns it (not yet loaded — call lv_scr_load()
+// or let app_main.c do it as part of the boot sequence). The returned
+// object is what app_main.c should treat as "the dashboard screen"; the
+// tileview itself
 // is this module's own internal state (not exposed), reached only
 // through dashboard_tileview_update()/dashboard_tileview_refresh_display()
 // below.
