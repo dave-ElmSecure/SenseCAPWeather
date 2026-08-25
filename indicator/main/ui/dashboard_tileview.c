@@ -7,6 +7,7 @@
 #include "settings_screen.h"
 #include "../format/measurement.h"
 #include "../format/unit_preferences.h"
+#include "../format/local_time.h"
 
 // 3x3 grid of tiles per screen, swipe left/right (LV_DIR_HOR, same as the
 // old one-tile-per-page layout) between pages of 9. Requested directly:
@@ -86,11 +87,11 @@ static lv_obj_t *s_datetime_label = NULL;
 // and resync the time every hour. The time should be in 24 hour format
 // without seconds and the date in mm/dd/yy format." (The hourly resync
 // itself is handled independently, in app_main.c's sync_time(); this
-// function just displays whatever time(NULL) currently reports, however
-// recently it was synced.) Shown in UTC, not a local timezone — this app
-// has no timezone selection anywhere (app_main.c pins the whole process
-// to "UTC0" for its own ISO-8601 parsing — see net/http_time.c), so a
-// "local" time would need new, unrequested scope to mean anything.
+// function just displays whatever local_time_now() currently reports,
+// however recently it was synced.) Shown in the station's own local
+// timezone, not UTC — see format/local_time.h's doc comment for how that
+// works without touching this process's own TZ (still pinned to "UTC0"
+// for net/http_time.c's ISO-8601 parsing, which must never change).
 // Runs both as a direct call (dashboard_tileview_create()'s initial
 // render, so the label isn't blank until the first timer tick) and as an
 // lv_timer callback — lv_timer callbacks execute on lvgl_task itself
@@ -104,7 +105,7 @@ static lv_obj_t *s_datetime_label = NULL;
 static void update_datetime_label(lv_timer_t *timer)
 {
     (void)timer;
-    time_t now = time(NULL);
+    time_t now = local_time_now();
     struct tm now_tm;
     localtime_r(&now, &now_tm);
     char text[16]; // "mm/dd/yy HH:MM" is 14 chars + NUL, with headroom

@@ -169,6 +169,47 @@ esp_err_t air_quality_client_fetch_current(double latitude, double longitude, ai
     return ESP_OK;
 }
 
+// See air_quality_client.h for this function's full argument/return-value
+// contract.
+esp_err_t air_quality_client_fetch_utc_offset_seconds(double latitude, double longitude, long *out_offset_seconds)
+{
+    char url[192];
+    // `current=us_aqi` is the smallest data field Open-Meteo's schema
+    // will accept — this request only cares about the top-level
+    // `utc_offset_seconds` field the `timezone=auto` parameter causes
+    // Open-Meteo to include in every response, not the AQI value itself.
+    snprintf(url, sizeof(url), "%s?latitude=%f&longitude=%f&current=us_aqi&timezone=auto", HOST, latitude,
+             longitude);
+
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_get(url, resp_buf, RESPONSE_BUF_SIZE);
+    if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
+        return err;
+    }
+
+    cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
+    if (root == NULL) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    const cJSON *offset = cJSON_GetObjectItemCaseSensitive(root, "utc_offset_seconds");
+    if (!cJSON_IsNumber(offset)) {
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    *out_offset_seconds = (long)offset->valuedouble;
+
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
 // Fixed 24h lookback — this used to be one of three presets (24h/7d/30d,
 // mirroring AirQualityClient.swift's historyWindow(for:)), but 7d and 30d
 // never worked reliably on this device and were dropped rather than left

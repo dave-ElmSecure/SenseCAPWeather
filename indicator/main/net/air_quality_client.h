@@ -53,6 +53,38 @@ typedef struct {
 // a missing/non-numeric `us_aqi`/`time` field).
 esp_err_t air_quality_client_fetch_current(double latitude, double longitude, air_quality_reading_t *out);
 
+// Looks up the UTC offset (seconds east of UTC; negative for west) in
+// effect right now at a coordinate, via Open-Meteo's `timezone=auto`
+// parameter — used once at boot (see format/local_time.h) to let
+// ui/dashboard_tileview.c's corner clock and ui/idle_screen.c show the
+// station's own local wall-clock time instead of UTC, without touching
+// the process's own TZ (still pinned to "UTC0" in app_main.c — see
+// net/http_time.c's doc comment for why that has to stay UTC for
+// SenseCAP/Open-Meteo timestamp parsing elsewhere in this app to keep
+// working). Deliberately a separate, minimal request rather than adding
+// `timezone=auto` to air_quality_client_fetch_current()'s/
+// _fetch_history()'s own requests — doing that instead would shift
+// those endpoints' `time`/`hourly.time` fields into local wall time,
+// silently breaking net/http_time.c's http_time_parse_open_meteo(),
+// which assumes every Open-Meteo timestamp it's ever given is UTC.
+//
+// latitude: degrees, valid range [-90, 90] — the station's own
+// registered position (see sensecap_client_fetch_device_info()).
+// longitude: degrees, valid range [-180, 180].
+// out_offset_seconds: pointer to a long the looked-up offset is written
+// into; must not be NULL. Typically in [-12*3600, +14*3600] for a real
+// timezone, but this function doesn't validate the range — whatever
+// Open-Meteo reports is passed through as-is.
+//
+// Returns: ESP_OK on success, or an esp_err_t on failure — possible
+// non-OK returns include ESP_ERR_NO_MEM, an esp_err_t from the
+// underlying HTTP request, or ESP_ERR_INVALID_RESPONSE (malformed JSON
+// or a missing/non-numeric `utc_offset_seconds` field). On failure,
+// *out_offset_seconds is left untouched — callers should leave the
+// previously-set (or default, 0/UTC) offset in place rather than
+// resetting it to some arbitrary value.
+esp_err_t air_quality_client_fetch_utc_offset_seconds(double latitude, double longitude, long *out_offset_seconds);
+
 // Fetches the last 24 hours of AQI history for a coordinate, ascending by
 // time — mirrors AirQualityClient.fetchHistory(latitude:longitude:range:)
 // with its range fixed to 24h (the 7d/30d presets it also offered were

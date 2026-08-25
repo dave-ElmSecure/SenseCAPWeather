@@ -12,6 +12,7 @@ idf_component_register(
         "format/measurement.c"
         "format/unit_conversion.c"
         "format/unit_preferences.c"
+        "format/local_time.c"
         "ui/dashboard_tileview.c"
         "ui/tile.c"
         "ui/history_chart.c"

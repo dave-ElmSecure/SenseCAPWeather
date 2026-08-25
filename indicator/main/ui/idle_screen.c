@@ -4,6 +4,7 @@
 #include <time.h>
 #include "lvgl.h"
 #include "dashboard_tileview.h"
+#include "../format/local_time.h"
 
 // Milliseconds of no touch input (anywhere in the app — see
 // board/display_init.c's touchpad_read_cb(), which feeds every reading
@@ -60,11 +61,14 @@ static bool s_is_idle = false;
 // and picks up whatever the dashboard's own 5-minute background refresh
 // (app_main.c's refresh_task()) most recently fetched for Air
 // Temperature, without needing a touch first to "wake up" and notice.
+// Time/date are shown in the station's own local timezone, not UTC —
+// see format/local_time.h's doc comment for how local_time_now() does
+// that without touching this process's own TZ.
 // Takes no arguments.
 // Returns: nothing (void).
 static void update_idle_content(void)
 {
-    time_t now = time(NULL);
+    time_t now = local_time_now();
     struct tm now_tm;
     localtime_r(&now, &now_tm);
 

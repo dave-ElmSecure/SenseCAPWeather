@@ -132,9 +132,9 @@ In:
   one screen since this device's small option counts don't need iOS's
   drill-down navigation.
 - A date/time label floats over the dashboard's top-left corner (24-hour
-  time, no seconds; mm/dd/yy date, UTC — see "Date/time display" below),
-  and the system clock resyncs over NTP every hour, not just once at
-  boot.
+  time, no seconds; mm/dd/yy date, in the station's own local timezone —
+  see "Date/time display" below), and the system clock resyncs over NTP
+  every hour, not just once at boot.
 - After 10 seconds with no touch anywhere in the app, an inactivity
   screen (`ui/idle_screen.c`) takes over showing only a large time, a
   smaller date below it, and a large current Air Temperature reading —
@@ -519,14 +519,38 @@ the tileview on the root screen, so it stays fixed in place across page
 swipes and tile rebuilds. Format is fixed, not user-configurable —
 requested directly: "The time should be in 24 hour format without
 seconds and the date in mm/dd/yy format" — rendered via
-`strftime(..., "%m/%d/%y %H:%M", ...)`, e.g. `08/25/26 15:47`. Shown in
-UTC: this app has no timezone selection anywhere (the whole process is
-pinned to `"UTC0"` in `app_main.c`, for `net/http_time.c`'s ISO-8601
-parsing), so a "local" time would need new, unrequested scope to mean
-anything. An `lv_timer` refreshes the label's text every 30 seconds —
-frequent enough that the minute never reads more than half a minute
-stale, without refreshing on every LVGL tick for no visible benefit
-(seconds aren't shown).
+`strftime(..., "%m/%d/%y %H:%M", ...)`, e.g. `08/25/26 15:47`. An
+`lv_timer` refreshes the label's text every 30 seconds — frequent enough
+that the minute never reads more than half a minute stale, without
+refreshing on every LVGL tick for no visible benefit (seconds aren't
+shown).
+
+Shown in the station's own local timezone, not UTC — originally shown in
+UTC only (this app's whole process is pinned to `"UTC0"` for
+`net/http_time.c`'s ISO-8601 parsing, and that pin can't change without
+breaking every reading's timestamp and every history fetch's time
+window), then changed after the fact: "The time and date are currently
+being displayed in UTC. Change it to be displayed in devices current
+time zone." `format/local_time.h`'s `local_time_now()` is how: it adds a
+cached UTC-offset-in-seconds to `time(NULL)` and hands the *result* to
+the same `localtime_r()`/`strftime()` calls that used to just format UTC
+directly — the process's own notion of "now" (and everything else that
+depends on it: `net/sensecap_client.c`'s history time windows,
+`app_main.c`'s NTP-sync log line) is never touched, only what gets shown
+on screen. The offset itself comes from a one-off
+`air_quality_client_fetch_utc_offset_seconds()` lookup (Open-Meteo's
+`timezone=auto` parameter, by the station's own registered SenseCAP
+position) done once in `app_main.c`'s `start_dashboard_task()`, not
+re-checked afterward — deliberately a separate, minimal request rather
+than adding `timezone=auto` to the existing Air Quality fetches, which
+would have silently shifted their own `time`/`hourly.time` fields into
+local wall time and broken `http_time_parse_open_meteo()`'s
+UTC-only assumption. One accepted limitation: since the offset is only
+looked up once at boot, a station observing Daylight Saving Time will
+show a display that's off by the DST delta (usually 1 hour) from
+whichever transition last happened, until the next reboot re-looks it
+up — solving that live would need a periodic re-lookup this feature
+wasn't asked for.
 
 Separately, `app_main.c`'s `sync_time()` now explicitly pins the
 underlying NTP client's resync interval to 1 hour via
@@ -604,7 +628,9 @@ indicator/
                                   view_devices over HTTPS + Basic auth — mirrors
                                   SenseCAPClient.swift / _common.py's fetch_sensecap
       air_quality_client.c/.h  — Open-Meteo air-quality fetch — mirrors
-                                  AirQualityClient.swift / _air_quality.py
+                                  AirQualityClient.swift / _air_quality.py; also the
+                                  one-off local-timezone-offset lookup (see
+                                  "Date/time display" above)
       history_cache.c/.h       — PSRAM-backed 24h-history cache, refreshed on the
                                   same 5-minute cadence as the tiles (see "History
                                   is fetched continuously, not on tap" above)
@@ -625,6 +651,8 @@ indicator/
       unit_preferences.c/.h    — in-memory unit-preference cache + measurement-id-
                                   aware apply logic — mirrors UnitPreferences.swift
                                   + ReadingFormatter
+      local_time.c/.h          — cached UTC offset + local_time_now() for display
+                                  code (see "Date/time display" above)
     ui/
       dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page, plus the
                                   floating settings-gear button and date/time label

@@ -49,6 +49,7 @@
 #include "storage/unit_preferences_store.h"
 #include "storage/theme_store.h"
 #include "format/unit_preferences.h"
+#include "format/local_time.h"
 #include "net/sensecap_client.h"
 #include "net/air_quality_client.h"
 #include "net/history_cache.h"
@@ -401,6 +402,20 @@ static void start_dashboard_task(void *arg)
         s_has_position = true;
         s_latitude = device_info.latitude;
         s_longitude = device_info.longitude;
+
+        // One-off lookup, not re-checked afterward — see
+        // format/local_time.h's doc comment for why (this station's
+        // physical location, and thus timezone, essentially never
+        // changes) and its accepted DST-staleness caveat. A failure here
+        // is logged, not fatal — the date/time display just falls back
+        // to UTC (local_time_now()'s own default) until the next reboot.
+        long utc_offset_seconds = 0;
+        if (air_quality_client_fetch_utc_offset_seconds(s_latitude, s_longitude, &utc_offset_seconds) == ESP_OK) {
+            local_time_set_utc_offset_seconds(utc_offset_seconds);
+            ESP_LOGI(TAG, "local timezone offset: %+ld seconds from UTC", utc_offset_seconds);
+        } else {
+            ESP_LOGW(TAG, "failed to determine local timezone offset — date/time display will show UTC");
+        }
     } else {
         ESP_LOGW(TAG, "no SenseCAP position on file — Air Quality tile will be omitted");
     }
