@@ -5,10 +5,25 @@
 #include "history_chart.h"
 #include "../format/measurement.h"
 
-// A tileview page's only child is the tile card created by tile_create()/
-// tile_create_air_quality() — clicking anywhere on the page (LVGL
-// distinguishes a tap from a swipe-to-scroll itself) opens that tile's
-// history chart, mirroring DashboardView.swift's onTapGesture per tile.
+// The card created by tile_create()/tile_create_air_quality() is itself a
+// separate clickable object sitting on top of the tileview page (LVGL
+// hit-tests to the deepest clickable object under a touch point, so a tap
+// that lands on the card's own visible content — the normal case, since
+// it's what's actually drawn — never reaches a handler registered on the
+// page itself; only taps landing in the page's margin *around* the card
+// would). This is that real bug's fix: attach directly to the card, which
+// is what an intentional tap almost always actually hits.
+static void tile_card_click_cb(lv_event_t *e)
+{
+    lv_obj_t *card = lv_event_get_target(e);
+    history_chart_show(tile_measurement_id(card));
+}
+
+// Kept in addition to tile_card_click_cb() above (not instead of) purely
+// as a larger, more forgiving hit target: a tap landing in the page's own
+// margin around the card (it's sized to 90%/60% of the page, not the
+// full page — see tile.c's create_container()) still opens the chart too,
+// rather than doing nothing.
 static void tile_page_click_cb(lv_event_t *e)
 {
     lv_obj_t *page = lv_event_get_target(e);
@@ -51,13 +66,15 @@ void dashboard_tileview_update(lv_obj_t *tileview, const sensecap_reading_t *rea
     int column = 0;
     for (size_t i = 0; i < count; i++, column++) {
         lv_obj_t *page = lv_tileview_add_tile(tileview, column, 0, LV_DIR_HOR);
-        tile_create(page, &readings[order[i]]);
+        lv_obj_t *card = tile_create(page, &readings[order[i]]);
+        lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(page, tile_page_click_cb, LV_EVENT_CLICKED, NULL);
     }
 
     if (has_air_quality) {
         lv_obj_t *page = lv_tileview_add_tile(tileview, column, 0, LV_DIR_HOR);
-        tile_create_air_quality(page, air_quality);
+        lv_obj_t *card = tile_create_air_quality(page, air_quality);
+        lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(page, tile_page_click_cb, LV_EVENT_CLICKED, NULL);
     }
 }

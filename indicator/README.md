@@ -19,7 +19,8 @@ targets, same duplicate-the-logic pattern already used across this repo
 connects, the device fetches real SenseCAP readings and Open-Meteo Air
 Quality data over HTTPS, the LVGL dashboard renders them, the screen is
 stable with no rendering artifacts, touch taps/swipes land accurately in
-the correct direction, and the 24h history chart plots real data:
+the correct direction, tapping a tile's visible content opens its history
+chart, and the 24h range plots real data:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
@@ -193,7 +194,7 @@ display/touch driver glue (adapted from `indicator_basis`'s
 
 ## Fixed after first hardware test
 
-Eleven real, hardware-only bugs surfaced across two rounds of hardware
+Twelve real, hardware-only bugs surfaced across three rounds of hardware
 testing getting from "builds clean" to "actually works" — none
 reproducible from source review or a clean build alone, each a lesson
 for anything else added to this project later:
@@ -360,6 +361,18 @@ showing no data:
 After these three, the 24h history chart is confirmed working with real
 plotted data. **The 7d and 30d ranges are not** — see "Known issues"
 below.
+
+A twelfth bug: **tapping a tile's visible content did nothing — only a
+tap landing in the narrow margin around it (which an accidental swipe
+sometimes catches) opened the chart, which is why it felt like it needed
+"a swipe down" to work at all.** The card `tile_create()` draws is its
+own separate clickable object sitting on top of the tileview page;
+`dashboard_tileview.c`'s click handler was registered on the *page*, but
+LVGL hit-tests a touch to the deepest clickable object underneath it —
+almost always the card itself, which had no handler attached, not the
+page. Fixed by attaching a second handler directly to the card (kept the
+page's own handler too, as a larger, more forgiving hit target around
+the card's edges) — see `tile_card_click_cb()` in `dashboard_tileview.c`.
 
 ## Known issues
 
