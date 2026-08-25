@@ -12,9 +12,13 @@
 #include "http_time.h"
 #include "../format/measurement.h"
 
+// ESP_LOG tag for every log line this file emits. Fixed string, never
+// changes at runtime.
 static const char *TAG = "sensecap_client";
 
 // SenseCAP Open API base URL — mirrors SenseCAPClient.swift's `host`.
+// Fixed string; every request in this file is built by appending an
+// endpoint path and query string to this.
 static const char *HOST = "https://sensecap.seeed.cc/openapi";
 
 // Response bodies are read fully into RAM (no streaming JSON parser here).
@@ -35,14 +39,48 @@ static const char *HOST = "https://sensecap.seeed.cc/openapi";
 // shortly after — reproduced on hardware as that next connection failing
 // outright with ESP_ERR_HTTP_CONNECT once this buffer grew past 12KB
 // (see indicator/README.md's "Fixed after first hardware test").
+// Size in bytes of the heap_caps_malloc()'d buffer each fetch function
+// below reads its raw HTTP response body into. Meaning/range: large
+// enough to hold the biggest response this app ever requests (a full 24h/
+// limit=288 list_telemetry_data response measured ~23.7KB) plus
+// headroom; a response that would exceed this is silently truncated by
+// http_event_handler() below (detected and logged, not crashed on, by
+// fetch_history()'s malformed-JSON path). Must be large enough for
+// perform_request()'s NUL terminator too (accounted for by the "- 1" in
+// http_event_handler() below).
 #define RESPONSE_BUF_SIZE 40960
 
+// Growable-response bookkeeping passed as user_data to
+// esp_http_client's event handler while a request is in flight.
 typedef struct {
+    // Destination buffer response bytes are copied into as they arrive.
+    // Owned by the caller of perform_request(); this struct never
+    // allocates or frees it.
     char *buf;
+    // Total capacity of `buf` in bytes, including room for the trailing
+    // NUL http_event_handler() appends.
     size_t buf_size;
+    // Number of response bytes written into `buf` so far (0..buf_size-1).
+    // Starts at 0 for each request; updated as HTTP_EVENT_ON_DATA events
+    // arrive.
     size_t len;
 } response_ctx_t;
 
+// esp_http_client event callback — accumulates response body bytes into
+// the response_ctx_t passed as this request's user_data, appending a NUL
+// terminator after each chunk so the buffer is always a valid C string
+// between calls.
+// evt: the event esp_http_client is reporting; must not be NULL (the
+// framework never calls this with NULL). Only HTTP_EVENT_ON_DATA is
+// handled — every other event type is ignored.
+// evt->user_data: expected to be a response_ctx_t* (set via
+// esp_http_client_config_t.user_data in perform_request()); if NULL, the
+// event is ignored (defensive — shouldn't happen given how this file
+// always sets user_data).
+// Returns: ESP_OK always — this handler never fails the request itself;
+// truncation past buf_size is handled by silently dropping the excess
+// bytes rather than erroring, and is detected downstream by comparing
+// the final response length against RESPONSE_BUF_SIZE.
 static esp_err_t http_event_handler(esp_http_client_event_t *evt)
 {
     response_ctx_t *ctx = (response_ctx_t *)evt->user_data;
@@ -60,6 +98,19 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt)
 
 // Builds the "Basic <base64(apiID:apiKey)>" header value — mirrors
 // SenseCAPClient.swift's authorize(_:).
+// creds: pointer to the credential set to encode; must not be NULL, and
+// its api_id/api_key fields are expected to already be NUL-terminated
+// and within their CREDS_API_ID_MAX_LEN/CREDS_API_KEY_MAX_LEN limits
+// (guaranteed by sensecap_credentials_t's field sizes).
+// out: caller-owned buffer the resulting "Basic ..." header value is
+// written into (NUL-terminated); must not be NULL.
+// out_size: capacity of `out` in bytes. Must be large enough for
+// "Basic " + the base64-encoded credential pair + NUL; every call site
+// in this file passes a 256-byte buffer, comfortably large enough for
+// this struct's field-size limits. A too-small out_size truncates the
+// result via snprintf()'s own truncation behavior (no explicit error is
+// raised).
+// Returns: nothing (void).
 static void build_basic_auth_header(const sensecap_credentials_t *creds, char *out, size_t out_size)
 {
     char plain[CREDS_API_ID_MAX_LEN + CREDS_API_KEY_MAX_LEN + 2];
@@ -76,6 +127,25 @@ static void build_basic_auth_header(const sensecap_credentials_t *creds, char *o
 // Performs one request against `url`, returning the raw response body in
 // `resp_buf`. `post_body` non-NULL selects POST + JSON body (matches
 // SenseCAPClient.swift's postFetch()); NULL selects GET (matches fetch()).
+// url: NUL-terminated full request URL (scheme + host + path + query);
+// must not be NULL.
+// auth_header: NUL-terminated "Basic ..." value for the Authorization
+// header (see build_basic_auth_header()); must not be NULL.
+// post_body: NUL-terminated JSON request body for a POST request, or
+// NULL to perform a GET request instead. When non-NULL, its length (via
+// strlen()) is sent as the Content-Length.
+// resp_buf: caller-owned buffer the raw response body is written into
+// (NUL-terminated on return, whether or not the request ultimately
+// succeeds); must not be NULL, and must have room for at least
+// resp_buf_size bytes.
+// resp_buf_size: capacity of resp_buf in bytes, including room for the
+// trailing NUL; every call site in this file passes RESPONSE_BUF_SIZE.
+// Returns: ESP_OK if the request completed and the server responded with
+// HTTP 200 (resp_buf holds the response body); ESP_FAIL if
+// esp_http_client_init() returned NULL, or the server responded with any
+// non-200 status (resp_buf may still hold a partial/error body in this
+// case); or another esp_err_t (e.g. a DNS/TLS/connect failure such as
+// ESP_ERR_HTTP_CONNECT) if the request itself couldn't be performed.
 static esp_err_t perform_request(const char *url, const char *auth_header,
                                   const char *post_body, char *resp_buf, size_t resp_buf_size)
 {
@@ -116,6 +186,8 @@ static esp_err_t perform_request(const char *url, const char *auth_header,
     return ESP_OK;
 }
 
+// See sensecap_client.h for this function's full argument/return-value
+// contract.
 esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *creds,
                                                  sensecap_reading_t *out_readings,
                                                  size_t max_readings,
@@ -195,9 +267,21 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
 // and 30d never worked reliably on this device and were dropped rather
 // than left in as unreachable, undiagnosed dead code — see
 // indicator/README.md's "History is 24h only".
+//
+// Lookback window, in seconds, for sensecap_client_fetch_history()'s
+// time_start/time_end query. Fixed at 24 * 3600 = 86400 (24 hours); not
+// user-configurable.
 #define HISTORY_SPAN_SECONDS (24L * 3600L)
-#define HISTORY_LIMIT 288 // 24h at 5-minute cadence
+// Maximum number of history points requested from SenseCAP's
+// list_telemetry_data endpoint via its `limit` query parameter. Fixed at
+// 288 (24 hours of data at SenseCAP's ~5-minute reporting cadence); not
+// user-configurable. A response with fewer points than this is normal
+// (SenseCAP may not have reported that often); more than this can't
+// happen since it's the request's own upper bound.
+#define HISTORY_LIMIT 288
 
+// See sensecap_client.h for this function's full argument/return-value
+// contract.
 esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
                                          sensecap_history_point_t *out_points,
@@ -295,6 +379,8 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
     return ESP_OK;
 }
 
+// See sensecap_client.h for this function's full argument/return-value
+// contract.
 esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds, sensecap_device_info_t *out)
 {
     memset(out, 0, sizeof(*out));

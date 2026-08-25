@@ -20,20 +20,62 @@
 // "Scope for v1").
 
 typedef struct {
-    int aqi; // US AQI
-    double pm2_5;   // -1 if Open-Meteo didn't report it
-    double pm10;    // -1 if Open-Meteo didn't report it
+    // US AQI (Air Quality Index), Open-Meteo's `us_aqi` field. Valid
+    // range per the EPA scale is 0-500+ (values above 500 are possible
+    // in extreme conditions and are passed through unmodified).
+    int aqi;
+    // PM2.5 concentration in micrograms/m^3 (non-negative in practice),
+    // or -1 if Open-Meteo didn't report it for this point.
+    double pm2_5;
+    // PM10 concentration in micrograms/m^3 (non-negative in practice),
+    // or -1 if Open-Meteo didn't report it for this point.
+    double pm10;
+    // Seconds since epoch (UTC) this reading was recorded/valid for —
+    // parsed from Open-Meteo's naive timestamp string (see
+    // net/http_time.h's http_time_parse_open_meteo()); 0 if that parse
+    // failed.
     time_t time;
 } air_quality_reading_t;
 
 // Fetches the current AQI/PM reading for a coordinate — mirrors
 // AirQualityClient.fetchCurrent(latitude:longitude:).
+// latitude: degrees, valid range [-90, 90] — the station's own
+// registered position (see sensecap_client_fetch_device_info()).
+// longitude: degrees, valid range [-180, 180].
+// out: pointer to a caller-owned air_quality_reading_t to fill in;
+// must not be NULL. Zeroed and its pm2_5/pm10 preset to -1 at the start
+// of the call, so a partial result (missing pm2_5/pm10) is still
+// well-defined even if the rest succeeds.
+// Returns: ESP_OK on success, or an esp_err_t on failure — possible
+// non-OK returns include ESP_ERR_NO_MEM (response buffer allocation
+// failed), an esp_err_t from the underlying HTTP request (e.g.
+// ESP_ERR_HTTP_CONNECT), or ESP_ERR_INVALID_RESPONSE (malformed JSON or
+// a missing/non-numeric `us_aqi`/`time` field).
 esp_err_t air_quality_client_fetch_current(double latitude, double longitude, air_quality_reading_t *out);
 
 // Fetches the last 24 hours of AQI history for a coordinate, ascending by
 // time — mirrors AirQualityClient.fetchHistory(latitude:longitude:range:)
 // with its range fixed to 24h (the 7d/30d presets it also offered were
 // dropped here — see sensecap_client.h's fetch_history doc comment for why).
+//
+// latitude: degrees, valid range [-90, 90].
+// longitude: degrees, valid range [-180, 180].
+// out_points: caller-owned array to fill with up to max_points entries
+// (each point's `value` is a `us_aqi` reading, not pm2_5/pm10 — this
+// history endpoint only tracks AQI), ascending by time; must not be
+// NULL, and must have room for at least max_points elements.
+// max_points: capacity of out_points, in elements. Any value >= 0 is
+// accepted; points beyond this count are dropped.
+// out_count: pointer to a size_t the actual number of points written
+// (0..max_points) is stored into; must not be NULL. Set to 0 before any
+// possibility of failure.
+//
+// Returns: ESP_OK and sets *out_count on success (which may be 0 if
+// Open-Meteo has no data in the window for this coordinate — not treated
+// as an error), or an esp_err_t on failure — possible non-OK returns
+// include ESP_ERR_NO_MEM, an esp_err_t from the underlying HTTP request,
+// or ESP_ERR_INVALID_RESPONSE (malformed JSON or missing `hourly.time`/
+// `hourly.us_aqi` arrays).
 esp_err_t air_quality_client_fetch_history(double latitude, double longitude,
                                             sensecap_history_point_t *out_points,
                                             size_t max_points,

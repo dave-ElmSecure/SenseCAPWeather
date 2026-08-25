@@ -8,12 +8,21 @@ static const char *TAG = "credentials_store";
 
 // Own NVS namespace, separate from the Wi-Fi provisioning manager's own
 // state in the same physical "nvs" partition (see ../../partitions.csv).
+// Fixed string, never changes at runtime.
 static const char *NVS_NAMESPACE = "sensecap_creds";
 
+// NVS key under NVS_NAMESPACE that stores the device_eui string. Fixed,
+// never changes at runtime.
 static const char *KEY_DEVICE_EUI = "device_eui";
+// NVS key under NVS_NAMESPACE that stores the api_id string. Fixed, never
+// changes at runtime.
 static const char *KEY_API_ID = "api_id";
+// NVS key under NVS_NAMESPACE that stores the api_key string. Fixed,
+// never changes at runtime.
 static const char *KEY_API_KEY = "api_key";
 
+// See credentials_store.h for this function's full argument/return-value
+// contract.
 esp_err_t credentials_store_init(void)
 {
     // Nothing to do beyond nvs_flash_init() (called once in app_main.c
@@ -23,6 +32,8 @@ esp_err_t credentials_store_init(void)
     return ESP_OK;
 }
 
+// See credentials_store.h for this function's full argument/return-value
+// contract.
 esp_err_t credentials_store_load(sensecap_credentials_t *out)
 {
     nvs_handle_t handle;
@@ -55,6 +66,8 @@ done:
     return err;
 }
 
+// See credentials_store.h for this function's full argument/return-value
+// contract.
 esp_err_t credentials_store_save(const sensecap_credentials_t *creds)
 {
     nvs_handle_t handle;
@@ -78,6 +91,8 @@ esp_err_t credentials_store_save(const sensecap_credentials_t *creds)
     return err;
 }
 
+// See credentials_store.h for this function's full argument/return-value
+// contract.
 esp_err_t credentials_store_clear(void)
 {
     nvs_handle_t handle;
@@ -91,6 +106,8 @@ esp_err_t credentials_store_clear(void)
     return err;
 }
 
+// See credentials_store.h for this function's full argument/return-value
+// contract.
 bool credentials_store_has_credentials(void)
 {
     sensecap_credentials_t creds;

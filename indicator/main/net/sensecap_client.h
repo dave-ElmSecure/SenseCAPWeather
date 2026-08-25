@@ -6,33 +6,66 @@
 #include "esp_err.h"
 #include "../storage/credentials_store.h"
 
+// Maximum length in bytes (including the terminating NUL) of a reading's
+// display label (e.g. "Barometric Pressure"). A label from
+// format/measurement.h longer than this is truncated by the strncpy()
+// call that populates it.
 #define SENSECAP_READING_LABEL_MAX 48
+// Maximum length in bytes (including the terminating NUL) of a reading's
+// unit string (e.g. "\xC2\xB0""C"). Same truncation behavior as
+// SENSECAP_READING_LABEL_MAX above.
 #define SENSECAP_READING_UNIT_MAX 16
+// Maximum length in bytes (including the terminating NUL) of a
+// measurement_id string (e.g. "4097"). SenseCAP measurement_ids observed
+// in practice are 4-digit decimal numbers (well under this limit); a
+// longer value is truncated by the strncpy() calls that populate it.
 #define SENSECAP_MEASUREMENT_ID_MAX 8
 
 // One reading, as shown on one dashboard tile — mirrors Reading.swift.
 typedef struct {
+    // SenseCAP's numeric measurement_id, as a NUL-terminated decimal
+    // string (e.g. "4097"). At most SENSECAP_MEASUREMENT_ID_MAX - 1
+    // characters plus the NUL.
     char measurement_id[SENSECAP_MEASUREMENT_ID_MAX];
+    // Human-readable tile title, from format/measurement.h — see
+    // SENSECAP_READING_LABEL_MAX for its size limit.
     char label[SENSECAP_READING_LABEL_MAX];
+    // SenseCAP's own unit string for this reading — see
+    // SENSECAP_READING_UNIT_MAX for its size limit; may be empty ("").
     char unit[SENSECAP_READING_UNIT_MAX];
+    // The measurement's numeric value, in SenseCAP's own native unit for
+    // this measurement_id (no client-side unit conversion is applied
+    // here — see format/unit_conversion.h's doc comment). Any finite
+    // double; sign/magnitude/precision are whatever SenseCAP reported.
     double value;
     // Seconds since epoch (UTC) — parsed from SenseCAP's ISO-8601
     // timestamp. Callers relying on this must have called
     // `setenv("TZ", "UTC0", 1); tzset();` once at startup (done in
-    // app_main.c) since parsing goes through mktime().
+    // app_main.c) since parsing goes through mktime(). 0 if the
+    // timestamp SenseCAP returned failed to parse (see
+    // net/http_time.h's http_time_parse_iso8601_utc()).
     time_t time;
 } sensecap_reading_t;
 
 // One history chart point — mirrors HistoryPoint.swift.
 typedef struct {
+    // Seconds since epoch (UTC) this point was recorded at — same
+    // parsing/failure-value caveats as sensecap_reading_t.time above.
     time_t time;
+    // The measurement's numeric value at `time`, in SenseCAP's/
+    // Open-Meteo's own native unit — any finite double.
     double value;
 } sensecap_history_point_t;
 
 // The station's own registered position/name — mirrors DeviceInfo.swift.
 typedef struct {
     bool has_position; // false (not an error) if SenseCAP has none on file
+    // Degrees, valid range [-90, 90]. Only meaningful when has_position
+    // is true; 0 (a valid equatorial latitude, but never actually set by
+    // this code path) when has_position is false.
     double latitude;
+    // Degrees, valid range [-180, 180]. Only meaningful when
+    // has_position is true; same 0-when-unset caveat as latitude above.
     double longitude;
     char name[64]; // empty string if SenseCAP has no device_name on file
 } sensecap_device_info_t;
@@ -44,10 +77,26 @@ typedef struct {
 // measurement_priority_rank() (format/measurement.h) is the UI layer's
 // job, same division of labor as iOS's DashboardView vs. Measurement.swift.
 //
+// creds: pointer to this device's saved SenseCAP credentials; must not be
+// NULL, and its device_eui field must already be populated.
+// out_readings: caller-owned array to fill with up to max_readings
+// entries; must not be NULL, and must have room for at least
+// max_readings elements.
+// max_readings: capacity of out_readings, in elements. Any value >= 0 is
+// accepted; readings beyond this count are silently dropped (matching
+// this device's fixed, small-RAM budget) rather than treated as an error.
+// out_count: pointer to a size_t the actual number of readings written
+// (0..max_readings) is stored into; must not be NULL. Set to 0 before
+// any possibility of failure, so callers can safely read *out_count even
+// after an error return.
+//
 // Returns ESP_OK and sets *out_count on success (readings beyond
 // max_readings are silently dropped, matching this device's fixed,
 // small-RAM budget), or an error if the request/parse/SenseCAP-API-level
-// call failed.
+// call failed. Possible non-OK returns include ESP_ERR_NO_MEM (response
+// buffer allocation failed), ESP_ERR_HTTP_CONNECT/other esp_err_t values
+// from the underlying HTTP request, and ESP_ERR_INVALID_RESPONSE
+// (malformed JSON or a SenseCAP API-level error code).
 esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *creds,
                                                  sensecap_reading_t *out_readings,
                                                  size_t max_readings,
@@ -60,6 +109,32 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
 // actual use case — see indicator/README.md's "History is 24h only" for
 // why). Points are written ascending by time (points beyond max_points
 // are dropped).
+//
+// creds: pointer to this device's saved SenseCAP credentials; must not
+// be NULL, and its device_eui field must already be populated.
+// measurement_id: NUL-terminated SenseCAP measurement_id string (e.g.
+// "4097") to fetch history for; must not be NULL. An id SenseCAP doesn't
+// recognize simply yields an empty (or SenseCAP-error) result, not a
+// crash.
+// out_points: caller-owned array to fill with up to max_points entries,
+// ascending by time; must not be NULL, and must have room for at least
+// max_points elements.
+// max_points: capacity of out_points, in elements. Any value >= 0 is
+// accepted; points beyond this count are dropped (the fetch itself
+// already requests at most HISTORY_LIMIT — 288 — points from SenseCAP,
+// so max_points only matters if it's smaller than that).
+// out_count: pointer to a size_t the actual number of points written
+// (0..max_points) is stored into; must not be NULL. Set to 0 before any
+// possibility of failure, so callers can safely read *out_count even
+// after an error return.
+//
+// Returns: ESP_OK and sets *out_count on success (which may be 0 if
+// SenseCAP has no data in the last 24h for this measurement — not
+// treated as an error), or an error if the request/parse/SenseCAP-API-level
+// call failed. Possible non-OK returns include ESP_ERR_NO_MEM (response
+// buffer allocation failed), ESP_ERR_HTTP_CONNECT/other esp_err_t values
+// from the underlying HTTP request, and ESP_ERR_INVALID_RESPONSE
+// (malformed/truncated JSON or a SenseCAP API-level error code).
 esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
                                          sensecap_history_point_t *out_points,
@@ -70,5 +145,21 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
 // mirrors SenseCAPClient.fetchDeviceInfo(); feeds net/air_quality_client.h
 // and the dashboard's title bar. out->has_position is false (not an
 // error) when SenseCAP has no position on file for this device.
+//
+// creds: pointer to this device's saved SenseCAP credentials; must not
+// be NULL, and its device_eui field must already be populated.
+// out: pointer to a caller-owned sensecap_device_info_t to fill in on
+// success; must not be NULL. Zeroed at the start of the call, so a
+// partially-completed result (e.g. has_position left false) is still
+// well-defined even if a later step fails.
+//
+// Returns: ESP_OK on success (out->has_position may still be false — see
+// above, that's not itself a failure), or an error if the request/parse/
+// SenseCAP-API-level call failed, or if SenseCAP has no device record at
+// all for this device_eui (ESP_ERR_NOT_FOUND — distinct from "no
+// position on file," which is a normal ESP_OK case). Possible non-OK
+// returns include ESP_ERR_NO_MEM, ESP_ERR_HTTP_CONNECT/other esp_err_t
+// values from the underlying HTTP request, ESP_ERR_INVALID_RESPONSE, and
+// ESP_ERR_NOT_FOUND.
 esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds,
                                              sensecap_device_info_t *out);

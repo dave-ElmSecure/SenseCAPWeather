@@ -45,18 +45,47 @@
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
 
+// ESP_LOG tag for every log line this file emits. Fixed string, never
+// changes at runtime.
 static const char *TAG = "app_main";
 
-// SenseCAP only refreshes "latest telemetry" every ~5 minutes — matches
-// the cadence DashboardView.swift's autoRefreshTimer and the Apache
-// backend's own cache both use (see root CLAUDE.md's "Architecture").
+// Interval, in milliseconds, between automatic dashboard refreshes.
+// Meaning/range: SenseCAP only refreshes "latest telemetry" every ~5
+// minutes — matches the cadence DashboardView.swift's autoRefreshTimer
+// and the Apache backend's own cache both use (see root CLAUDE.md's
+// "Architecture"). Fixed at 5 * 60 * 1000 = 300000 (5 minutes); not
+// user-configurable.
 #define REFRESH_INTERVAL_MS (5 * 60 * 1000)
 
+// Capacity, in elements, of refresh_task()'s fixed-size readings array.
+// Meaning/range: an upper bound on how many distinct measurement_ids one
+// SenseCAP device can report; readings beyond this count are silently
+// dropped by sensecap_client_fetch_latest_readings() (matching this
+// device's fixed, small-RAM budget) rather than treated as an error. A
+// real device reports well under 32 channels in practice.
 #define MAX_READINGS 32
 
+// This device's SenseCAP credentials — loaded once at boot (from NVS, or
+// via provisioning) and read by every fetch call thereafter. Left
+// zero-initialized (all-empty strings) until credentials_store_load() or
+// on_provisioning_complete() populates it.
 static sensecap_credentials_t s_credentials;
+// The dashboard's lv_tileview object, or NULL before start_dashboard_task()
+// creates it. refresh_task() writes into this via
+// dashboard_tileview_update() on each refresh.
 static lv_obj_t *s_dashboard = NULL;
+// Whether the station has a registered SenseCAP position on file — set
+// once in start_dashboard_task() from sensecap_client_fetch_device_info(),
+// and never changed again for the life of the program (this app doesn't
+// re-check for a newly-added position after boot). Gates whether the Air
+// Quality tile/fetches happen at all.
 static bool s_has_position = false;
+// The station's registered latitude, in degrees, valid range [-90, 90];
+// only meaningful when s_has_position is true. Set once in
+// start_dashboard_task().
+// The station's registered longitude, in degrees, valid range
+// [-180, 180]; only meaningful when s_has_position is true. Set once in
+// start_dashboard_task().
 static double s_latitude = 0, s_longitude = 0;
 
 // Temporary bring-up path, NOT the real "no on-device text entry" design
@@ -68,13 +97,53 @@ static double s_latitude = 0, s_longitude = 0;
 // "SenseCAP Weather Indicator Configuration" (see Kconfig.projbuild) and
 // baked into this device's own sdkconfig/flash image. Standard ESP-IDF
 // station-connect pattern (matches examples/wifi/getting_started/station).
+// Bit flag in s_wifi_event_group signaling "Wi-Fi station connected and
+// got an IP" — set by wifi_event_handler() on IP_EVENT_STA_GOT_IP.
+// FreeRTOS event-group bit 0.
 #define WIFI_CONNECTED_BIT BIT0
+// Bit flag in s_wifi_event_group signaling "gave up connecting after
+// WIFI_MAX_RETRIES retries" — set by wifi_event_handler() once retries
+// are exhausted. FreeRTOS event-group bit 1 (distinct from
+// WIFI_CONNECTED_BIT so wifi_connect() can wait on either with
+// xEventGroupWaitBits() and tell them apart).
 #define WIFI_FAIL_BIT BIT1
+// Maximum number of automatic reconnect attempts wifi_event_handler()
+// makes after a WIFI_EVENT_STA_DISCONNECTED event before giving up and
+// setting WIFI_FAIL_BIT. Fixed at 10; not user-configurable. Reset to 0
+// (via s_wifi_retry_count) on every successful connection.
 #define WIFI_MAX_RETRIES 10
 
+// Signals Wi-Fi connect/fail state between wifi_event_handler() (which
+// runs on the system event task) and wifi_connect() (which blocks
+// waiting on it). Created fresh in wifi_connect() on every call — this
+// app only calls wifi_connect() once at boot, so no cleanup/recreation
+// concern arises in practice.
 static EventGroupHandle_t s_wifi_event_group;
+// Number of consecutive reconnect attempts made since the last
+// successful connection. Range: [0, WIFI_MAX_RETRIES]. Reset to 0 on
+// every IP_EVENT_STA_GOT_IP; incremented on every
+// WIFI_EVENT_STA_DISCONNECTED until it reaches WIFI_MAX_RETRIES, at
+// which point wifi_event_handler() stops retrying and sets
+// WIFI_FAIL_BIT instead.
 static int s_wifi_retry_count = 0;
 
+// esp_event handler for both WIFI_EVENT and IP_EVENT — drives the
+// initial connection attempt, automatic reconnect-on-disconnect (up to
+// WIFI_MAX_RETRIES times), and signals wifi_connect()'s waiting caller
+// via s_wifi_event_group once the outcome (connected or failed) is known.
+// arg: opaque context pointer passed through unchanged from
+// esp_event_handler_register(); unused (this handler needs no extra
+// context beyond the module-level statics above).
+// event_base: WIFI_EVENT or IP_EVENT, per this handler's dual
+// registration in wifi_connect().
+// event_id: the specific event within event_base — this handler only
+// acts on WIFI_EVENT_STA_START, WIFI_EVENT_STA_DISCONNECTED, and
+// IP_EVENT_STA_GOT_IP; any other id/base combination is silently
+// ignored.
+// event_data: event-specific payload; only read (as an ip_event_got_ip_t*)
+// for IP_EVENT_STA_GOT_IP, where it must not be NULL (esp_event never
+// calls this handler with a NULL payload for that event).
+// Returns: nothing (void) — matches esp_event_handler_t's signature.
 static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
     (void)arg;
@@ -114,6 +183,18 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
 // `assert failed: tcpip_send_msg_wait_sem ... (Invalid mbox)` and reboots
 // — reproduced on hardware, not a hypothetical (see indicator/README.md's
 // "Fixed after first hardware test").
+//
+// Takes no arguments (reads the SSID/password from
+// CONFIG_SENSECAP_WIFI_SSID/CONFIG_SENSECAP_WIFI_PASSWORD, set via
+// `idf.py menuconfig`).
+// Returns: ESP_OK if the station connected and got an IP within the 20s
+// wait; ESP_ERR_INVALID_STATE if no SSID is configured (TCP/IP stack is
+// still brought up in this case — see the log message below for why);
+// or ESP_FAIL if a connection attempt was made but didn't succeed (wrong
+// password, AP out of range, etc.) within the timeout or
+// WIFI_MAX_RETRIES retries. None of these are treated as fatal by the
+// caller (app_main()) — see this function's own doc comment above for
+// why a failure here doesn't abort the app.
 static esp_err_t wifi_connect(void)
 {
     s_wifi_event_group = xEventGroupCreate();
@@ -169,7 +250,14 @@ static esp_err_t wifi_connect(void)
 // ever added) until the next scheduled refresh 5 minutes later — which
 // reads, to someone looking at the screen, as the device having frozen
 // on a blank white screen, not as "will recover shortly."
+//
+// Maximum number of attempts refresh_task() makes to fetch latest
+// readings within one refresh cycle before giving up until the next
+// scheduled refresh. Fixed at 3; not user-configurable.
 #define REFRESH_RETRY_COUNT 3
+// Delay, in milliseconds, refresh_task() waits between retry attempts
+// (only between attempts, not after the last one). Fixed at 5000 (5
+// seconds); not user-configurable.
 #define REFRESH_RETRY_DELAY_MS 5000
 
 // Fetches latest readings + Air Quality (if a position is on file) and
@@ -179,10 +267,22 @@ static esp_err_t wifi_connect(void)
 // outside lvgl_task, not just to guard s_dashboard against concurrent
 // mutation (see display_init.h's doc comment on why — this app's
 // original boot-crash history is exactly what skipping this looks like).
+// arg: FreeRTOS task pvParameters; unused (this task needs no
+// parameters — it reads s_credentials/s_has_position/s_latitude/
+// s_longitude/s_dashboard directly).
+// Returns: nothing — this is a FreeRTOS task entry point (never returns
+// normally; ends by calling vTaskDelete(NULL) on every code path,
+// whether the fetch succeeded or exhausted its retries).
 static void refresh_task(void *arg)
 {
     (void)arg;
 
+    // Fixed-capacity scratch buffer for this refresh's readings — static
+    // (not stack-local) purely to avoid putting a
+    // MAX_READINGS * sizeof(sensecap_reading_t)-sized array on this
+    // task's stack; only ever accessed from within this function, on
+    // this task, so there's no cross-task-safety concern despite being
+    // static.
     static sensecap_reading_t readings[MAX_READINGS];
     size_t reading_count = 0;
     esp_err_t err = ESP_FAIL;
@@ -215,11 +315,23 @@ static void refresh_task(void *arg)
     vTaskDelete(NULL);
 }
 
+// Starts refresh_task() on a new FreeRTOS task, so callers (the boot
+// sequence, and refresh_timer_cb() below) never block on the fetch
+// itself.
+// Takes no arguments.
+// Returns: nothing (void) — the refresh's result is applied to the
+// dashboard asynchronously by refresh_task() itself; this function only
+// starts the task.
 static void start_refresh(void)
 {
     xTaskCreate(refresh_task, "refresh", 8192, NULL, tskIDLE_PRIORITY + 5, NULL);
 }
 
+// FreeRTOS software-timer callback fired every REFRESH_INTERVAL_MS —
+// triggers one dashboard refresh.
+// timer: the TimerHandle_t that fired; unused (this app only has one
+// such timer, so there's nothing to distinguish).
+// Returns: nothing (void) — matches TimerCallbackFunction_t's signature.
 static void refresh_timer_cb(TimerHandle_t timer)
 {
     (void)timer;
@@ -235,6 +347,13 @@ static void refresh_timer_cb(TimerHandle_t timer)
 // reproduced-on-hardware stack overflow — Guru Meditation Error, unhandled
 // debug exception, deep inside mbedtls_ssl_handshake — not a hypothetical
 // concern).
+// arg: FreeRTOS task pvParameters; unused (this task needs no
+// parameters — it reads/writes s_credentials/s_has_position/
+// s_latitude/s_longitude/s_dashboard directly).
+// Returns: nothing — this is a FreeRTOS task entry point (never returns
+// normally; ends by calling vTaskDelete(NULL) once the dashboard is
+// created, the first refresh is started, and the recurring refresh timer
+// is running).
 static void start_dashboard_task(void *arg)
 {
     (void)arg;
@@ -258,6 +377,14 @@ static void start_dashboard_task(void *arg)
 
     start_refresh();
 
+    // Handle to the recurring auto-refresh timer — static (not
+    // stack-local) because this function's own task is deleted right
+    // after this point (see vTaskDelete(NULL) below), but the timer
+    // itself, and FreeRTOS's own internal reference to it, must keep
+    // living for the rest of the program; xTimerStart() below doesn't
+    // need this variable to persist, but keeping it static (rather than
+    // discarding the handle) leaves the door open for a future
+    // xTimerStop()/xTimerDelete() without restructuring this function.
     static TimerHandle_t refresh_timer;
     refresh_timer = xTimerCreate("refresh_timer", pdMS_TO_TICKS(REFRESH_INTERVAL_MS), pdTRUE, NULL, refresh_timer_cb);
     xTimerStart(refresh_timer, 0);
@@ -275,6 +402,10 @@ static void start_dashboard_task(void *arg)
 // neither is sized for an HTTPS fetch, and neither is lvgl_task, so the
 // LVGL-touching lines need display_lvgl_lock()/unlock() regardless (see
 // display_init.h's doc comment on why that part matters too).
+// Takes no arguments.
+// Returns: nothing (void) — the dashboard is created and populated
+// asynchronously by start_dashboard_task(); this function only starts
+// that task.
 static void start_dashboard(void)
 {
     xTaskCreate(start_dashboard_task, "start_dashboard", 8192, NULL, tskIDLE_PRIORITY + 5, NULL);
@@ -299,6 +430,11 @@ static void start_dashboard(void)
 // not fatal, same reasoning as a failed Wi-Fi connection — the dashboard
 // itself doesn't need real time (only the history chart's fetches do),
 // so there's no reason to hold up the rest of boot over it.
+//
+// Takes no arguments (always syncs against the fixed "pool.ntp.org"
+// server).
+// Returns: nothing (void) — success/failure is only logged, not reported
+// to the caller, matching the "not fatal" behavior described above.
 static void sync_time(void)
 {
     esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
@@ -327,6 +463,15 @@ static void sync_time(void)
 // provisioning.c's completion callback — runs on the HTTP server's task,
 // not lvgl_task; safe to call start_dashboard() directly from here now
 // that it takes display_lvgl_lock() itself.
+// Takes no arguments (matches provisioning_complete_cb_t's signature);
+// reads the just-saved credentials back via credentials_store_load()
+// rather than receiving them as a parameter, since provisioning.c only
+// promises "something was saved," not what.
+// Returns: nothing (void). If credentials_store_load() unexpectedly
+// fails right after a successful save, logs an error and returns without
+// starting the dashboard — this is treated as a should-never-happen
+// condition (not retried), since it can only mean an NVS-level failure
+// in the same instant a write to that same store just succeeded.
 static void on_provisioning_complete(void)
 {
     if (credentials_store_load(&s_credentials) != ESP_OK) {
@@ -337,6 +482,14 @@ static void on_provisioning_complete(void)
     start_dashboard();
 }
 
+// ESP-IDF's application entry point — see this file's top doc comment
+// for the full boot sequence this function drives.
+// Takes no arguments (ESP-IDF's fixed app_main() signature).
+// Returns: nothing (void). Per the standard ESP-IDF contract, returning
+// from app_main() is not an error — it just ends the startup task; this
+// app relies on refresh_timer_cb() and provisioning's HTTP server
+// (whichever code path is active) to keep running afterward, as noted at
+// the bottom of this function.
 void app_main(void)
 {
     // SenseCAP/Open-Meteo timestamp parsing (net/http_time.c) goes through

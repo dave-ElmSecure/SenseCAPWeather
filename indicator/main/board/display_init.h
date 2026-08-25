@@ -35,6 +35,15 @@
 // two hardware frame buffers, touch input device, tick timer, and the
 // task that pumps lv_timer_handler(). Must succeed, and must be called,
 // before any lv_obj_create()/lv_scr_load() call elsewhere in this app.
+// Takes no arguments. Must be called exactly once, from app_main()'s own
+// task, before Wi-Fi is brought up (see app_main.c's boot-sequence doc
+// comment for why that ordering matters).
+// Returns: ESP_OK on success. On failure, returns ESP_ERR_NO_MEM (LVGL
+// mutex or frame-buffer allocation failed) or another esp_err_t
+// propagated from bsp_board_init()/start_lv_tick() — the caller
+// (app_main.c) wraps this in ESP_ERROR_CHECK(), so any non-OK return
+// aborts the app (this function has no code path that's safe to continue
+// past, unlike wifi_connect()'s deliberately-non-fatal failure).
 esp_err_t display_init(void);
 
 // LVGL is not thread-safe: every LVGL call from any task other than the
@@ -48,5 +57,17 @@ esp_err_t display_init(void);
 // Calls made from *inside* an LVGL event callback (touch handlers, an
 // lv_async_call callback) don't need it — those already run on lvgl_task,
 // inside the very lv_timer_handler() call this lock already covers.
+//
+// display_lvgl_lock(): takes no arguments; blocks indefinitely
+// (portMAX_DELAY) until the lock is acquired — never times out, never
+// fails. Returns nothing (void). Must be paired with a matching
+// display_lvgl_unlock() call; not reentrant (calling it twice from the
+// same task without an intervening unlock deadlocks that task against
+// itself).
 void display_lvgl_lock(void);
+// display_lvgl_unlock(): takes no arguments; releases the lock taken by
+// a prior display_lvgl_lock() call from the same task. Returns nothing
+// (void). Calling this without holding the lock is undefined behavior
+// (per FreeRTOS semaphore semantics) — every call site in this app
+// always pairs it with a preceding display_lvgl_lock().
 void display_lvgl_unlock(void);

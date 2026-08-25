@@ -13,11 +13,21 @@
 #include "bsp_lcd.h"
 #include "indev/indev.h"
 
+// ESP_LOG tag for every log line this file emits. Fixed string, never
+// changes at runtime.
 static const char *TAG = "display_init";
 
-// LVGL v8 driver structs — must outlive display_init() (LVGL keeps
-// pointers into them), hence static rather than stack-local.
+// The LVGL v8 display driver struct — must outlive display_init() (LVGL
+// keeps a pointer into it via lv_disp_drv_register()), hence static
+// rather than stack-local. Populated once in display_init() and never
+// modified afterward; flush_ready_cb()/flush_is_last_cb() pass &s_disp_drv
+// into LVGL's own lv_disp_flush_ready()/lv_disp_flush_is_last() calls.
 static lv_disp_drv_t s_disp_drv;
+// The LVGL v8 touch input-device driver struct — same
+// must-outlive-registration reasoning as s_disp_drv above. Only
+// populated (and lv_indev_drv_register()'d) when the board reports a
+// touch panel (brd->BSP_INDEV_IS_TP is true); left zero-initialized
+// otherwise, in which case nothing references it again.
 static lv_indev_drv_t s_indev_drv_tp;
 
 // Guards every LVGL call made from outside lvgl_task — see
@@ -39,22 +49,55 @@ static SemaphoreHandle_t s_lvgl_mutex;
 // trusting board_res_desc_t's (apparently incorrect, for this touch
 // controller) INVERSE_X/Y — see display_init()'s doc comment where
 // they're set.
+//
+// s_touch_swap_xy: whether touchpad_read_cb() should swap the raw x/y
+// readings before applying inversion — set from
+// brd->TOUCH_PANEL_SWAP_XY (false for this project's fixed
+// ROTATION_0 config, so this is currently always false in practice,
+// but the code path is kept generic).
 static bool s_touch_swap_xy;
+// s_touch_inverse_x: whether touchpad_read_cb() should mirror the x
+// coordinate as (s_lcd_width - 1 - x). Forced true in display_init()
+// (not taken from the board descriptor) — see the doc comment above.
 static bool s_touch_inverse_x;
+// s_touch_inverse_y: whether touchpad_read_cb() should mirror the y
+// coordinate as (s_lcd_height - 1 - y). Forced true in display_init()
+// (not taken from the board descriptor) — see the doc comment above.
 static bool s_touch_inverse_y;
+// Panel width in pixels, cached from brd->LCD_WIDTH; used by
+// touchpad_read_cb() to mirror x when s_touch_inverse_x is set. Fixed at
+// 480 for this hardware (the SenseCAP Indicator's 3.95" 480x480 panel),
+// but read from the board descriptor rather than hardcoded.
 static uint16_t s_lcd_width;
+// Panel height in pixels, cached from brd->LCD_HEIGHT; same role as
+// s_lcd_width above, for the y axis. Fixed at 480 for this hardware.
 static uint16_t s_lcd_height;
 
+// See display_init.h for this function's full argument/return-value
+// contract.
 void display_lvgl_lock(void)
 {
     xSemaphoreTake(s_lvgl_mutex, portMAX_DELAY);
 }
 
+// See display_init.h for this function's full argument/return-value
+// contract.
 void display_lvgl_unlock(void)
 {
     xSemaphoreGive(s_lvgl_mutex);
 }
 
+// bsp_lcd's "flush committed" callback — tells LVGL the panel has
+// finished displaying the buffer it last flushed, so LVGL can start
+// rendering into the other one.
+// user_ctx: opaque context pointer bsp_lcd passes through unchanged from
+// bsp_lcd_set_cb()'s registration call; unused here (this callback
+// doesn't need any context beyond the fixed &s_disp_drv it always
+// operates on).
+// Returns: false always — matches bsp_lcd_set_cb()'s ISR-callback
+// contract (see its own doc comment): true would request a
+// portYIELD_FROM_ISR, which this callback never needs since it does no
+// work that could unblock a higher-priority task.
 static bool flush_ready_cb(void *user_ctx)
 {
     (void)user_ctx;
@@ -62,11 +105,30 @@ static bool flush_ready_cb(void *user_ctx)
     return false; // no portYIELD_FROM_ISR needed — see bsp_lcd_set_cb's doc comment
 }
 
+// bsp_lcd's "is this the last flush in the current refresh cycle"
+// query callback — used by bsp_lcd internally to know when it may
+// safely swap the two hardware frame buffers.
+// Takes no arguments.
+// Returns: whatever LVGL's own lv_disp_flush_is_last(&s_disp_drv) reports
+// (true/false) for the display currently being refreshed.
 static bool flush_is_last_cb(void)
 {
     return lv_disp_flush_is_last(&s_disp_drv);
 }
 
+// LVGL's display-flush callback — called by LVGL whenever it wants a
+// rendered area pushed to the physical panel.
+// drv: the display driver LVGL is flushing for; unused here (this app
+// has exactly one display, always &s_disp_drv, so there's nothing to
+// distinguish).
+// area: the rectangular region to flush, in panel pixel coordinates; its
+// x1/y1 (top-left) are inclusive per LVGL's lv_area_t convention, and so
+// are x2/y2 (bottom-right) — hence the "+1" conversion below to
+// bsp_lcd_flush()'s exclusive-bound contract. Must not be NULL.
+// color_p: pointer to the rendered pixel data for `area`, in bsp_lcd's
+// expected RGB565 format, laid out row-major; must not be NULL.
+// Returns: nothing (void) — LVGL is later told the flush completed via
+// flush_ready_cb() above, not via this function's return.
 static void disp_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p)
 {
     (void)drv;
@@ -84,6 +146,12 @@ static void disp_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t 
 // indicator_basis's own lv_port.c's lv_port_direct_mode_copy() — this is
 // genuinely how bsp_lcd_direct_mode_register()'s callback contract works
 // for this panel, not something to simplify.
+// Takes no arguments (reads the currently-refreshing display's state via
+// LVGL's own _lv_refr_get_disp_refreshing() global accessor).
+// Returns: nothing (void) — copies pixel data between the two hardware
+// frame buffers in place and writes back the CPU cache for the copied
+// regions (Cache_WriteBack_Addr()); has no result to report beyond that
+// side effect.
 static void direct_mode_copy_cb(void)
 {
     lv_disp_t *disp_refr = _lv_refr_get_disp_refreshing();
@@ -122,9 +190,29 @@ static void direct_mode_copy_cb(void)
     }
 }
 
+// LVGL's touch input-device read callback — called by LVGL's input
+// device task on a fixed poll interval to get the current touch state.
+// drv: the input device driver LVGL is polling; unused here (this app
+// has exactly one touch input device, always &s_indev_drv_tp).
+// data: caller-owned (LVGL-owned) struct this function fills in with the
+// current touch state; must not be NULL (LVGL never calls this with
+// NULL). On return, data->state is LV_INDEV_STATE_PR (pressed) or
+// LV_INDEV_STATE_REL (released), and data->point.x/y hold the
+// (possibly swapped/inverted, per s_touch_swap_xy/s_touch_inverse_x/y)
+// panel coordinates — in [0, s_lcd_width) x [0, s_lcd_height) when a
+// press is active, or the last known point when released/no reading is
+// available.
+// Returns: nothing (void) — matches LVGL's lv_indev_drv_t.read_cb
+// signature, which reports "more data pending" via data->continue_reading
+// (not used here — this driver never queues more than one point).
 static void touchpad_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     (void)drv;
+    // Remembers the most recent touch point across calls, in already-
+    // transformed panel coordinates (post swap/inversion), so a release
+    // event or a failed read can report a sensible last-known point
+    // instead of (0,0) — matches Seeed's own touchpad_read()'s behavior.
+    // Persists for the life of the program (function-local static).
     static uint16_t last_x = 0, last_y = 0;
 
     indev_data_t indev_data;
@@ -169,12 +257,26 @@ static void touchpad_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
     }
 }
 
+// esp_timer periodic callback that advances LVGL's internal tick
+// counter — LVGL needs to know how much wall-clock time has passed to
+// drive animations/timeouts, and has no OS clock of its own to ask.
+// arg: opaque context pointer esp_timer passes through unchanged from
+// esp_timer_create()'s registration call; unused here.
+// Returns: nothing (void) — advances LVGL's tick by a fixed 2ms per
+// call (matching this timer's own 2000us period, set in
+// start_lv_tick() below) as its only effect.
 static void lv_tick_cb(void *arg)
 {
     (void)arg;
     lv_tick_inc(2); // matches this timer's own 2ms period, set below
 }
 
+// Creates and starts the periodic esp_timer that drives lv_tick_cb()
+// above.
+// Takes no arguments.
+// Returns: ESP_OK if the timer was created and started successfully, or
+// an esp_err_t from esp_timer_create()/esp_timer_start_periodic() on
+// failure (e.g. ESP_ERR_NO_MEM if the timer couldn't be allocated).
 static esp_err_t start_lv_tick(void)
 {
     const esp_timer_create_args_t args = {
@@ -190,6 +292,14 @@ static esp_err_t start_lv_tick(void)
     return esp_timer_start_periodic(timer, 2000); // 2ms, in microseconds
 }
 
+// FreeRTOS task entry point that repeatedly pumps LVGL's timer handler
+// (which drives rendering, animations, and input-device polling) every
+// 10ms, holding display_lvgl_lock() for the duration of each call so no
+// other task's LVGL access can interleave with it.
+// arg: FreeRTOS task pvParameters; unused (this task needs no
+// parameters).
+// Returns: nothing — this is a FreeRTOS task entry point; it never
+// returns (infinite loop) for the life of the program.
 static void lvgl_task(void *arg)
 {
     (void)arg;
@@ -201,6 +311,8 @@ static void lvgl_task(void *arg)
     }
 }
 
+// See display_init.h for this function's full argument/return-value
+// contract.
 esp_err_t display_init(void)
 {
     s_lvgl_mutex = xSemaphoreCreateMutex();
@@ -244,6 +356,12 @@ esp_err_t display_init(void)
         return ESP_ERR_NO_MEM;
     }
 
+    // LVGL keeps a pointer into this (via lv_disp_drv_register(), through
+    // s_disp_drv.draw_buf) for the life of the program, hence static
+    // rather than stack-local — same reasoning as s_disp_drv/
+    // s_indev_drv_tp above. Populated once here via
+    // lv_disp_draw_buf_init() and never modified directly afterward
+    // (LVGL manages buf_act/buf1/buf2 swapping through it internally).
     static lv_disp_draw_buf_t draw_buf;
     lv_disp_draw_buf_init(&draw_buf, buf1, buf2, buffer_pixels);
 

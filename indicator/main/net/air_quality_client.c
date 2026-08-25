@@ -9,27 +9,49 @@
 #include "cJSON.h"
 #include "http_time.h"
 
+// ESP_LOG tag for every log line this file emits. Fixed string, never
+// changes at runtime.
 static const char *TAG = "air_quality_client";
 
-// Mirrors AirQualityClient.swift's `host`.
+// Mirrors AirQualityClient.swift's `host`. Fixed string; every request
+// in this file is built by appending a query string to this.
 static const char *HOST = "https://air-quality-api.open-meteo.com/v1/air-quality";
 
-// A real measured 30d/past_days=31 hourly history response ran ~17.3KB —
+// Size in bytes of the heap_caps_malloc()'d buffer each fetch function
+// below reads its raw HTTP response body into. Meaning/range: A real
+// measured 30d/past_days=31 hourly history response ran ~17.3KB —
 // just over this buffer's original 16KB (same class of truncation bug as
 // sensecap_client.c's RESPONSE_BUF_SIZE — see its doc comment). Sized
 // with real measured size plus headroom, not guessed. Allocated from
 // PSRAM per call rather than a `static` array for the same reason
 // documented on sensecap_client.c's RESPONSE_BUF_SIZE — a `static`
 // buffer this size in internal DRAM starved mbedTLS's own connection
-// buffers for whichever HTTPS request happened next.
+// buffers for whichever HTTPS request happened next. A response that
+// would exceed this is silently truncated by http_event_handler() below.
 #define RESPONSE_BUF_SIZE 24576
 
+// Growable-response bookkeeping passed as user_data to
+// esp_http_client's event handler while a request is in flight. Same
+// shape/purpose as sensecap_client.c's own response_ctx_t (duplicated
+// here rather than shared, matching this repo's no-shared-code-between-
+// clients convention — see root CLAUDE.md's "Architecture").
 typedef struct {
+    // Destination buffer response bytes are copied into as they arrive.
+    // Owned by the caller of perform_get(); this struct never allocates
+    // or frees it.
     char *buf;
+    // Total capacity of `buf` in bytes, including room for the trailing
+    // NUL http_event_handler() appends.
     size_t buf_size;
+    // Number of response bytes written into `buf` so far (0..buf_size-1).
     size_t len;
 } response_ctx_t;
 
+// esp_http_client event callback — accumulates response body bytes into
+// the response_ctx_t passed as this request's user_data, appending a NUL
+// terminator after each chunk. Same behavior as sensecap_client.c's own
+// http_event_handler() — see its doc comment for the full contract
+// (evt/evt->user_data expectations, truncation behavior, return value).
 static esp_err_t http_event_handler(esp_http_client_event_t *evt)
 {
     response_ctx_t *ctx = (response_ctx_t *)evt->user_data;
@@ -45,6 +67,22 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt)
     return ESP_OK;
 }
 
+// Performs one GET request against `url`, returning the raw response
+// body in `resp_buf`. Open-Meteo's API is read-only/query-string-based,
+// so unlike sensecap_client.c's perform_request() this never needs a
+// POST body or an Authorization header (Open-Meteo requires no API key).
+// url: NUL-terminated full request URL (scheme + host + path + query);
+// must not be NULL.
+// resp_buf: caller-owned buffer the raw response body is written into
+// (NUL-terminated on return); must not be NULL, and must have room for
+// at least resp_buf_size bytes.
+// resp_buf_size: capacity of resp_buf in bytes, including room for the
+// trailing NUL; every call site in this file passes RESPONSE_BUF_SIZE.
+// Returns: ESP_OK if the request completed and the server responded with
+// HTTP 200 (resp_buf holds the response body); ESP_FAIL if
+// esp_http_client_init() returned NULL, or the server responded with any
+// non-200 status; or another esp_err_t (e.g. ESP_ERR_HTTP_CONNECT) if the
+// request itself couldn't be performed.
 static esp_err_t perform_get(const char *url, char *resp_buf, size_t resp_buf_size)
 {
     response_ctx_t ctx = {.buf = resp_buf, .buf_size = resp_buf_size, .len = 0};
@@ -79,6 +117,8 @@ static esp_err_t perform_get(const char *url, char *resp_buf, size_t resp_buf_si
     return ESP_OK;
 }
 
+// See air_quality_client.h for this function's full argument/return-value
+// contract.
 esp_err_t air_quality_client_fetch_current(double latitude, double longitude, air_quality_reading_t *out)
 {
     memset(out, 0, sizeof(*out));
@@ -134,9 +174,22 @@ esp_err_t air_quality_client_fetch_current(double latitude, double longitude, ai
 // never worked reliably on this device and were dropped rather than left
 // in as unreachable, undiagnosed dead code — see sensecap_client.h's
 // fetch_history doc comment and indicator/README.md's "History is 24h only".
+//
+// Lookback window, in seconds, used to trim Open-Meteo's returned hourly
+// points down to exactly the last 24h (see the `point_time < start`
+// check below). Fixed at 24 * 3600 = 86400 (24 hours); not
+// user-configurable.
 #define HISTORY_SPAN_SECONDS (24L * 3600L)
+// Value sent as Open-Meteo's `past_days` query parameter, requesting
+// hourly data starting 2 days before today. Fixed at 2 (not 1) so the
+// request comfortably covers a full rolling 24h window regardless of
+// what time of day "now" falls at — the code below then trims the
+// response down to exactly HISTORY_SPAN_SECONDS via the point_time
+// checks. Not user-configurable.
 #define HISTORY_PAST_DAYS 2
 
+// See air_quality_client.h for this function's full argument/return-value
+// contract.
 esp_err_t air_quality_client_fetch_history(double latitude, double longitude,
                                             sensecap_history_point_t *out_points,
                                             size_t max_points,
