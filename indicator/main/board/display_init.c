@@ -24,17 +24,21 @@ static lv_indev_drv_t s_indev_drv_tp;
 // display_lvgl_lock()'s doc comment in display_init.h.
 static SemaphoreHandle_t s_lvgl_mutex;
 
-// This board's touch-coordinate transform (board_res_desc_t's
-// TOUCH_PANEL_SWAP_XY/INVERSE_X/INVERSE_Y — set for the SenseCAP
-// Indicator's panel/touch-controller pairing) and screen size, cached
-// from bsp_board_get_description() in display_init() for
-// touchpad_read_cb() to apply. Raw touch-controller coordinates need this
-// transform before they mean anything in screen space — leaving it
-// unapplied (this project's original bug) doesn't just mis-hit tap
-// targets, it feeds LVGL's tileview swipe-scroll wildly inconsistent
-// deltas for an intentional straight-line drag, which is exactly why
-// touching the screen made the existing screen-jumping bug visibly worse
-// rather than just adding unrelated mis-taps.
+// This board's touch-coordinate transform and screen size, cached from
+// bsp_board_get_description() in display_init() for touchpad_read_cb()
+// to apply. board_res_desc_t's own TOUCH_PANEL_SWAP_XY/INVERSE_X/
+// INVERSE_Y come from the active CONFIG_LCD_EVB_SCREEN_ROTATION_* choice
+// (ROTATION_0 for this project — matches indicator_basis's own pinned
+// value — which reports all three as false/no-op). Empirically, on real
+// hardware, that's wrong for both X and Y: taps land mirrored on both
+// axes (tapping the on-screen top-left hit whatever's at the bottom-right
+// instead — verified via history_chart.c's Back button), and swipes on
+// the dashboard tileview went backwards for the same reason on X (LVGL's
+// tileview scroll direction is driven by the same reported X).
+// s_touch_inverse_x/y are therefore forced true below rather than
+// trusting board_res_desc_t's (apparently incorrect, for this touch
+// controller) INVERSE_X/Y — see display_init()'s doc comment where
+// they're set.
 static bool s_touch_swap_xy;
 static bool s_touch_inverse_x;
 static bool s_touch_inverse_y;
@@ -215,8 +219,15 @@ esp_err_t display_init(void)
 
     const board_res_desc_t *brd = bsp_board_get_description();
     s_touch_swap_xy = brd->TOUCH_PANEL_SWAP_XY;
-    s_touch_inverse_x = brd->TOUCH_PANEL_INVERSE_X;
-    s_touch_inverse_y = brd->TOUCH_PANEL_INVERSE_Y;
+    // NOT brd->TOUCH_PANEL_INVERSE_X/Y (both false, for this project's
+    // CONFIG_LCD_EVB_SCREEN_ROTATION_0) — both forced true instead. X per
+    // the same real-hardware testing noted in the doc comment above; Y
+    // for the same reason, confirmed separately: after fixing X alone, a
+    // tap on the on-screen top-left (history_chart.c's Back button)
+    // still registered at the bottom-left instead — X was now correct,
+    // Y wasn't.
+    s_touch_inverse_x = true;
+    s_touch_inverse_y = true;
     s_lcd_width = brd->LCD_WIDTH;
     s_lcd_height = brd->LCD_HEIGHT;
 

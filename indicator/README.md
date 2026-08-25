@@ -18,7 +18,8 @@ targets, same duplicate-the-logic pattern already used across this repo
 **Status:** flashed to and verified on a physical Indicator — Wi-Fi
 connects, the device fetches real SenseCAP readings and Open-Meteo Air
 Quality data over HTTPS, the LVGL dashboard renders them, the screen is
-stable with no rendering artifacts, and touch is responsive:
+stable with no rendering artifacts, and touch taps/swipes land accurately
+in the correct direction:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
@@ -28,12 +29,12 @@ Getting there surfaced a string of real hardware-only bugs no amount of
 `idf.py build` could have caught — see "Fixed after first hardware test"
 below for the full list (boot ordering, LVGL thread-safety, a stack
 overflow, an RGB-panel rendering mode, a PSRAM clock silently falling
-back 3x slower than intended, a Wi-Fi-stack init-ordering crash, and an
-iOS-side mDNS resolution issue). Each is the kind of thing that only
-shows up once real hardware, real HTTPS/TLS traffic, and real concurrent
-tasks are actually running. One piece is still an explicit, logged stub
-rather than a guessed-at implementation (see "What's stubbed" below):
-real Wi-Fi station provisioning.
+back 3x slower than intended, a Wi-Fi-stack init-ordering crash, a
+mirrored touch X-axis, and an iOS-side mDNS resolution issue). Each is
+the kind of thing that only shows up once real hardware, real HTTPS/TLS
+traffic, and real concurrent tasks are actually running. One piece is
+still an explicit, logged stub rather than a guessed-at implementation
+(see "What's stubbed" below): real Wi-Fi station provisioning.
 
 ## Toolchain
 
@@ -185,7 +186,7 @@ display/touch driver glue (adapted from `indicator_basis`'s
 
 ## Fixed after first hardware test
 
-Six real, hardware-only bugs surfaced getting from "builds clean" to
+Seven real, hardware-only bugs surfaced getting from "builds clean" to
 "actually works" — none reproducible from source review or a clean build
 alone, each a lesson for anything else added to this project later:
 
@@ -281,8 +282,24 @@ alone, each a lesson for anything else added to this project later:
    real clue, is consistent with this cause too — any extra concurrent
    activity competing for the same bandwidth-starved PSRAM bus would
    worsen the contention.)
+7. **Touch was mirrored on both axes — taps landed on the opposite side
+   from the finger (diagonally, e.g. tapping top-left hit bottom-right),
+   and the dashboard's swipe-to-change-tile direction was backwards for
+   the same reason on X.** `board_res_desc_t`'s own
+   `TOUCH_PANEL_INVERSE_X`/`TOUCH_PANEL_INVERSE_Y` both report false for
+   this project's `CONFIG_LCD_EVB_SCREEN_ROTATION_0` (matching
+   indicator_basis's own pinned rotation), but that's empirically wrong
+   for this touch controller on both — confirmed incrementally: forcing
+   X inversion alone fixed swipe direction, but tapping
+   `history_chart.c`'s top-left "Back" button still only responded when
+   tapped at the bottom-left, isolating the remaining Y half of the same
+   problem. Fixed by forcing `s_touch_inverse_x = true` and
+   `s_touch_inverse_y = true` in `display_init()` regardless of what the
+   board descriptor reports (see its doc comment) — a targeted override
+   of two fields this hardware gets wrong, not a reason to distrust
+   `TOUCH_PANEL_SWAP_XY`, which wasn't observed to have the same problem.
 
-A seventh bug surfaced on the iOS pairing side during the same session:
+An eighth bug surfaced on the iOS pairing side during the same session:
 `IndicatorProvisioningClient` originally built its request URL from
 `NetService.hostName` (an mDNS `.local` name) — `URLSession`'s resolver
 doesn't reliably resolve those the way `NetService`'s own
