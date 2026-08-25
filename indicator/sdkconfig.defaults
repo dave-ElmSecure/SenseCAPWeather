@@ -88,12 +88,16 @@ CONFIG_LCD_LVGL_DIRECT_MODE=y
 CONFIG_LCD_TASK_REFRESH_TIME=10
 
 # LVGL — this app uses Montserrat 14 (tile titles, sized for a 3x3 grid
-# of tiles per screen) and 24 (tile values); see main/ui/tile.c.
+# of tiles per screen) and 24 (tile values); see main/ui/tile.c. 48 is
+# for ui/idle_screen.c's inactivity display (large time-of-day and
+# temperature) — requested directly: "make the time bigger ... and make
+# the temperature bigger."
 CONFIG_LV_MEM_CUSTOM=y
 CONFIG_LV_TXT_ENC_UTF8=y
 CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
 
 # --- This app's own additions (not present in indicator_basis) ---
 

@@ -16,6 +16,7 @@ idf_component_register(
         "ui/tile.c"
         "ui/history_chart.c"
         "ui/settings_screen.c"
+        "ui/idle_screen.c"
         "board/display_init.c"
     INCLUDE_DIRS
         "."

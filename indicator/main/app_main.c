@@ -23,11 +23,12 @@
 //      show a "waiting for phone" screen, and wait for its completion
 //      callback. Otherwise skip straight to step 5.
 //   5. sensecap_client_fetch_device_info() once (feeds the Air Quality
-//      tile's/chart's location), then start the dashboard and the
-//      5-minute refresh timer. Each refresh also re-fetches every tile's
-//      24h history into net/history_cache.h's background cache — see
-//      refresh_task()'s doc comment — so opening a chart never has to
-//      fetch anything itself.
+//      tile's/chart's location), then start the dashboard, ui/idle_screen.h's
+//      inactivity watcher (must come after the dashboard is loaded — see
+//      its own doc comment), and the 5-minute refresh timer. Each
+//      refresh also re-fetches every tile's 24h history into
+//      net/history_cache.h's background cache — see refresh_task()'s doc
+//      comment — so opening a chart never has to fetch anything itself.
 
 #include <string.h>
 #include <time.h>
@@ -55,6 +56,7 @@
 #include "board/display_init.h"
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
+#include "ui/idle_screen.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -406,6 +408,11 @@ static void start_dashboard_task(void *arg)
     display_lvgl_lock();
     s_dashboard = dashboard_tileview_create();
     lv_scr_load(s_dashboard);
+    // Must come after the dashboard is created and loaded, not before —
+    // see idle_screen_init()'s own doc comment for why (it captures
+    // lv_scr_act() as "the screen to restore" once the user goes idle,
+    // which would be wrong if called any earlier).
+    idle_screen_init();
     display_lvgl_unlock();
     ESP_LOGI(TAG, "dashboard started (position on file: %s)", s_has_position ? "yes" : "no");
 

@@ -135,6 +135,12 @@ In:
   time, no seconds; mm/dd/yy date, UTC — see "Date/time display" below),
   and the system clock resyncs over NTP every hour, not just once at
   boot.
+- After 10 seconds with no touch anywhere in the app, an inactivity
+  screen (`ui/idle_screen.c`) takes over showing only a large time, a
+  smaller date below it, and a large current Air Temperature reading —
+  the next touch anywhere restores whatever was showing before (the
+  dashboard, a history chart, or Settings). See "Inactivity screen"
+  below.
 
 Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
@@ -533,6 +539,50 @@ code instead makes that cadence a visible, intentional choice rather
 than an invisible dependency on a default that could change out from
 under this app.
 
+## Inactivity screen
+
+After 10 seconds with no touch input anywhere in the app,
+`ui/idle_screen.c` replaces whatever screen is currently showing (the
+dashboard, a history chart, or Settings) with a minimal screen showing
+only a large time (`&lv_font_montserrat_48`), a smaller date below it
+(`&lv_font_montserrat_24`, same `mm/dd/yy` format as the dashboard's own
+corner label), and a large current Air Temperature reading — requested
+directly, then refined: "make the time bigger and above the date and
+make the temperature bigger." The very next touch anywhere restores
+whatever was showing before. Built on LVGL's own built-in activity
+tracking (`lv_disp_get_inactive_time()` — every touch reading already
+feeds into it automatically via `board/display_init.c`'s
+`touchpad_read_cb()`), polled once a second by an `lv_timer`, so this
+module needed no touch instrumentation of its own.
+
+One real ordering constraint: `idle_screen_init()` must be called only
+*after* the dashboard has already been created and loaded
+(`app_main.c`'s `start_dashboard_task()` calls it right after its own
+`lv_scr_load(s_dashboard)`), not any earlier at boot. Calling it earlier
+would let the idle-watching timer capture LVGL's own blank placeholder
+screen (active during Wi-Fi connect / provisioning-wait, which can
+easily run past 10 seconds) as "the screen to restore" — the first real
+touch afterward would then revert to that blank screen instead of the
+dashboard, since nothing else in the app routes its own `lv_scr_load()`
+calls (history chart open/close, Settings open/close) through this
+module's bookkeeping. Deferring `idle_screen_init()` until the dashboard
+is guaranteed to already be the active screen sidesteps this cleanly:
+from that point on, every other screen transition in the app only ever
+happens as a direct result of a touch (opening/closing a chart or
+Settings), which itself resets the inactivity clock to zero, so this
+module's internal "am I currently idle" bookkeeping never drifts out of
+sync with what's actually on screen.
+
+The 48pt Montserrat font this screen needs (`CONFIG_LV_FONT_MONTSERRAT_48`
+in `sdkconfig.defaults`) is new — every other screen in this app tops
+out at 24pt (`ui/tile.c`'s reading values, `ui/history_chart.c`'s Y-axis
+labels). Adding a new font to `sdkconfig.defaults` requires a full
+`sdkconfig` regen (`idf.py set-target esp32s3`) to actually take effect —
+an existing `sdkconfig` doesn't pick up new `sdkconfig.defaults` lines on
+its own — which wipes the locally-set Wi-Fi SSID/password back to empty
+until manually reapplied afterward, same as any other `sdkconfig.defaults`
+change in this project.
+
 ## Layout
 
 ```
@@ -585,6 +635,9 @@ indicator/
       settings_screen.c/.h     — on-device Settings page: Appearance +
                                   Temperature/Pressure/Wind Speed (see "Display
                                   units" and "Light/Dark appearance" above)
+      idle_screen.c/.h         — 10-second-inactivity screen: large time,
+                                  smaller date, large temperature (see
+                                  "Inactivity screen" above)
 ```
 
 ## Next steps

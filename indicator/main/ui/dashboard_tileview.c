@@ -6,6 +6,7 @@
 #include "history_chart.h"
 #include "settings_screen.h"
 #include "../format/measurement.h"
+#include "../format/unit_preferences.h"
 
 // 3x3 grid of tiles per screen, swipe left/right (LV_DIR_HOR, same as the
 // old one-tile-per-page layout) between pages of 9. Requested directly:
@@ -317,4 +318,18 @@ void dashboard_tileview_update(const sensecap_reading_t *readings, size_t readin
 void dashboard_tileview_refresh_display(void)
 {
     rebuild_tiles();
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+bool dashboard_tileview_get_temperature(double *out_value, const char **out_unit)
+{
+    for (size_t i = 0; i < s_cached_reading_count; i++) {
+        if (strcmp(s_cached_readings[i].measurement_id, "4097") == 0) { // Air Temperature
+            unit_preferences_apply("4097", s_cached_readings[i].value, s_cached_readings[i].unit, out_value,
+                                    out_unit);
+            return true;
+        }
+    }
+    return false;
 }
