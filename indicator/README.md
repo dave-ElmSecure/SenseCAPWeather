@@ -1132,4 +1132,24 @@ that on-phone test surfaced). What's left:
    whatever LVGL renders, but what that rendering actually *looks like*
    (layout, legibility, the new Screen Timeout row's placement among the
    other four, the history charts' appearance) has not been confirmed by
-   anyone looking at the device.
+   anyone looking at the device — **except one**, reported directly:
+   "When I look at the settings box the currently selected value should
+   be in a different color or dulled out or something like that." The
+   selected-option styling on every Settings row (`ui/settings_screen.c`'s
+   `select_button()`/`add_category()`) had only ever relied on LVGL's
+   default theme's own `LV_STATE_CHECKED` look — an untested assumption
+   (this whole screen's rendering had never actually been looked at
+   before this report), and evidently too subtle to read as "selected"
+   at a glance. Fixed with an explicit style: solid background and white
+   text on the selected button, applied directly rather than left to the
+   theme. First tried `LV_PALETTE_BLUE` (matching `ui/history_chart.c`'s
+   own chart-line color, this app's one other deliberate accent choice);
+   changed on request, immediately after, to forest green specifically
+   (`0x228B22`, the standard web/X11 color by that name — an explicit
+   `lv_color_hex()`, not an `LV_PALETTE_*` swatch, since LVGL's built-in
+   palette has no forest-green entry). Confirmed to build clean and boot
+   without incident on physical hardware after each change; the visual
+   result itself — like everything else in this item — has not been
+   independently re-confirmed by looking at the screen, only reported as
+   fixed based on the description of what was
+   wrong.

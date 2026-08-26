@@ -91,10 +91,13 @@ static lv_obj_t *s_pressure_buttons[PRESSURE_OPTION_COUNT];
 static lv_obj_t *s_speed_buttons[SPEED_OPTION_COUNT];
 static lv_obj_t *s_screen_timeout_buttons[SCREEN_TIMEOUT_OPTION_COUNT];
 
-// Marks exactly one button in a category as selected (LV_STATE_CHECKED,
-// which this app's default LVGL theme renders with a distinct
-// background color), clearing that state on every other button in the
-// same category — implements single-selection ("radio button") behavior
+// Marks exactly one button in a category as selected (LV_STATE_CHECKED
+// — rendered with an explicit solid-blue background and white text, set
+// per-button in add_category() below, not just left to whatever the
+// default LVGL theme does with that state on its own; see that
+// function's own doc comment for why this needed to be explicit),
+// clearing that state on every other button in the same category —
+// implements single-selection ("radio button") behavior
 // without LVGL's LV_OBJ_FLAG_CHECKABLE auto-toggle (this function's own
 // unconditional add/clear on every call makes the end state correct
 // regardless of whatever toggle behavior, if any, ran before it).
@@ -297,6 +300,29 @@ static void add_category(lv_obj_t *parent, const char *category_label, const cha
         lv_obj_t *btn = lv_btn_create(btn_row);
         lv_label_set_text(lv_label_create(btn), option_labels[i]);
         lv_obj_add_event_cb(btn, click_cb, LV_EVENT_CLICKED, NULL);
+
+        // Explicit LV_STATE_CHECKED styling — see select_button()'s doc
+        // comment for why this is needed at all (the default LVGL
+        // theme's own checked-state look turned out too subtle to read
+        // as "this is the selected option" at a glance on the physical
+        // display — real feedback, not a guess: "the currently selected
+        // value should be in a different color or dulled out or
+        // something like that"). Solid forest green background
+        // (0x228B22 — the standard web/X11 "forest green," requested
+        // directly by name, not an LVGL built-in LV_PALETTE_* swatch,
+        // hence the explicit lv_color_hex() rather than
+        // lv_palette_main()) plus white text set on the button itself
+        // (LVGL's text_color style property is inherited by children
+        // that don't set their own — see LVGL's style-inheritance
+        // rules — so this recolors the label created above without
+        // needing a second call directly on it) makes the selected
+        // option legible and unmistakable in both Light and Dark
+        // appearance (see "Light/Dark appearance" in indicator/README.md),
+        // not just theoretically distinct.
+        lv_obj_set_style_bg_color(btn, lv_color_hex(0x228B22), LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(btn, lv_color_white(), LV_STATE_CHECKED);
+
         buttons_out[i] = btn;
     }
 }
