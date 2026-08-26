@@ -124,11 +124,18 @@ class BuildWxSegmentTests(unittest.TestCase):
         """Every optional field present must be appended in APRS's fixed field order."""
         fields = {
             "wind_dir_deg": 202, "wind_speed_mph": 5, "wind_gust_mph": 10,
-            "temp_f": 77, "rain_1h_hundredths_in": 0, "rain_since_midnight_hundredths_in": 0,
+            "temp_f": 77, "rain_1h_hundredths_in": 0, "rain_last_24h_hundredths_in": 0,
+            "rain_since_midnight_hundredths_in": 0,
             "humidity_pct": 50, "pressure_tenths_hpa": 10132,
         }
         segment = aprs_client._build_wx_segment(fields)
-        self.assertEqual(segment, "202/005g010t077r000P000h50b10132")
+        self.assertEqual(segment, "202/005g010t077r000p000P000h50b10132")
+
+    def test_rain_last_24h_field_uses_lowercase_p(self):
+        """rain_last_24h_hundredths_in must be formatted as APRS's lowercase p field, distinct from P."""
+        segment = aprs_client._build_wx_segment({"rain_last_24h_hundredths_in": 12})
+        self.assertIn("p012", segment)
+        self.assertNotIn("P012", segment)
 
     def test_absent_optional_fields_are_omitted(self):
         """A field not present in the input dict must be omitted entirely from the segment, not filled with a placeholder."""

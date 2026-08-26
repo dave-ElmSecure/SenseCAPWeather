@@ -8,6 +8,7 @@ never-mapped measurements, unparseable values, empty input, and
 last-point-wins behavior within a channel.
 """
 import unittest
+from unittest import mock
 
 import testutil  # noqa: F401
 
@@ -92,6 +93,56 @@ class ConvertReadingsToAprsFieldsTests(unittest.TestCase):
         """Empty or None input data must return an empty fields dict rather than raising."""
         self.assertEqual(uc.convert_readings_to_aprs_fields([]), {})
         self.assertEqual(uc.convert_readings_to_aprs_fields(None), {})
+
+    def test_rain_fields_omitted_without_a_tracker(self):
+        """With no rain_tracker supplied, Rain Accumulation (4213) must not appear as P or p."""
+        data = [self._channel("4213", 143.2)]
+        fields = uc.convert_readings_to_aprs_fields(data, timestamp_ms=1_700_000_000_000)
+        self.assertNotIn("rain_since_midnight_hundredths_in", fields)
+        self.assertNotIn("rain_last_24h_hundredths_in", fields)
+
+    def test_rain_fields_omitted_without_a_timestamp(self):
+        """With a tracker but no timestamp_ms, both rain fields must be omitted rather than guessed."""
+        tracker = mock.MagicMock()
+        data = [self._channel("4213", 143.2)]
+        fields = uc.convert_readings_to_aprs_fields(data, rain_tracker=tracker)
+        self.assertNotIn("rain_since_midnight_hundredths_in", fields)
+        self.assertNotIn("rain_last_24h_hundredths_in", fields)
+        tracker.update.assert_not_called()
+
+    def test_rain_fields_come_from_the_tracker_not_the_raw_value(self):
+        """P/p must be the tracker's derived totals (converted to hundredths of an inch), not the raw accumulation-since-reset value."""
+        tracker = mock.MagicMock()
+        tracker.update.return_value = (25.4, 12.7)  # mm -> exactly 100 / 50 hundredths-inch
+        data = [self._channel("4213", 999.0)]  # a large running total; must be ignored
+        fields = uc.convert_readings_to_aprs_fields(
+            data, timestamp_ms=1_700_000_000_000, rain_tracker=tracker
+        )
+        self.assertEqual(fields["rain_since_midnight_hundredths_in"], 100)
+        self.assertEqual(fields["rain_last_24h_hundredths_in"], 50)
+        tracker.update.assert_called_once_with(999.0, 1_700_000_000_000)
+
+    def test_rain_fields_are_never_negative(self):
+        """Even if the tracker somehow returned negative totals, both fields must be clamped to 0."""
+        tracker = mock.MagicMock()
+        tracker.update.return_value = (-5.0, -1.0)
+        data = [self._channel("4213", 1.0)]
+        fields = uc.convert_readings_to_aprs_fields(
+            data, timestamp_ms=1_700_000_000_000, rain_tracker=tracker
+        )
+        self.assertEqual(fields["rain_since_midnight_hundredths_in"], 0)
+        self.assertEqual(fields["rain_last_24h_hundredths_in"], 0)
+
+    def test_missing_rain_accumulation_measurement_omits_rain_fields(self):
+        """With no 4213 measurement in this reading, both rain fields must be omitted and the tracker never consulted."""
+        tracker = mock.MagicMock()
+        data = [self._channel("4097", 20)]
+        fields = uc.convert_readings_to_aprs_fields(
+            data, timestamp_ms=1_700_000_000_000, rain_tracker=tracker
+        )
+        self.assertNotIn("rain_since_midnight_hundredths_in", fields)
+        self.assertNotIn("rain_last_24h_hundredths_in", fields)
+        tracker.update.assert_not_called()
 
     def test_last_point_wins_when_channel_has_multiple_points(self):
         """When a channel has multiple points for the same measurement, the last one in the list must win."""
