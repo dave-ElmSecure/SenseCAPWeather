@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "../net/sensecap_client.h"
 #include "../net/history_cache.h"
+#include "../sensor/onboard_sensor_history.h"
 #include "../format/measurement.h"
 #include "../format/unit_preferences.h"
 
@@ -17,13 +18,69 @@ static const char *TAG = "history_chart";
 // runtime.
 static const char *AIR_QUALITY_ID = "air_quality"; // matches tile.c's sentinel
 
+// Plain-text title + Y-axis fallback unit for one of ui/tile.c's four
+// onboard-sensor sentinel measurement_ids — this file's own duplicate of
+// that information (matches this file's existing AIR_QUALITY_ID
+// duplication, and measurement_info_for()'s role for real SenseCAP
+// ids), since this file needs both a title (history_chart_show()) and a
+// unit (apply_points_to_chart()) for a onboard-sensor chart, and
+// measurement_info_for() only knows about real SenseCAP measurement_ids
+// (an onboard sentinel id falls through to its generic "Measurement
+// <id>"/"" fallback, which is wrong for these).
+typedef struct {
+    const char *label;
+    const char *unit;
+} onboard_chart_info_t;
+
+// Looks up onboard_chart_info_t for one of ui/tile.c's four onboard
+// sentinel ids. The "indoor_temp" unit here ("\xC2\xB0""C") is only ever
+// used as unit_preferences_apply()'s fallback_unit argument, which that
+// function ignores for "indoor_temp" (it always substitutes the user's
+// selected Fahrenheit/Celsius symbol instead — see
+// format/unit_preferences.c) — included anyway for a sensible value if
+// that ever changes.
+// measurement_id: the id to look up; must not be NULL. Any string not
+// matching one of the four onboard sentinels is not an error here — see
+// this function's own bool return.
+// out: the matched info, only meaningful when this function returns
+// true; must not be NULL.
+// Returns: true if measurement_id matched one of the four onboard
+// sentinels (in which case *out is filled in); false otherwise (in
+// which case *out is left untouched).
+static bool onboard_chart_info_for(const char *measurement_id, onboard_chart_info_t *out)
+{
+    if (strcmp(measurement_id, "indoor_co2") == 0) {
+        *out = (onboard_chart_info_t){"Indoor CO2", "ppm"};
+        return true;
+    }
+    if (strcmp(measurement_id, "indoor_tvoc") == 0) {
+        *out = (onboard_chart_info_t){"Indoor TVOC", ""};
+        return true;
+    }
+    if (strcmp(measurement_id, "indoor_temp") == 0) {
+        *out = (onboard_chart_info_t){"Indoor Temperature", "\xC2\xB0" "C"};
+        return true;
+    }
+    if (strcmp(measurement_id, "indoor_humidity") == 0) {
+        *out = (onboard_chart_info_t){"Indoor Humidity", "%RH"};
+        return true;
+    }
+    return false;
+}
+
 // Maximum number of history points this screen plots at once. Meaning/
 // range: LVGL chart resolution — plenty for a 480px-wide screen (each
-// point gets ~5px of width). Fixed at
-// net/history_cache.h's HISTORY_CACHE_MAX_POINTS (so this screen never
-// asks the cache for more points than it's willing to plot, and never
-// plots fewer than the cache could supply); not user-configurable.
-#define MAX_CHART_POINTS HISTORY_CACHE_MAX_POINTS
+// point gets ~5px of width, or less for the onboard-sensor case below,
+// still well within what an lv_chart can plot). Fixed at the larger of
+// net/history_cache.h's HISTORY_CACHE_MAX_POINTS (SenseCAP/Air Quality,
+// ~15-minute API resolution) and
+// sensor/onboard_sensor_history.h's ONBOARD_HISTORY_MAX_POINTS (this
+// app's own 5-minute local sampling — finer-grained, so a 24h window
+// needs more points to cover the same span) — so this screen never asks
+// either source for more points than it's willing to plot, and never
+// plots fewer than either source could supply; not user-configurable.
+#define MAX_CHART_POINTS \
+    (HISTORY_CACHE_MAX_POINTS > ONBOARD_HISTORY_MAX_POINTS ? HISTORY_CACHE_MAX_POINTS : ONBOARD_HISTORY_MAX_POINTS)
 
 // Number of Y-axis scale labels shown in the column to the left of the
 // chart — evenly spaced from the topmost (highest-value) label to the
@@ -99,15 +156,20 @@ static void format_axis_label(char *out, size_t out_size, double value, const ch
     }
 }
 
-// Plots `points`/`count` (already read from net/history_cache.h by the
-// caller) onto s_chart and (re)computes the Y-axis scale labels — the
-// only place this file ever touches s_chart/s_series/s_axis_labels.
-// Runs synchronously on whatever task calls it (always the LVGL task —
-// see history_chart_show()'s doc comment); unlike this app's earlier
+// Plots `points`/`count` (already read from net/history_cache.h or
+// sensor/onboard_sensor_history.h by the caller, depending on
+// measurement_id — see history_chart_show()) onto s_chart and
+// (re)computes the Y-axis scale labels — the only place this file ever
+// touches s_chart/s_series/s_axis_labels. Runs synchronously on
+// whatever task calls it (always the LVGL task — see
+// history_chart_show()'s doc comment); unlike this app's earlier
 // per-tap-fetch design, there is no task boundary here anymore, since
-// the network fetch that produced this data already happened
-// separately, in the background (net/history_cache.h's
-// history_cache_refresh(), called from app_main.c's refresh_task()).
+// the data that produced this — a network fetch for a real SenseCAP/Air
+// Quality reading, or a local sample for an onboard-sensor reading —
+// already happened separately, in the background (net/history_cache.h's
+// history_cache_refresh() or sensor/onboard_sensor_history.h's
+// onboard_sensor_history_sample(), both called from app_main.c's
+// refresh_timer_cb()/refresh_task()).
 //
 // Raw SenseCAP/Open-Meteo values span wildly different magnitudes
 // depending on measurement — Barometric Pressure is in pascals (~100,000)
@@ -176,9 +238,14 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
         // measurement_info_for(AIR_QUALITY_ID) hits its own generic
         // fallback case (unrecognized id) and returns unit == "", so the
         // Air Quality axis's fallback_unit comes out empty automatically
-        // without needing to special-case it here the way tile.c's
-        // sibling code doesn't need to either.
-        const char *fallback_unit = measurement_info_for(measurement_id)->unit;
+        // without needing to special-case it here. An onboard-sensor
+        // sentinel id hits that same generic fallback too, but ppm/%RH
+        // aren't correctly "" the way Air Quality's happens to be, so
+        // those DO need onboard_chart_info_for()'s explicit lookup.
+        onboard_chart_info_t onboard_info;
+        const char *fallback_unit = onboard_chart_info_for(measurement_id, &onboard_info)
+                                         ? onboard_info.unit
+                                         : measurement_info_for(measurement_id)->unit;
         for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
             double fraction = (double)i / (AXIS_LABEL_COUNT - 1); // 0.0 (top) .. 1.0 (bottom)
             double raw_label_value = max_value - fraction * (max_value - min_value);
@@ -241,8 +308,13 @@ void history_chart_show(const char *measurement_id)
     lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
 
     bool is_air_quality = strcmp(measurement_id, AIR_QUALITY_ID) == 0;
+    onboard_chart_info_t onboard_info;
+    bool is_onboard = onboard_chart_info_for(measurement_id, &onboard_info);
     s_title_label = lv_label_create(header);
-    lv_label_set_text(s_title_label, is_air_quality ? "Air Quality" : measurement_info_for(measurement_id)->label);
+    const char *title = is_air_quality ? "Air Quality"
+                         : is_onboard  ? onboard_info.label
+                                       : measurement_info_for(measurement_id)->label;
+    lv_label_set_text(s_title_label, title);
 
     // Row holding the Y-axis scale column on the left and the chart
     // itself on the right — occupies the same footprint the chart alone
@@ -291,13 +363,29 @@ void history_chart_show(const char *measurement_id)
 
     lv_scr_load(s_screen);
 
-    // No network fetch here — history is kept continuously up to date in
-    // the background (net/history_cache.h's history_cache_refresh(),
-    // called from app_main.c's refresh_task() on the same 5-minute
-    // cadence as the dashboard tiles); this just shows whatever's
-    // already cached, instantly, with no loading delay.
-    sensecap_history_point_t points[MAX_CHART_POINTS];
+    // No fetch/sample triggered here — history is kept continuously up
+    // to date in the background, either by net/history_cache.h's
+    // history_cache_refresh() (a real SenseCAP/Air Quality reading, a
+    // network fetch) or sensor/onboard_sensor_history.h's
+    // onboard_sensor_history_sample() (an onboard-sensor reading, a
+    // local sample — see is_onboard above) — both called from
+    // app_main.c's refresh_timer_cb()/refresh_task() on the same
+    // 5-minute cadence as the dashboard tiles. This just shows whatever
+    // the right source already has cached, instantly, with no loading
+    // delay, regardless of which one that is.
+    //
+    // static (not stack-local): at MAX_CHART_POINTS (up to 288, see that
+    // macro's own doc comment) this array is a few KB, comfortably
+    // affordable as a one-off static allocation but not something this
+    // app risks putting on a stack frame — see indicator/README.md's
+    // "Fixed after first hardware test" bug 3 for why a stack-sized
+    // assumption like that has bitten this app for real before.
+    static sensecap_history_point_t points[MAX_CHART_POINTS];
     size_t count = 0;
-    history_cache_get(measurement_id, points, MAX_CHART_POINTS, &count);
+    if (is_onboard) {
+        onboard_sensor_history_get(measurement_id, points, MAX_CHART_POINTS, &count);
+    } else {
+        history_cache_get(measurement_id, points, MAX_CHART_POINTS, &count);
+    }
     apply_points_to_chart(points, count, measurement_id);
 }

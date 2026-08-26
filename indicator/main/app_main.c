@@ -48,7 +48,12 @@
 //      doc comment), and the 5-minute refresh timer. Each refresh also
 //      re-fetches every tile's 24h history into net/history_cache.h's
 //      background cache — see refresh_task()'s doc comment — so opening
-//      a chart never has to fetch anything itself.
+//      a chart never has to fetch anything itself. The same timer also
+//      samples sensor/onboard_sensor_history.h's local rolling 24h
+//      history for the four onboard-sensor tiles (no fetch involved —
+//      see that module's doc comment for why it shares this timer
+//      anyway), first seeded immediately in step 5 itself rather than
+//      waiting for the timer's first tick.
 
 #include <string.h>
 #include <time.h>
@@ -76,6 +81,7 @@
 #include "net/provisioning.h"
 #include "board/display_init.h"
 #include "sensor/onboard_sensor.h"
+#include "sensor/onboard_sensor_history.h"
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
 #include "ui/idle_screen.h"
@@ -376,7 +382,14 @@ static void start_refresh(void)
 }
 
 // FreeRTOS software-timer callback fired every REFRESH_INTERVAL_MS —
-// triggers one dashboard refresh.
+// triggers one dashboard refresh, and (see
+// onboard_sensor_history_sample()'s own doc comment for why this shares
+// the same timer rather than running its own) one onboard-sensor-history
+// sample. Runs on the timer service task, not lvgl_task — safe to call
+// onboard_sensor_history_sample() directly here with no
+// display_lvgl_lock()/unlock(), since it touches no LVGL object, only
+// sensor/onboard_sensor_history.h's own separately-mutex-guarded
+// storage.
 // timer: the TimerHandle_t that fired; unused (this app only has one
 // such timer, so there's nothing to distinguish).
 // Returns: nothing (void) — matches TimerCallbackFunction_t's signature.
@@ -384,6 +397,7 @@ static void refresh_timer_cb(TimerHandle_t timer)
 {
     (void)timer;
     start_refresh();
+    onboard_sensor_history_sample();
 }
 
 // Does the actual work described on start_dashboard() below — split out
@@ -442,6 +456,13 @@ static void start_dashboard_task(void *arg)
     ESP_LOGI(TAG, "dashboard started (position on file: %s)", s_has_position ? "yes" : "no");
 
     start_refresh();
+    // Seeds the first onboard-sensor-history point immediately, rather
+    // than leaving every onboard-sensor chart empty for a full
+    // REFRESH_INTERVAL_MS until refresh_timer_cb()'s first tick — mirrors
+    // start_refresh()'s own "kick off the first fetch now, not on a
+    // delay" role for the SenseCAP-driven tiles/charts, immediately
+    // above.
+    onboard_sensor_history_sample();
 
     // Handle to the recurring auto-refresh timer — static (not
     // stack-local) because this function's own task is deleted right
@@ -716,6 +737,18 @@ void app_main(void)
     if (onboard_sensor_err != ESP_OK) {
         ESP_LOGE(TAG, "onboard_sensor_init failed (%s) — onboard sensor tiles will stay empty",
                  esp_err_to_name(onboard_sensor_err));
+    }
+
+    // Allocates sensor/onboard_sensor_history.h's rolling-24h-history
+    // storage — not ESP_ERROR_CHECK'd, same non-fatal reasoning as
+    // history_cache_init()/onboard_sensor_init() above: a failure here
+    // (PSRAM exhausted) only means the four onboard-sensor tiles' charts
+    // stay permanently empty, not that the tiles themselves (or anything
+    // else in the app) stop working.
+    esp_err_t onboard_sensor_history_err = onboard_sensor_history_init();
+    if (onboard_sensor_history_err != ESP_OK) {
+        ESP_LOGE(TAG, "onboard_sensor_history_init failed (%s) — onboard sensor history charts will stay empty",
+                 esp_err_to_name(onboard_sensor_history_err));
     }
 
     wifi_init_common();

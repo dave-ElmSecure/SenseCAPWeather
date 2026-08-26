@@ -11,6 +11,7 @@ idf_component_register(
         "net/provisioning.c"
         "sensor/cobs.c"
         "sensor/onboard_sensor.c"
+        "sensor/onboard_sensor_history.c"
         "format/measurement.c"
         "format/unit_conversion.c"
         "format/unit_preferences.c"

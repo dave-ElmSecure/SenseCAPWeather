@@ -83,12 +83,14 @@ typedef enum {
 // Creates one onboard-sensor tile (see onboard_sensor_kind_t above) —
 // same visual shape as tile_create()/tile_create_air_quality() (a card
 // with a title label and a value label), but sourced from
-// sensor/onboard_sensor.h's local UART link instead of SenseCAP, and
-// with no tap-to-history behavior: dashboard_tileview.c deliberately
-// does not attach a click handler to a card this function returns (see
-// indicator/README.md's "Onboard sensor tiles" section for why — these
-// readings have no 24h history to show, since they never go through
-// net/history_cache.h at all).
+// sensor/onboard_sensor.h's local UART link instead of SenseCAP.
+// dashboard_tileview.c attaches the same tap-to-history click handler
+// to a card this function returns as every other tile gets — its chart
+// is backed by sensor/onboard_sensor_history.h's local rolling 24h
+// history (sampled every 5 minutes, not fetched from any server) rather
+// than net/history_cache.h's network-fetched one; see
+// ui/history_chart.c's own onboard-sentinel routing and
+// indicator/README.md's "Onboard sensor tiles" section.
 //
 // parent: see tile_create()'s `parent` — same contract.
 // kind: which of the four onboard readings this tile shows.
@@ -125,9 +127,10 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 // file's "indoor_..." sentinels for an onboard-sensor tile (see
 // onboard_sensor_kind_t above) — mirroring DashboardView.swift's
 // SelectedTile.id. dashboard_tileview.c reads this on tap to know which
-// reading history_chart.h should fetch/show; it never does so for an
+// reading history_chart.h should show — routed to
+// sensor/onboard_sensor_history.h instead of net/history_cache.h for an
 // onboard-sensor tile's id (see tile_create_onboard_sensor()'s doc
-// comment), but every tile still carries one for consistency/debugging.
+// comment).
 //
 // tile: an lv_obj_t* previously returned by any constructor in this
 // file; must not be NULL, and must not have already been deleted (its

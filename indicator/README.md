@@ -91,6 +91,32 @@ on the physical screen (every test here only watched the serial log
 over USB, never the display itself) is left as follow-up — see "Onboard
 sensor tiles" below and "Next steps" at the bottom of this file.
 
+**Added later still: local 24h history + tap-to-chart for the four
+onboard tiles.** Requested directly, once the tiles themselves were
+already working: "maintain a local 24 hour history of measurements
+taken at 5 min intervals and present the graph when the appropriate
+tile is tapped just like the other tiles in the application." Flashed
+to the same physical unit and confirmed over real elapsed wall-clock
+time, not just a clean build:
+```
+I onboard_sensor_history: sampled onboard sensor history (co2=1 tvoc=1 temp=1 humidity=1 point(s) so far)
+I app_main: dashboard started (position on file: yes)
+...5 minutes later, no reset, no code involved beyond the running app itself...
+I onboard_sensor_history: sampled onboard sensor history (co2=2 tvoc=2 temp=2 humidity=2 point(s) so far)
+```
+The second line's count incrementing from 1 to 2 for all four readings,
+five real minutes after the first, is the meaningful confirmation here
+— it proves the periodic sampling genuinely works over time on the real
+5-minute timer, not just once at boot. A temporary diagnostic (removed
+before this was considered done) also confirmed the *read* side
+directly — `onboard_sensor_history_get("indoor_co2", ...)`, the same
+call a real tile tap makes, correctly returned the sampled point back
+out. Not verified: the full 288-point/24h rollover (would need 24 real
+hours to reach naturally — reviewed carefully in code instead, see
+"Onboard sensor tiles" below), and what the resulting chart actually
+looks like on the physical screen (still only ever observed via the
+serial log, same caveat as the paragraph above).
+
 ## Toolchain
 
 ESP-IDF v5.3.5 + LVGL 8.3 (matching the vendored LVGL copy in the
@@ -300,19 +326,57 @@ device's own onboard one. Without that prefix, a user with such a
 station could see two tiles both just labeled "CO2" with no way to tell
 which is which.
 
-**No history chart.** Unlike every other tile in this app, tapping an
-onboard-sensor tile does nothing — `ui/dashboard_tileview.c`'s
-`rebuild_tiles()` deliberately doesn't attach the usual
-`tile_card_click_cb` to these four cards. These readings never go
-through `net/history_cache.h` at all (there's no server to fetch a 24h
-history from — they arrive continuously over UART, not from a
-periodically-polled HTTP endpoint), so there's no chart data to show.
-Building a local rolling-history store for these four readings (the way
-Seeed's own reference firmware does, with its own hour/day/week
-averaging logic in `indicator_sensor.c`) was considered and set aside as
-a separate, unrequested feature — the ask was tiles, not charts.
+**History chart, backed by a local 24h rolling sample — not
+`net/history_cache.h`.** Tapping an onboard-sensor tile opens its
+history chart exactly like every other tile (`ui/dashboard_tileview.c`'s
+`rebuild_tiles()` attaches the same `tile_card_click_cb` to these four
+cards as everything else). Requested directly, after the tiles
+themselves already existed: "maintain a local 24 hour history of
+measurements taken at 5 min intervals and present the graph when the
+appropriate tile is tapped just like the other tiles in the
+application." These readings never go through `net/history_cache.h` —
+there's no server to fetch a 24h history from (they arrive continuously
+over UART, not from a periodically-polled HTTP endpoint) — so a new,
+purpose-built module, `sensor/onboard_sensor_history.c/.h`, owns this
+instead: a PSRAM-backed rolling series per reading (288 points — 24h at
+a 5-minute sample interval, `ONBOARD_HISTORY_MAX_POINTS`), sampled from
+`onboard_sensor_get()`'s live snapshot on the same 5-minute timer that
+already drives the SenseCAP tiles' own refresh (`app_main.c`'s
+`refresh_timer_cb()` — a deliberate choice to share one existing clock
+rather than add a second independent timer for a cadence this feature
+explicitly asked for, even though the sampling itself involves no
+network I/O and has nothing functionally to do with that other
+refresh's fetch). Once a series reaches capacity, appending a new point
+evicts the oldest — a true rolling window, via a plain shift-then-append
+(`onboard_sensor_history.c`'s `append_point()`) rather than a circular
+buffer: an O(288) `memmove()` sounds worse than it is, given this only
+runs once every 5 minutes, and it keeps the stored points always
+simple, contiguous, and already-chronological for the reader — the same
+"simplicity over micro-optimization" choice this app already makes
+elsewhere (e.g. `ui/dashboard_tileview.c`'s insertion sort).
+`ui/history_chart.c` routes a tap on one of these four tiles to
+`onboard_sensor_history_get()` instead of `history_cache_get()` (by
+`measurement_id` — the four `"indoor_..."` sentinels — see
+`onboard_chart_info_for()`, which also supplies the chart's title and
+Y-axis fallback unit, since `measurement_info_for()` only knows real
+SenseCAP ids); everything else about the chart screen (the 0-1000
+internal normalization, the 5-label Y-axis scale, no X-axis) is
+unchanged, shared code.
 
-**Refresh cadence.** The four onboard tiles are updated in place
+Confirmed on real hardware (see "Status" at the top of this file): the
+initial seed sample recorded one point for all four readings
+immediately, and — critically, since this needed real elapsed wall-clock
+time to prove, not just a clean build — the next scheduled 5-minute
+refresh cycle correctly grew every series to two points, confirming the
+periodic append actually works over time, not just once at boot. Not
+verified: the full 288-point rollover (would take 24 real hours to reach
+naturally — reviewed carefully in code instead, not exercised live), and
+what the chart screen actually looks like on the physical display (every
+verification here read the serial log over USB; nobody has tapped a
+physical onboard-sensor tile and looked at the resulting chart yet).
+
+**Refresh cadence — two different ones, deliberately.** The four
+onboard tiles' *displayed value* is updated in place
 (`ui/dashboard_tileview.c`'s `onboard_sensor_refresh_cb()`) every 3
 seconds — deliberately independent of, and far more frequent than, the
 5-minute SenseCAP/Open-Meteo refresh cycle the rest of the dashboard
@@ -324,7 +388,13 @@ SCD41's own real-world sampling cadence, so polling faster wouldn't
 actually surface newer data most of the time anyway. Before the RP2040
 has sent a given reading's first packet since boot (briefly, right after
 power-on), that tile shows an em dash placeholder rather than a
-misleading "0".
+misleading "0". The *history chart* behind each tile samples on a
+separate, much coarser cadence — every 5 minutes, matching what was
+explicitly requested (see "History chart, backed by a local 24h rolling
+sample" above) — so the tile you're looking at can visibly tick over
+several times between one history point and the next; that's expected,
+not a bug, the same way a SenseCAP tile's own displayed value doesn't
+change between its own 5-minute history samples either.
 
 **A real bug found (and fixed) along the way, unrelated to hardware.**
 Adding this feature's own sentinel measurement_ids (`"indoor_co2"`,
@@ -922,6 +992,11 @@ indicator/
       onboard_sensor.c/.h       — RP2040 UART link: CO2/TVOC/temperature/humidity
                                   from the Indicator's own onboard sensor package
                                   (see "Onboard sensor tiles" above)
+      onboard_sensor_history.c/.h — local, PSRAM-backed 24h rolling history for
+                                  those same four readings, sampled every 5
+                                  minutes (see "Onboard sensor tiles" above);
+                                  not net/history_cache.h — no network fetch
+                                  involved
     storage/
       credentials_store.c/.h   — NVS wrapper for EUI/App ID/API Key —
                                   the analog to KeychainStore.swift
@@ -978,7 +1053,13 @@ that on-phone test surfaced). What's left:
    been flashed to and run on physical hardware, with all four readings
    — CO2, TVOC, indoor temperature, and indoor humidity — confirmed
    arriving and decoding correctly with real, plausible, live-varying
-   values (see "Status" at the top of this file). One follow-up remains:
-   actually look at the physical screen to confirm all four tiles render
-   correctly — every observation so far has only been the serial log
-   over USB, never the display itself.
+   values, and their local 24h history sampling confirmed correctly
+   growing over real elapsed time (see "Status" at the top of this
+   file). Two follow-ups remain: (a) actually look at the physical
+   screen to confirm all four tiles, and the history chart each one
+   opens on tap, render correctly — every observation so far has only
+   been the serial log over USB, never the display itself; and (b) let
+   a unit run uninterrupted for a full 24 hours to observe the local
+   history's 288-point rollover actually happen live (reviewed carefully
+   in code, but never exercised in real time — see
+   `onboard_sensor_history.c`'s `append_point()`).

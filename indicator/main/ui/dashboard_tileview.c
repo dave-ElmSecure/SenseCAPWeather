@@ -194,16 +194,17 @@ static void settings_btn_cb(lv_event_t *e)
 }
 
 // LV_EVENT_CLICKED handler for one tile's card object — opens that tile's
-// history chart. The card created by tile_create()/tile_create_air_quality()
-// is itself a separate clickable object sitting on top of its grid cell
-// (LVGL hit-tests to the deepest clickable object under a touch point, so
-// a tap landing on the card's own visible content — the normal case — is
-// what this needs to handle directly, not a handler on some ancestor).
+// history chart. The card created by tile_create()/tile_create_air_quality()/
+// tile_create_onboard_sensor() is itself a separate clickable object
+// sitting on top of its grid cell (LVGL hit-tests to the deepest
+// clickable object under a touch point, so a tap landing on the card's
+// own visible content — the normal case — is what this needs to handle
+// directly, not a handler on some ancestor).
 // e: the LVGL click event; its target (via lv_event_get_target()) is the
 // card that was tapped. Must not be NULL, and its target must be a tile
-// card created by tile_create()/tile_create_air_quality() (always true
-// for events reaching this handler, since it's only ever attached to
-// such cards).
+// card created by tile_create()/tile_create_air_quality()/
+// tile_create_onboard_sensor() (always true for events reaching this
+// handler, since it's only ever attached to such cards).
 // Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
 // signature.
 static void tile_card_click_cb(lv_event_t *e)
@@ -321,13 +322,15 @@ static void rebuild_tiles(void)
     // last, always shown regardless of what SenseCAP reports or whether
     // a position is on file (unlike every tile above, these don't come
     // from a fetch at all, so there's no "has this reading" gate to
-    // check). Deliberately NOT given a tile_card_click_cb — see
-    // tile_create_onboard_sensor()'s doc comment for why tapping these
-    // doesn't open a history chart. Seeded here with whatever
-    // sensor/onboard_sensor.h has received so far (possibly nothing —
-    // tile_create_onboard_sensor() shows its own "no data yet"
-    // placeholder in that case); onboard_sensor_refresh_cb() keeps them
-    // current afterward on its own independent timer.
+    // check). Given the same tile_card_click_cb as every other tile —
+    // tapping one opens its history chart, backed by
+    // sensor/onboard_sensor_history.h's local rolling 24h history rather
+    // than net/history_cache.h's network-fetched one (see
+    // ui/history_chart.c's own onboard-sentinel routing). Seeded here
+    // with whatever sensor/onboard_sensor.h has received so far
+    // (possibly nothing — tile_create_onboard_sensor() shows its own "no
+    // data yet" placeholder in that case); onboard_sensor_refresh_cb()
+    // keeps them current afterward on its own independent timer.
     onboard_sensor_data_t onboard_data;
     onboard_sensor_get(&onboard_data);
 
@@ -354,6 +357,7 @@ static void rebuild_tiles(void)
             page = create_grid_page(s_tileview, column++);
         }
         lv_obj_t *card = tile_create_onboard_sensor(page, onboard_kinds[i], onboard_values[i], onboard_valid[i]);
+        lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
         place_in_grid(card, slot_in_page);
         s_onboard_tiles[onboard_kinds[i]] = card;
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;

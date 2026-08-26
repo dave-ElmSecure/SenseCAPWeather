@@ -14,36 +14,49 @@
 // scale/offset, so the normalized curve's shape is identical regardless
 // of display unit). No X-axis (time) scale is shown, by design.
 //
-// This screen does no network fetching of its own — history is kept
-// continuously up to date in the background by net/history_cache.h's
-// history_cache_refresh(), called from app_main.c's refresh_task() on
-// the same 5-minute cadence as the dashboard's own tiles. Opening a
-// chart (history_chart_show() below) just reads whatever's already
-// cached and displays it instantly. Requested directly: "Change the code
+// This screen does no fetching/sampling of its own — history is kept
+// continuously up to date in the background, either by
+// net/history_cache.h's history_cache_refresh() (a real SenseCAP/Air
+// Quality reading, a network fetch, on the dashboard's own 5-minute
+// refresh cadence) or sensor/onboard_sensor_history.h's
+// onboard_sensor_history_sample() (an onboard-sensor reading — CO2,
+// TVOC, indoor temperature/humidity, see ui/tile.h's
+// onboard_sensor_kind_t — a local sample, no network I/O, also on that
+// same 5-minute cadence, see app_main.c's refresh_timer_cb()). Opening a
+// chart (history_chart_show() below) just reads whatever the right
+// source already has cached and displays it instantly, regardless of
+// which one that is. Requested directly (network case): "Change the code
 // so that history data is continuously fetched in the same way the
 // tiles update. Tapping on a tile should display the latest fetched data
 // without doing a new fetch." (This app previously fetched on demand,
 // per tap, on its own dedicated FreeRTOS task — see git history for that
-// design if it's ever worth reviving.)
+// design if it's ever worth reviving.) Requested directly (onboard-sensor
+// case, added later): "maintain a local 24 hour history of measurements
+// taken at 5 min intervals and present the graph when the appropriate
+// tile is tapped just like the other tiles in the application."
 
 // Creates and loads a new full-screen chart for `measurement_id` (a real
-// SenseCAP measurement_id, or the "air_quality" sentinel — see tile.h),
-// showing the last 24 hours of whatever net/history_cache.h currently
-// has cached for it. The screen's back button (top-left) returns to the
-// dashboard tileview.
+// SenseCAP measurement_id, the "air_quality" sentinel, or one of
+// ui/tile.c's four onboard-sensor sentinels — see tile.h), showing the
+// last 24 hours of whatever the appropriate source (net/history_cache.h
+// or sensor/onboard_sensor_history.h — see this header's own top doc
+// comment for which handles which) currently has cached for it. The
+// screen's back button (top-left) returns to the dashboard tileview.
 //
 // measurement_id: NUL-terminated SenseCAP measurement_id string (e.g.
-// "4097") or the "air_quality" sentinel; must not be NULL. Must be
+// "4097"), the "air_quality" sentinel, or one of the four
+// "indoor_..." onboard-sensor sentinels; must not be NULL. Must be
 // SENSECAP_MEASUREMENT_ID_MAX - 1 characters or fewer (longer values are
 // truncated). Must be called from the LVGL task (it creates/loads LVGL
 // objects directly, with no locking of its own) — dashboard_tileview.c's
 // tile-tap handler, which runs inside an LVGL event callback, satisfies
 // this.
 // Returns: nothing (void) — the screen is created, loaded, and populated
-// entirely synchronously (a single in-memory cache lookup, no network
-// I/O), so this returns only once the chart is already showing whatever
-// data was available. If net/history_cache.h has nothing cached yet for
-// this measurement_id (e.g. the very first background refresh hasn't
-// completed since boot), the chart shows an empty plot and blank Y-axis
-// labels rather than waiting or fetching on demand.
+// entirely synchronously (a single in-memory lookup, no network I/O
+// either way), so this returns only once the chart is already showing
+// whatever data was available. If the appropriate source has nothing
+// cached yet for this measurement_id (e.g. the very first background
+// refresh/sample hasn't happened since boot), the chart shows an empty
+// plot and blank Y-axis labels rather than waiting or fetching on
+// demand.
 void history_chart_show(const char *measurement_id);
