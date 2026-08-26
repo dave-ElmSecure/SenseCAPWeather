@@ -1,0 +1,723 @@
+<title>SenseCAP Indicator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --paper:#EEF1EF;
+    --surface:#FFFFFF;
+    --surface-2:#E3E9E5;
+    --ink:#16202A;
+    --ink-muted:#51625C;
+    --line:#D2DBD5;
+    --accent:#B5691A;
+    --accent-strong:#8C4E10;
+    --accent-soft:#F1E1CB;
+    --teal:#276E5D;
+    --teal-soft:#DBEAE4;
+    --warn:#A93B2E;
+    --warn-soft:#F3DCD6;
+    --mono-tint:#E6ECE8;
+    --shadow:0 1px 2px rgba(22,32,42,.06), 0 10px 28px -14px rgba(22,32,42,.16);
+    --font-display:'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    --font-body:'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+    --font-mono:'IBM Plex Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --paper:#0F1518;
+      --surface:#151E22;
+      --surface-2:#1B2529;
+      --ink:#E6EDE9;
+      --ink-muted:#92A49E;
+      --line:#283437;
+      --accent:#DE9A47;
+      --accent-strong:#F2B36A;
+      --accent-soft:#392A17;
+      --teal:#5FBBA3;
+      --teal-soft:#16281F;
+      --warn:#E2786A;
+      --warn-soft:#391F1B;
+      --mono-tint:#1A2226;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.65);
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0F1518;
+    --surface:#151E22;
+    --surface-2:#1B2529;
+    --ink:#E6EDE9;
+    --ink-muted:#92A49E;
+    --line:#283437;
+    --accent:#DE9A47;
+    --accent-strong:#F2B36A;
+    --accent-soft:#392A17;
+    --teal:#5FBBA3;
+    --teal-soft:#16281F;
+    --warn:#E2786A;
+    --warn-soft:#391F1B;
+    --mono-tint:#1A2226;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.65);
+  }
+
+  *{ box-sizing:border-box; }
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--font-body);
+    font-size:16.5px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--accent-soft); color:var(--ink); }
+  a{ color:var(--accent-strong); text-decoration-thickness:1px; text-underline-offset:2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible{
+    outline:2px solid var(--accent); outline-offset:2px; border-radius:2px;
+  }
+  h1,h2,h3,h4{ font-family:var(--font-display); color:var(--ink); text-wrap:balance; margin:0; }
+  code, .mono{ font-family:var(--font-mono); }
+  p{ margin:0 0 1em; }
+  p:last-child{ margin-bottom:0; }
+
+  .page{ max-width:1180px; margin:0 auto; padding:0 clamp(18px,4vw,56px) 96px; }
+
+  /* ---------- Hero ---------- */
+  .hero{
+    padding:clamp(40px,7vw,72px) 0 40px;
+    border-bottom:1px solid var(--line);
+    margin-bottom:44px;
+  }
+  .eyebrow{
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    letter-spacing:.09em;
+    text-transform:uppercase;
+    color:var(--accent-strong);
+    display:flex;
+    align-items:center;
+    gap:.6em;
+    margin-bottom:18px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:22px; height:1px; background:var(--accent);
+    display:inline-block;
+  }
+  .hero h1{
+    font-size:clamp(32px,4.4vw,50px);
+    font-weight:700;
+    letter-spacing:-.01em;
+    max-width:18ch;
+  }
+  .hero .dek{
+    font-family:var(--font-body);
+    font-size:19px;
+    color:var(--ink-muted);
+    max-width:62ch;
+    margin-top:16px;
+  }
+  .meta{
+    margin-top:28px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px 28px;
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    color:var(--ink-muted);
+  }
+  .meta strong{ color:var(--ink); font-weight:500; }
+
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:24px; }
+  .chip{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family:var(--font-mono); font-size:12px; letter-spacing:.02em;
+    padding:5px 10px 5px 8px; border-radius:999px; border:1px solid transparent;
+  }
+  .chip .dot{ width:6px; height:6px; border-radius:50%; flex:none; }
+  .chip.ok{ background:var(--teal-soft); color:var(--teal); border-color:color-mix(in srgb, var(--teal) 30%, transparent); }
+  .chip.ok .dot{ background:var(--teal); }
+  .chip.pending{ background:var(--surface-2); color:var(--ink-muted); border-color:var(--line); }
+  .chip.pending .dot{ background:var(--ink-muted); }
+  .chip.dropped{ background:var(--warn-soft); color:var(--warn); border-color:color-mix(in srgb, var(--warn) 30%, transparent); }
+  .chip.dropped .dot{ background:var(--warn); }
+
+  /* ---------- Layout: rail + content ---------- */
+  .layout{ display:grid; grid-template-columns:220px minmax(0,1fr); gap:56px; align-items:start; }
+  @media (max-width:900px){ .layout{ grid-template-columns:1fr; } .railnav{ display:none; } }
+
+  .railnav{ position:sticky; top:28px; }
+  .railnav ol{ list-style:none; margin:0; padding:0; border-left:1px solid var(--line); }
+  .railnav li{ margin:0; }
+  .railnav a{
+    display:block; padding:8px 0 8px 16px; margin-left:-1px; border-left:2px solid transparent;
+    font-family:var(--font-display); font-size:13.5px; font-weight:500; color:var(--ink-muted);
+    text-decoration:none;
+  }
+  .railnav a:hover{ color:var(--ink); border-left-color:var(--line); }
+  .railnav .num{ font-family:var(--font-mono); color:var(--accent); margin-right:.55em; font-size:12px; }
+  .railnav .sub{ padding-left:34px; font-size:12.5px; }
+  .railnav .sub .num{ display:none; }
+
+  main{ min-width:0; }
+  section{ margin-bottom:76px; scroll-margin-top:24px; }
+  section > .sec-head{ display:flex; align-items:baseline; gap:14px; margin-bottom:20px; }
+  section > .sec-head .num{
+    font-family:var(--font-mono); font-size:14px; color:var(--accent);
+    border:1px solid var(--line); border-radius:6px; padding:2px 8px; flex:none;
+    background:var(--surface);
+  }
+  section > .sec-head h2{ font-size:clamp(23px,2.6vw,29px); font-weight:600; letter-spacing:-.005em; }
+  .lede{ color:var(--ink-muted); font-size:17px; max-width:70ch; margin-bottom:28px; }
+  h3{ font-size:18px; font-weight:600; margin:36px 0 12px; }
+  h3 .num{ font-family:var(--font-mono); font-size:13px; color:var(--accent-strong); margin-right:.5em; }
+  .prose{ max-width:70ch; }
+  .prose + .prose{ margin-top:14px; }
+
+  /* ---------- Lists as considered artifacts, not bullets ---------- */
+  .stack{ display:flex; flex-direction:column; gap:10px; max-width:70ch; }
+  .stack li{ list-style:none; padding-left:1.5em; position:relative; }
+  .stack li::before{
+    content:"—"; position:absolute; left:0; color:var(--accent); font-family:var(--font-mono);
+  }
+  ul.stack, ol.stack{ margin:0; padding:0; }
+
+  /* ---------- Figures (diagrams, tables, code) ---------- */
+  figure{
+    margin:26px 0 30px; background:var(--surface); border:1px solid var(--line);
+    border-radius:12px; box-shadow:var(--shadow); overflow:hidden;
+  }
+  figure .fig-body{ padding:22px clamp(12px,3vw,28px); overflow-x:auto; }
+  figure pre.mermaid{ margin:0; display:flex; justify-content:center; min-width:min-content; }
+  figcaption{
+    font-family:var(--font-mono); font-size:12px; color:var(--ink-muted);
+    border-top:1px solid var(--line); padding:10px 20px; background:var(--surface-2);
+    letter-spacing:.01em;
+  }
+  figcaption b{ color:var(--ink); font-weight:600; }
+
+  pre.log{
+    margin:0; padding:18px 20px; font-family:var(--font-mono); font-size:12.5px;
+    line-height:1.7; color:var(--ink); overflow-x:auto; white-space:pre;
+  }
+  pre.log .ok{ color:var(--teal); }
+
+  /* ---------- Decision cards (alternatives) ---------- */
+  .decision{
+    border:1px solid var(--line); border-radius:12px; background:var(--surface);
+    padding:20px 22px; margin:0 0 18px; box-shadow:var(--shadow);
+  }
+  .decision h4{
+    font-size:15.5px; font-weight:600; margin-bottom:12px; letter-spacing:-.003em;
+  }
+  .opts{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .opt{
+    font-family:var(--font-mono); font-size:12.5px; padding:5px 11px; border-radius:8px;
+    border:1px solid var(--line); color:var(--ink-muted); background:var(--surface-2);
+  }
+  .opt.chosen{
+    border-color:color-mix(in srgb, var(--accent) 55%, transparent);
+    background:var(--accent-soft); color:var(--accent-strong); font-weight:600;
+  }
+  .opt.chosen::before{ content:"✓ "; }
+  .opt.rejected{ text-decoration:line-through; text-decoration-color:var(--ink-muted); opacity:.75; }
+  .decision p{ font-size:15.5px; max-width:68ch; }
+  .decision .tradeoff{
+    margin-top:12px; padding-top:12px; border-top:1px dashed var(--line);
+    font-size:13.5px; color:var(--ink-muted); font-family:var(--font-mono);
+  }
+  .decision .tradeoff b{ font-family:var(--font-body); font-style:italic; color:var(--ink-muted); font-weight:600; }
+
+  /* ---------- Tables ---------- */
+  .tablewrap{ overflow-x:auto; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); }
+  table{ border-collapse:collapse; width:100%; min-width:560px; font-size:14.5px; }
+  th,td{ text-align:left; padding:11px 16px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th{ font-family:var(--font-mono); font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-muted); font-weight:500; background:var(--surface-2); }
+  tr:last-child td{ border-bottom:none; }
+  td.mono{ font-family:var(--font-mono); font-size:13px; color:var(--ink-muted); white-space:nowrap; }
+
+  /* ---------- Bug ledger ---------- */
+  .ledger-group{ margin-bottom:20px; }
+  .ledger-group h4{
+    font-family:var(--font-mono); font-size:12.5px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--ink-muted); margin-bottom:10px;
+  }
+  .bug{
+    display:grid; grid-template-columns:34px 1fr; gap:14px;
+    padding:14px 0; border-bottom:1px solid var(--line);
+  }
+  .bug:last-child{ border-bottom:none; }
+  .bug .n{
+    font-family:var(--font-mono); font-size:13px; color:var(--accent);
+    background:var(--accent-soft); border-radius:8px; height:26px; width:26px;
+    display:flex; align-items:center; justify-content:center; margin-top:2px;
+  }
+  .bug .tag{
+    display:inline-block; font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--ink-muted); background:var(--surface-2);
+    border:1px solid var(--line); border-radius:5px; padding:2px 6px; margin-bottom:6px;
+  }
+  .bug p{ font-size:14.5px; margin:0; max-width:72ch; }
+  .bug .fix{ color:var(--ink-muted); }
+  .bug .fix b{ color:var(--ink); font-weight:600; font-style:normal; }
+
+  /* ---------- Callouts ---------- */
+  .callout{
+    border-left:3px solid var(--accent); background:var(--accent-soft);
+    border-radius:0 10px 10px 0; padding:14px 18px; margin:20px 0; max-width:70ch;
+    font-size:14.5px; color:var(--ink);
+  }
+  .callout.warn{ border-left-color:var(--warn); background:var(--warn-soft); }
+  .callout b{ font-weight:600; }
+
+  footer.doc-foot{
+    margin-top:90px; padding-top:26px; border-top:1px solid var(--line);
+    font-family:var(--font-mono); font-size:12.5px; color:var(--ink-muted);
+    display:flex; flex-wrap:wrap; gap:8px 24px; justify-content:space-between;
+  }
+
+  @media (prefers-reduced-motion:no-preference){
+    section{ animation:rise .5s ease both; }
+  }
+  @keyframes rise{ from{ opacity:0; transform:translateY(6px);} to{ opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:reduce){ section{ animation:none; } }
+</style>
+
+<div class="page">
+
+  <header class="hero">
+    <div class="eyebrow">Design Doc &nbsp;·&nbsp; indicator/</div>
+    <h1>SenseCAP Indicator weather integration</h1>
+    <p class="dek">How the SenseCAP Indicator's touchscreen became a fourth, independent client of SenseCAP and Open&#8209;Meteo — an ESP32&#8209;S3/LVGL port of the iOS Dashboard, provisioned over BLE from an already&#8209;onboarded iPhone rather than any on&#8211;device setup flow.</p>
+    <div class="chips">
+      <span class="chip ok"><span class="dot"></span>Dashboard + history: verified on hardware</span>
+      <span class="chip ok"><span class="dot"></span>BLE pairing: verified end&#8209;to&#8209;end</span>
+      <span class="chip pending"><span class="dot"></span>Manual&#8209;entry fallback: flashed, untested on device</span>
+      <span class="chip dropped"><span class="dot"></span>7d / 30d history: attempted, removed</span>
+    </div>
+    <div class="meta">
+      <span><strong>Target</strong> ESP32&#8209;S3 · 480×480 capacitive touch · Wi&#8209;Fi + BLE · USB&#8209;C powered, no battery</span>
+      <span><strong>Toolchain</strong> ESP&#8209;IDF v5.3.5 · LVGL 8.3</span>
+      <span><strong>Companion</strong> ios/WeatherStation (ESPProvision)</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="railnav" aria-label="Sections">
+      <ol>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#goals"><span class="num">01</span>Goals</a></li>
+        <li><a href="#non-goals"><span class="num">02</span>Non&#8209;goals</a></li>
+        <li><a href="#design-alts"><span class="num">03</span>Design alternatives</a></li>
+        <li><a href="#impl-alts"><span class="num">04</span>Implementation alternatives</a></li>
+        <li><a href="#architecture"><span class="num">05</span>Architecture</a></li>
+        <li><a href="#details"><span class="num">06</span>Details</a></li>
+      </ol>
+    </nav>
+
+    <main>
+
+      <section id="overview">
+        <div class="prose">
+          <p>This document covers the SenseCAP Indicator firmware (<code>indicator/</code>) and the iOS&#8209;side pairing code it required (<code>ios/WeatherStation/Networking/IndicatorProvisioningClient.swift</code>, <code>Views/AddIndicatorView.swift</code>). It's written after the fact, once the design had already been carried through to a physical unit — so where a decision was tested against real hardware and found wanting, that's recorded as part of the decision, not hidden behind a clean narrative.</p>
+          <p>Like every other platform in this repo, the Indicator talks to SenseCAP and Open&#8209;Meteo directly. There is no server in between and no shared code with the iOS/macOS/watchOS targets — the same logic (measurement labels, unit conversions, icon mapping) is deliberately re&#8209;implemented in C rather than shared, matching the pattern the rest of the repo already uses.</p>
+        </div>
+      </section>
+
+      <section id="goals">
+        <div class="sec-head"><span class="num">01</span><h2>Goals</h2></div>
+        <p class="lede">What a v1 on physical hardware had to actually do — not a wish list, a working set.</p>
+        <ul class="stack">
+          <li><strong>Port the Dashboard, not re&#8209;imagine it.</strong> One tile per measurement the device actually reports (the same data&#8209;driven set iOS computes from <code>Measurement.swift</code>'s <code>all</code>/<code>priority</code>, not a hardcoded list), plus Air Quality, refreshed on SenseCAP's own ~5&#8209;minute cadence.</li>
+          <li><strong>Tap a tile, see its history.</strong> A line chart of the last 24 hours with a real, labeled Y&#8209;axis — opening the chart must feel instant, not "loading."</li>
+          <li><strong>Zero manufacturer stub, zero SD card.</strong> A brand&#8209;new Indicator has no Wi&#8209;Fi credentials, no device EUI, no SenseCAP API keys, and no way to get any of them on its own. Getting from that state to a running dashboard has to work without a laptop, a serial console, or reflashing.</li>
+          <li><strong>Reuse the iPhone that's already onboarded.</strong> The iOS app already holds SenseCAP credentials in the Keychain. Pairing should hand those to the Indicator directly rather than asking a person to retype an API key on a touchscreen keyboard.</li>
+          <li><strong>On&#8209;device controls for the things that are genuinely per&#8209;user.</strong> Light/Dark appearance and display units (°C/°F, pressure, wind speed) — the on&#8211;screen counterpart to iOS's own Settings screen.</li>
+          <li><strong>Local, human time.</strong> The dashboard's clock shows the station's own local time, not UTC, and stays correct across an NTP resync every hour.</li>
+          <li><strong>Prove it on the actual board.</strong> "Builds clean" was explicitly not the bar — the goal was a physical unit joining real Wi&#8209;Fi, fetching real HTTPS responses, and rendering them with no artifacts, confirmed by serial log and by eye.</li>
+        </ul>
+      </section>
+
+      <section id="non-goals">
+        <div class="sec-head"><span class="num">02</span><h2>Non&#8209;goals</h2></div>
+        <p class="lede">Drawn as much from what broke and got cut as from what was never in scope.</p>
+        <ul class="stack">
+          <li><strong>Onboarding UI.</strong> The Indicator has no setup wizard beyond credential entry — no account creation, no device&#8209;registration flow. That all already happened on the phone.</li>
+          <li><strong>Forecast screens and local (device&#8209;position) forecast.</strong> watchOS already established the precedent of a deliberately reduced companion; the Indicator's v1 is at least that reduced.</li>
+          <li><strong>The Indicator's own onboard sensors and LoRaWAN radio.</strong> This app only consumes SenseCAP/Open&#8209;Meteo over Wi&#8209;Fi, the same as every other platform target — the board's CO2/tVOC sensors and LoRa hardware are a distinct feature this app has no reason to touch.</li>
+          <li><strong>7&#8209;day / 30&#8209;day history ranges.</strong> Built, never made reliable on this hardware, and deliberately deleted rather than shipped as a broken button — see <a href="#history-24h">§06</a>.</li>
+          <li><strong>A "System" appearance option.</strong> There's no OS&#8209;level theme for this device to defer to the way a phone has one; Light and Dark are the only two states.</li>
+          <li><strong>Live DST tracking.</strong> The local&#8209;time offset is resolved once at boot, not re&#8209;checked continuously — an accepted, documented drift, not an oversight.</li>
+          <li><strong>Forking or patching Seeed's board&#8209;support code</strong>, even to fix known issues in it (a stale ESP&#8209;IDF version claim, real incompatibilities with newer ESP&#8209;IDF). Those are treated as upstream's problem to fix, not this project's to work around by forking.</li>
+          <li><strong>SD&#8209;card configuration.</strong> Ruled out before any implementation work — see <a href="#design-alts">§03</a>.</li>
+        </ul>
+      </section>
+
+      <section id="design-alts">
+        <div class="sec-head"><span class="num">03</span><h2>Design alternatives</h2></div>
+        <p class="lede">The "what should this even be" decisions — each considered more than one shape for the feature before any code was written, or revisited once code proved a shape wrong.</p>
+
+        <h3><span class="num">3.1</span>How does a bare Indicator get its five secrets?</h3>
+        <p class="prose">A fresh unit needs Wi&#8209;Fi SSID, Wi&#8209;Fi password, device EUI, SenseCAP Application ID, and API key — none obtainable on its own. Three mechanisms were on the table.</p>
+        <div class="decision">
+          <h4>Mechanism for initial credential entry</h4>
+          <div class="opts">
+            <span class="opt rejected">SD card config file</span>
+            <span class="opt chosen">BLE pairing from iPhone</span>
+            <span class="opt chosen">On&#8209;device manual entry (fallback)</span>
+          </div>
+          <p>The SD&#8209;card route was ruled out immediately, not chosen against on merit: this exact board variant (<code>SENSECAP_INDICATOR_D1</code>) ships with <code>FUNC_SDMMC_EN=0</code> and <code>FUNC_SDSPI_EN=0</code>, and every SD&#8209;related GPIO is wired <code>GPIO_NUM_NC</code>. There's no slot to read from — a hardware fact, not a driver gap to close. Between the remaining two, both were built rather than picking one: BLE pairing serves the common case (a person already has the onboarded iPhone in hand) with zero on&#8209;screen typing of an API key, while manual entry serves the case BLE can't — no phone present, or a phone that can't complete pairing. The device shows a first&#8209;boot choice screen between them rather than assuming one.</p>
+          <div class="tradeoff"><b>Trade&#8209;off:</b> two provisioning code paths to maintain (<code>net/provisioning.c</code>'s BLE flow and <code>ui/manual_entry_screen.c</code>'s keyboard wizard) instead of one — accepted because they share almost no code (manual entry writes credentials directly, bypassing BLE/protocomm entirely) and serve genuinely different situations.</div>
+        </div>
+
+        <h3><span class="num">3.2</span>Vendor Seeed's board&#8209;support code, or depend on it externally?</h3>
+        <div class="decision">
+          <h4>Board&#8209;support (display/touch/IO&#8209;expander bring&#8209;up) sourcing</h4>
+          <div class="opts">
+            <span class="opt rejected">Vendor a copy into this repo</span>
+            <span class="opt chosen">Reference the sibling <code>SenseCAP_Indicator_ESP32</code> clone via <code>EXTRA_COMPONENT_DIRS</code></span>
+          </div>
+          <p>Seeed's <code>bsp</code> component and its own dependencies (<code>bus</code>, <code>i2c_devices</code>, <code>iot_button</code>, <code>lora</code>, <code>radio_drivers</code>, <code>smtc_ral</code>, <code>liblorahub</code>) run roughly 2.5MB across ~130 files this project doesn't own and has no reason to modify. Referencing it as a sibling clone keeps this repo's own footprint to just the application, at the cost of a manual one&#8209;time setup step (<code>git clone</code> alongside this repo, or point <code>SENSECAP_INDICATOR_BSP_DIR</code> elsewhere) and — the sharper cost — inheriting that repo's own bugs and staleness as-is: a version&#8209;pin warning that turned out to be wrong (see 3.3), and real compile failures on newer ESP&#8209;IDF that only Seeed's own repo can fix.</p>
+        </div>
+
+        <h3><span class="num">3.3</span>Which ESP&#8209;IDF version?</h3>
+        <div class="decision">
+          <h4>ESP&#8209;IDF pin</h4>
+          <div class="opts">
+            <span class="opt rejected">v6.0.2 (newer, also installed locally)</span>
+            <span class="opt chosen">v5.3.5</span>
+          </div>
+          <p>v6.0.2 was tried directly rather than assumed incompatible. It gets further than expected — <code>cJSON</code> merely needs adding from the Component Registry — but fails at compile time: the vendored <code>iot_button</code> component's <code>button_adc.c</code> reaches <code>driver/gpio.h</code> through a transitive include that v5.x's looser dependency resolution tolerated and v6.x's stricter <code>component_validation.cmake</code> now rejects. Separately, <code>wifi_provisioning</code> — the component the whole BLE credential flow (§3.1) is built on — no longer exists as a core component under v6.0.2 at all. Both are gaps in Seeed's own repo, which §3.2 already ruled out forking to fix.</p>
+          <div class="tradeoff"><b>Note:</b> the top&#8209;level <code>SenseCAP_Indicator_ESP32</code> README itself says "use v5.1.x, not any lower or higher" — verified stale even for their own code (their <code>examples/indicator_basis</code> builds clean under v5.3.5 too), so v5.3.5 was chosen as the newest version actually confirmed to work, not the one the upstream README recommends.</div>
+        </div>
+
+        <h3><span class="num">3.4</span>One reading per screen, or a tile grid?</h3>
+        <div class="decision">
+          <h4>Dashboard layout</h4>
+          <div class="opts">
+            <span class="opt rejected">One measurement per full screen (original design)</span>
+            <span class="opt chosen">3×3 tile grid per page (<code>lv_tileview</code>)</span>
+          </div>
+          <p>Changed to track iOS's own scrollable tile grid more closely rather than a sequence of single&#8209;reading screens. The grid packs more information into one glance and matches the mental model of the app people already use on their phone.</p>
+          <div class="tradeoff"><b>Consequence:</b> a page can no longer have "the" single tap target once it holds nine tiles — this surfaced as a real hit&#8209;testing bug (§06, bug 12) once built, fixed by attaching a click handler to each card rather than the page.</div>
+        </div>
+
+        <h3><span class="num">3.5</span>How much history?</h3>
+        <div class="decision" id="history-24h">
+          <h4>History chart range</h4>
+          <div class="opts">
+            <span class="opt rejected">24h / 7d / 30d picker (mirroring iOS)</span>
+            <span class="opt chosen">24h only</span>
+          </div>
+          <p>24h was confirmed working and visually correct on real hardware (<code>chart: 96 point(s) plotted</code>, matched on screen). 7d and 30d consistently rendered a blank chart and were never root&#8209;caused — live serial captures kept landing on the unrelated 5&#8209;minute background refresh instead of the interactive tap being investigated, and the actual failure was never caught in a log. Rather than ship a button that's known to not work, the range picker UI, the <code>sensecap_history_range_t</code> enum, and every <code>range</code> parameter threading through the fetch functions were deleted outright.</p>
+          <div class="tradeoff"><b>If revisited:</b> check first whether 7d/30d responses fit in available heap under real device conditions (not just measured against the live API from a desktop script), whether <code>MAX_CHART_POINTS</code> or the HTTP client's 15s timeout interact badly with the larger payloads, and whether the range buttons were even registering taps at all.</div>
+        </div>
+
+        <h3><span class="num">3.6</span>Fetch history when a tile is tapped, or continuously in the background?</h3>
+        <div class="decision">
+          <h4>History data lifecycle</h4>
+          <div class="opts">
+            <span class="opt rejected">Fetch on tap, show a loading chart</span>
+            <span class="opt chosen">Fetch continuously alongside tile refresh, cache, read on tap</span>
+          </div>
+          <p>The original design kicked off a dedicated fetch the moment a tile was tapped, with the chart blank until it completed. Changed on direct request so that tapping a tile shows the latest fetched data immediately, with no new fetch triggered by the tap at all. <code>net/history_cache.c</code> now holds a PSRAM&#8209;backed cache keyed by measurement, refreshed by the same 5&#8209;minute background task that updates the tiles; opening a chart is a synchronous cache read with no network I/O, no task hand&#8209;off, and no loading state.</p>
+          <div class="tradeoff"><b>Trade&#8209;off:</b> every reported measurement's 24h history is re&#8209;fetched every 5 minutes whether or not anyone ever opens its chart — bandwidth spent up front in exchange for the tap itself always being instant. A fetch failure for one measurement during a cycle leaves that measurement's previous cached data in place rather than blanking it.</div>
+        </div>
+      </section>
+
+      <section id="impl-alts">
+        <div class="sec-head"><span class="num">04</span><h2>Implementation alternatives</h2></div>
+        <p class="lede">Once a design direction (§03) was set, these are the lower&#8209;level "how do we actually build that" calls — several only settled after a real hardware failure showed the first answer wrong.</p>
+
+        <h3><span class="num">4.1</span>BLE provisioning protocol</h3>
+        <div class="decision">
+          <h4>Transport and framing for §3.1's BLE path</h4>
+          <div class="opts">
+            <span class="opt rejected">Hand&#8209;rolled SoftAP + HTTP server</span>
+            <span class="opt chosen">ESP&#8209;IDF's <code>wifi_provisioning</code> + <code>protocomm</code>, over NimBLE</span>
+          </div>
+          <p>Building on ESP&#8209;IDF's own provisioning framework reuses a tested session&#8209;security handshake and endpoint model instead of standing up a custom HTTP server and authentication scheme over a SoftAP. NimBLE was picked over Bluedroid as the BLE stack underneath it because this device has no other use for classic Bluetooth — NimBLE's smaller flash/RAM footprint is pure upside with nothing given up.</p>
+        </div>
+
+        <h3><span class="num">4.2</span>Carrying SenseCAP credentials alongside Wi&#8209;Fi credentials</h3>
+        <div class="decision">
+          <h4>Custom credential channel</h4>
+          <div class="opts">
+            <span class="opt rejected">Overload the SDK's built&#8209;in Wi&#8209;Fi&#8209;config endpoint</span>
+            <span class="opt chosen">A separate custom protocomm endpoint (<code>"sensecap-creds"</code>)</span>
+          </div>
+          <p>Keeping SenseCAP credentials on their own endpoint, carrying an app&#8209;defined JSON payload (<code>{device_eui, api_id, api_key}</code>), keeps that transport independent of Espressif's own protobuf&#8209;encoded Wi&#8209;Fi message schema. It also creates a real ordering constraint the iOS client has to respect: SenseCAP credentials must be sent <em>before</em> Wi&#8209;Fi credentials, because a successful Wi&#8209;Fi provision tears down the whole protocomm service — custom endpoint included — and reboots the device.</p>
+        </div>
+
+        <h3><span class="num">4.3</span>iOS&#8209;side BLE client</h3>
+        <div class="decision">
+          <h4>Implementing the phone side of §4.1/§4.2</h4>
+          <div class="opts">
+            <span class="opt rejected">Hand&#8209;rolled protocomm/BLE client in Swift</span>
+            <span class="opt chosen">Espressif's <code>ESPProvision</code> Swift Package</span>
+          </div>
+          <p>This is the one deliberate exception to the repo's "Apple frameworks only, no third&#8209;party packages" rule. The session&#8209;security handshake and protobuf&#8209;encoded Wi&#8209;Fi configuration messages were judged like too much surface to reimplement correctly from scratch when Espressif ships an official client for exactly this protocol.</p>
+          <div class="tradeoff"><b>Cost of the exception:</b> two real bugs only visible on a physical phone talking to a physical device (§06) — a Swift&#8209;concurrency isolation mismatch between the SDK's callback threading and this app's <code>@MainActor</code> assumptions, and a NUL&#8209;terminator byte that made a successful "SUCCESS" reply compare unequal to the literal string "SUCCESS".</div>
+        </div>
+
+        <h3><span class="num">4.4</span>Driving the RGB LCD panel</h3>
+        <div class="decision">
+          <h4>Frame buffering strategy</h4>
+          <div class="opts">
+            <span class="opt rejected">Single buffer, partial flushes</span>
+            <span class="opt chosen">Double&#8209;buffered LVGL "direct mode"</span>
+          </div>
+          <p>The panel is RGB&#8209;parallel, confirmed from the board descriptor's real <code>GPIO_LCD_DATA0&#8209;15</code>/<code>HSYNC</code>/<code>VSYNC</code>/<code>DE</code>/<code>PCLK</code> pins — not proxied through the RP2040 the way an earlier, unverified assumption held. An RGB interface means the hardware continuously DMA&#8209;scans a live frame buffer to the screen; a single buffer being partially rewritten races that scan&#8209;out. Direct mode — the two real hardware frame buffers from <code>bsp_lcd_get_frame_buffer()</code>, LVGL's <code>direct_mode</code> flag, and a copy callback carrying forward whatever direct mode doesn't redraw — is what Seeed's own reference firmware already does, and was ported rather than re&#8209;derived.</p>
+        </div>
+
+        <h3><span class="num">4.5</span>PSRAM clock speed</h3>
+        <div class="decision">
+          <h4>Effective PSRAM speed</h4>
+          <div class="opts">
+            <span class="opt rejected">120MHz (Seeed's checked&#8209;in nominal default)</span>
+            <span class="opt chosen">80MHz</span>
+          </div>
+          <p>The 120MHz Kconfig option silently depends on <code>SPIRAM_MODE_QUAD || IDF_EXPERIMENTAL_FEATURES</code>; this board's PSRAM is Octal, and the experimental flag was never set, so the nominal "120M" setting silently ran at 40MHz instead — with no build warning. Turning the experimental flag on to legitimately reach 120MHz hits a separate, genuine ESP&#8209;IDF v5.3.5 compiler bug (a missing enum entry in <code>mspi_timing_tuning_configs.h</code>). 80MHz was chosen as the fastest speed reachable without either a silent misconfiguration or an unfixed compiler bug standing behind it.</p>
+        </div>
+
+        <h3><span class="num">4.6</span>Where large HTTP response buffers live</h3>
+        <div class="decision">
+          <h4>Response buffer allocation</h4>
+          <div class="opts">
+            <span class="opt rejected">Fixed <code>static</code> arrays (internal DRAM)</span>
+            <span class="opt chosen">Per&#8209;call <code>heap_caps_malloc(..., MALLOC_CAP_SPIRAM)</code></span>
+          </div>
+          <p>Real measured payloads (a 24h SenseCAP response at ~23.7KB, 30d at ~29.6KB, Open&#8209;Meteo's 30d air&#8209;quality history at ~17.3KB) forced the buffers well past their original 12KB/16KB sizes. Sized up as <code>static</code> arrays, that landed roughly 64KB into scarce internal DRAM and intermittently starved mbedTLS's own TLS connection buffers — reproduced on hardware as <code>ESP_ERR_HTTP_CONNECT</code> on the dashboard's very first fetch, with no retry to paper over it. Moving both buffers to PSRAM, allocated per call, removed the contention entirely.</p>
+        </div>
+
+        <h3><span class="num">4.7</span>Task stack for HTTPS fetches</h3>
+        <div class="decision">
+          <h4>Where an HTTPS/TLS request actually runs</h4>
+          <div class="opts">
+            <span class="opt rejected">Inline, on whichever task calls the fetch</span>
+            <span class="opt chosen">A dedicated task per fetch entry point, 8192&#8209;byte stack</span>
+          </div>
+          <p>The default main&#8209;task stack (3584 bytes) is nowhere near enough for an mbedTLS handshake plus certificate&#8209;bundle RSA verification — reproduced on hardware as a corrupted&#8209;backtrace panic a few seconds after Wi&#8209;Fi connected. Every HTTPS&#8209;fetching entry point (dashboard start, refresh, history fetch) now spawns its own adequately&#8209;sized task rather than running on its caller's.</p>
+        </div>
+
+        <h3><span class="num">4.8</span>Credential and preference storage</h3>
+        <div class="decision">
+          <h4>Persistence substrate</h4>
+          <div class="opts">
+            <span class="opt chosen">NVS (ESP32 flash key&#8209;value store)</span>
+          </div>
+          <p>Not a contested choice so much as the obvious one recorded for completeness: NVS is the natural ESP32 analog to Keychain/<code>UserDefaults</code>, and it's already what the ESP&#8209;IDF Wi&#8209;Fi driver itself uses for station credentials. SenseCAP credentials, unit preferences, and the Light/Dark theme choice all land in the same store rather than introducing a second persistence mechanism for any of them.</p>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <div class="sec-head"><span class="num">05</span><h2>Architecture</h2></div>
+        <p class="lede">Four views of the same system: what it talks to, how a fresh unit gets credentials, the boot&#8209;time decision that provisioning drives, and the steady&#8209;state refresh loop that keeps tiles and history in sync.</p>
+
+        <figure>
+          <div class="fig-body">
+<pre class="mermaid">
+flowchart LR
+  Phone["iOS App<br/>(WeatherStation)"]
+  Indicator["SenseCAP Indicator<br/>ESP32-S3 · LVGL dashboard"]
+  SenseCAP[("SenseCAP<br/>Device Data API")]
+  OpenMeteo[("Open-Meteo<br/>Air Quality API")]
+  NTP[("NTP pool")]
+  WiFiAP(["Wi-Fi access point"])
+
+  Phone -- "BLE · credential pairing only,<br/>not used again after boot" --- Indicator
+  Indicator -- "HTTPS + Basic auth<br/>telemetry + history" --> SenseCAP
+  Indicator -- "HTTPS<br/>air quality + local UTC offset" --> OpenMeteo
+  Indicator -- "SNTP, hourly resync" --> NTP
+  Indicator -- "station credentials" --> WiFiAP
+  Phone -- "HTTPS, independently" --> SenseCAP
+  Phone -- "HTTPS, independently" --> OpenMeteo
+</pre>
+          </div>
+          <figcaption><b>Fig. 1 — System context.</b> The Indicator is an independent client, same as iOS/macOS/watchOS: BLE only ever carries provisioning, never telemetry, and stops being used the moment Wi&#8209;Fi credentials succeed.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="fig-body">
+<pre class="mermaid">
+sequenceDiagram
+  participant U as Person
+  participant P as iOS App<br/>(IndicatorProvisioningClient)
+  participant I as Indicator<br/>(net/provisioning.c)
+
+  Note over I: No stored Wi-Fi or SenseCAP<br/>credentials at boot
+  I->>I: Show provisioning_choice_screen
+  U->>I: Tap "Pair with Phone"
+  I->>I: provisioning_start_ble()<br/>advertise PROV_xxxxxx, register<br/>"sensecap-creds" endpoint
+  U->>P: Tap "Add SenseCAP Indicator"
+  P->>I: Scan, connect
+  P-->>I: Session-security handshake<br/>(proof of possession)
+  P->>I: SenseCAP credentials (JSON)<br/>{device_eui, api_id, api_key}
+  I-->>P: "SUCCESS\0"
+  P->>I: Wi-Fi SSID + password<br/>(wifi_provisioning call)
+  I->>I: protocomm service torn down<br/>(custom endpoint included)
+  I->>I: Reboot
+  I->>I: provisioning_is_complete() = true
+  I->>I: Join Wi-Fi, start dashboard
+</pre>
+          </div>
+          <figcaption><b>Fig. 2 — BLE credential pairing.</b> Order matters: SenseCAP credentials must land before Wi&#8209;Fi credentials, since a successful Wi&#8209;Fi provision is what tears the whole service down.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="fig-body">
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> CheckProvisioning
+  CheckProvisioning --> StartDashboard: Wi-Fi + SenseCAP creds both stored
+  CheckProvisioning --> ChoiceScreen: either missing
+
+  ChoiceScreen --> BLEPairing: "Pair with Phone"
+  ChoiceScreen --> ManualEntry: "Enter Manually"
+
+  BLEPairing --> Reboot: creds received (Fig. 2)
+  ManualEntry --> StartDashboard: esp_wifi_set_config()<br/>+ credentials_store_save()
+
+  Reboot --> CheckProvisioning
+  StartDashboard --> [*]
+</pre>
+          </div>
+          <figcaption><b>Fig. 3 — Boot decision.</b> Manual entry applies credentials directly and proceeds without a reboot; BLE pairing's own success path reboots and re&#8209;enters the same check.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="fig-body">
+<pre class="mermaid">
+sequenceDiagram
+  participant R as refresh_task()<br/>(every 5 min)
+  participant S as SenseCAP API
+  participant O as Open-Meteo API
+  participant C as history_cache.c<br/>(PSRAM)
+  participant D as dashboard_tileview.c
+  participant H as history_chart.c
+
+  R->>S: fetch latest telemetry (all measurements)
+  S-->>R: readings
+  R->>D: update tile values
+  loop each reported measurement
+    R->>S: fetch 24h history
+    S-->>R: series
+    R->>C: cache by measurement_id
+  end
+  R->>O: fetch air quality + 24h history
+  O-->>R: readings + series
+  R->>D: update Air Quality tile
+  R->>C: cache under "air_quality"
+
+  Note over H: Independently, any time
+  U-->>H: tap a tile
+  H->>C: read cached series (sync)
+  C-->>H: points, no network call
+  H->>H: normalize to 0-1000, draw
+</pre>
+          </div>
+          <figcaption><b>Fig. 4 — Steady&#8209;state refresh.</b> Tiles and history are populated by the same background cycle; opening a chart never triggers a fetch of its own (§3.6).</figcaption>
+        </figure>
+      </section>
+
+      <section id="details">
+        <div class="sec-head"><span class="num">06</span><h2>Details</h2></div>
+        <p class="lede">The supporting mechanics, and the ledger of hardware&#8209;only bugs that shaped several of the calls in §03/§04.</p>
+
+        <h3><span class="num">6.1</span>On&#8209;device settings</h3>
+        <p class="prose">A single Settings screen (<code>ui/settings_screen.c</code>, gear icon, top&#8209;right of the dashboard) covers Appearance and per&#8209;user display units for Temperature, Pressure, and Wind Speed — flattened onto one screen rather than iOS's drill&#8209;down navigation, since this device's option counts are small enough not to need it. Both the dashboard tiles and the history chart's Y&#8209;axis labels convert through the same <code>unit_preferences_apply()</code> call; because every supported conversion is linear (a scale and/or offset), the chart's internal 0&#8211;1000 normalization never needs to know which unit is selected — only the axis labels change. Selecting a unit takes effect immediately and persists to NVS. Appearance offers Light and Dark only (no "System" — see §02), applied via LVGL's built&#8209;in theme machinery plus an explicit <code>lv_obj_report_style_change(NULL)</code>, without which only objects created after the switch would pick up the new colors.</p>
+
+        <h3><span class="num">6.2</span>Local date/time</h3>
+        <p class="prose">A translucent label floats over the dashboard's top&#8209;left corner (24&#8209;hour time, no seconds; <code>mm/dd/yy</code> date), refreshed every 30 seconds by an <code>lv_timer</code>. The process's own notion of time stays pinned to UTC throughout — every reading timestamp and history time window depends on that — so local display is layered on top rather than threaded through: a one&#8211;off Open&#8209;Meteo <code>timezone=auto</code> lookup at the station's own SenseCAP position resolves a UTC offset once at boot, which is added only at the point of formatting a string for the screen. The system clock itself resyncs over NTP every hour, not just once at boot.</p>
+        <div class="callout"><b>Accepted limitation:</b> because the offset is resolved once at boot, a station observing Daylight Saving Time will show a display off by the DST delta (typically one hour) from whichever transition last happened, until the next reboot re&#8209;resolves it. Solving that continuously would need a periodic re&#8209;lookup this feature wasn't asked for.</div>
+
+        <h3><span class="num">6.3</span>Inactivity screen</h3>
+        <p class="prose">After 10 seconds with no touch anywhere in the app, <code>ui/idle_screen.c</code> replaces whatever's currently showing — dashboard, chart, or Settings — with a minimal screen: a large time, a smaller date, and a large current Air Temperature reading. The very next touch anywhere restores whatever was showing before. It's built entirely on LVGL's own built&#8209;in inactivity tracking, polled once a second, so no separate touch instrumentation was needed. The one real ordering constraint: it must be initialized only after the dashboard is already the loaded screen, or the very first idle timeout (which can easily fire during Wi&#8209;Fi connect or a provisioning wait) would capture LVGL's blank placeholder screen as "what to restore" instead of the dashboard.</p>
+
+        <h3><span class="num">6.4</span>Hardware bug ledger</h3>
+        <p class="prose">Fourteen bugs surfaced only once real hardware, real HTTPS/TLS traffic, and real concurrent tasks were actually running — none reproducible from source review or a clean build. Recorded here because several directly produced a decision in §03/§04.</p>
+
+        <div class="ledger-group">
+          <h4>Bring&#8209;up &amp; dashboard arc — 12 bugs</h4>
+          <div class="bug">
+            <div class="n">1</div>
+            <div><span class="tag">Boot order</span><p>Every boot aborted before the screen lit: an unconditional stub <code>wifi_connect()</code> made <code>ESP_ERROR_CHECK</code> abort, and it ran before <code>display_init()</code>. <span class="fix"><b>Fix:</b> display first, always; a real Wi&#8209;Fi implementation that logs rather than aborts on failure.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">2</div>
+            <div><span class="tag">Threading</span><p>Two call sites touched LVGL's non&#8209;thread&#8209;safe state from outside its own task with no locking. <span class="fix"><b>Fix:</b> a mutex held for the duration of every <code>lv_timer_handler()</code> call, matching Seeed's own reference approach.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">3</div>
+            <div><span class="tag">Stack</span><p>A stack overflow during the first real HTTPS request — the default main&#8209;task stack couldn't hold an mbedTLS handshake. <span class="fix"><b>Fix:</b> §4.7's dedicated 8192&#8209;byte task per fetch.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">4</div>
+            <div><span class="tag">Display</span><p>Single&#8209;buffer partial flushes raced the RGB panel's continuous DMA scan&#8209;out. <span class="fix"><b>Fix:</b> §4.4's direct&#8209;mode double buffering.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">5</div>
+            <div><span class="tag">Boot order</span><p>A missing Wi&#8209;Fi SSID crashed the app instead of failing to connect — the network stack itself was never brought up first. <span class="fix"><b>Fix:</b> bring up <code>esp_netif</code>/the event loop unconditionally, before the SSID check.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">6</div>
+            <div><span class="tag">PSRAM</span><p>UI elements visibly "jumped" on screen — actually PSRAM silently running at 40MHz instead of the requested 120MHz. <span class="fix"><b>Fix:</b> §4.5's pinned 80MHz.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">7</div>
+            <div><span class="tag">Touch</span><p>Touch was mirrored on both axes — taps landed diagonally opposite the finger. <span class="fix"><b>Fix:</b> force both inversion flags in <code>display_init()</code>, overriding what the board descriptor (wrongly) reports for this unit.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">8</div>
+            <div><span class="tag">iOS · mDNS</span><p>Pairing could find the Indicator on the network yet still fail to reach it — <code>URLSession</code> doesn't reliably resolve mDNS <code>.local</code> hostnames the way <code>NetService</code> discovery does. <span class="fix"><b>Fix:</b> resolve to the actual IPv4 address instead.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">9</div>
+            <div><span class="tag">Time</span><p>No NTP sync meant "now" was just seconds&#8209;since&#8209;boot — SenseCAP rejected every history request's time window outright, and Open&#8209;Meteo's response was silently filtered to nothing. <span class="fix"><b>Fix:</b> sync over NTP right after Wi&#8209;Fi connects.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">10</div>
+            <div><span class="tag">Buffers</span><p>Response buffers sized for guesses, not real payloads — measured real responses ran 2&#8211;2.5× the original buffer sizes, truncating mid&#8209;JSON with no obvious symptom beyond "no data." <span class="fix"><b>Fix:</b> measure real sizes, size buffers with real headroom.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">11</div>
+            <div><span class="tag">Memory</span><p>Fixing #10 as <code>static</code> arrays starved mbedTLS's own TLS buffers of internal DRAM. <span class="fix"><b>Fix:</b> §4.6's per&#8209;call PSRAM allocation, plus a short retry on the dashboard's first fetch.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">12</div>
+            <div><span class="tag">Hit&#8209;testing</span><p>Tapping a tile's visible content did nothing — only the narrow margin around it responded, because the click handler was registered on the page, not the card LVGL actually hit&#8209;tests first. <span class="fix"><b>Fix:</b> §3.4's per&#8209;card handler.</span></p></div>
+          </div>
+        </div>
+
+        <div class="ledger-group">
+          <h4>BLE pairing arc — 2 bugs</h4>
+          <div class="bug">
+            <div class="n">13</div>
+            <div><span class="tag">iOS · concurrency</span><p>A crash immediately after the BLE security handshake completed — <code>ESPProvision</code> invokes its completion closures from CoreBluetooth's background queue, but they were written with no <code>@Sendable</code> annotation, so Swift 6 inserted a main&#8209;thread runtime check that always failed. <span class="fix"><b>Fix:</b> §4.3's explicit <code>@Sendable</code>/<code>nonisolated</code> annotations, hopping to <code>@MainActor</code> only where SDK state actually needs updating.</span></p></div>
+          </div>
+          <div class="bug">
+            <div class="n">14</div>
+            <div><span class="tag">String compare</span><p>Sending SenseCAP credentials always failed with a reply that visibly read "SUCCESS" — the firmware's C string include its NUL terminator in the reply length, so the actual bytes were <code>"SUCCESS\0"</code>, unequal to the Swift literal under <code>==</code>. <span class="fix"><b>Fix:</b> trim trailing NUL bytes on the iOS side, leaving the firmware's C&#8209;string convention untouched.</span></p></div>
+          </div>
+        </div>
+
+        <h3><span class="num">6.5</span>Verified end&#8209;to&#8209;end</h3>
+        <p class="prose">Serial log from the confirming run — a fresh, unprovisioned Indicator paired with a real iPhone, joined the given Wi&#8209;Fi network, and booted straight into the dashboard:</p>
+        <figure>
+          <pre class="log">I app_main: Wi-Fi connected, got IP: 192.168.4.44
+I app_main: dashboard started (position on file: yes)
+I app_main: refresh: updated 10 tile(s) + air quality
+I history_chart: chart: <span class="ok">96 point(s) plotted</span>, raw value range [18.40, 27.30]</pre>
+          <figcaption>Captured on physical hardware, referenced throughout §03–§06 above.</figcaption>
+        </figure>
+
+        <h3><span class="num">6.6</span>Open work</h3>
+        <p class="prose">The manual&#8209;entry fallback (§3.1) compiles and has been flashed as part of every build in this arc, but hasn't yet been exercised step&#8209;by&#8209;step on physical hardware the way BLE pairing has — BLE was tested first since it's the primary path. That's the one piece of this design still resting on "should work," not "confirmed working."</p>
+      </section>
+
+      <footer class="doc-foot">
+        <span>Sources: <code>indicator/README.md</code>, <code>indicator/main/app_main.c</code>, <code>ios/WeatherStation/Networking/IndicatorProvisioningClient.swift</code></span>
+        <span>SenseCAP Weather Station — indicator/</span>
+      </footer>
+
+    </main>
+  </div>
+</div>
