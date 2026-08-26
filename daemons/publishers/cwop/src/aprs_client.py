@@ -180,9 +180,10 @@ def _build_wx_segment(aprs_fields):
     Returns:
         str: The field sequence APRS expects after the symbol code —
         wind direction/speed, then whichever of gust/temperature/rain-
-        hourly/rain-since-midnight/humidity/pressure are present in
-        `aprs_fields`, each in the fixed order and fixed width the APRS
-        Weather Report format (chapter 12) requires. Wind direction and
+        hourly/rain-last-24h/rain-since-midnight/humidity/pressure are
+        present in `aprs_fields`, each in the fixed order and fixed width
+        the APRS Weather Report format (chapter 12) requires:
+        ``g``/``t``/``r``/``p``/``P``/``h``/``b``. Wind direction and
         speed are a single required *pair*: if either is missing, both are
         replaced with APRS's own ``.../...`` "unknown" placeholder rather
         than omitted outright, since a parser reading this line expects
@@ -205,6 +206,8 @@ def _build_wx_segment(aprs_fields):
         parts.append(f"t{_format_temperature(aprs_fields['temp_f'])}")
     if "rain_1h_hundredths_in" in aprs_fields:
         parts.append(f"r{_format_unsigned(aprs_fields['rain_1h_hundredths_in'], 3)}")
+    if "rain_last_24h_hundredths_in" in aprs_fields:
+        parts.append(f"p{_format_unsigned(aprs_fields['rain_last_24h_hundredths_in'], 3)}")
     if "rain_since_midnight_hundredths_in" in aprs_fields:
         parts.append(f"P{_format_unsigned(aprs_fields['rain_since_midnight_hundredths_in'], 3)}")
     if "humidity_pct" in aprs_fields:
@@ -231,7 +234,7 @@ def build_weather_packet(config, timestamp_ms, aprs_fields):
     Returns:
         str: A complete, unterminated APRS weather report line, e.g.
         ``CW1234>APRS,TCPIP*:@171200z4903.50N/07201.75W_202/005g010t077
-        r000P000h50b10132.SenseCAP-CWOP-Publisher`` — ready to be sent
+        r000p000P000h50b10132.SenseCAP-CWOP-Publisher`` — ready to be sent
         with a ``\\r\\n`` terminator by :func:`publish`.
     """
     dt = datetime.datetime.fromtimestamp(timestamp_ms / 1000, tz=datetime.timezone.utc)

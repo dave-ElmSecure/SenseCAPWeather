@@ -16,6 +16,7 @@ import testutil  # noqa: F401
 
 import aprs_client
 import publisher
+import rain_tracker
 
 
 class ReadDataFileTests(unittest.TestCase):
@@ -90,6 +91,9 @@ class RunOneCheckTests(unittest.TestCase):
                     "host": "cwop.aprs.net", "port": 14580, "check_interval_seconds": 60}
         self.logger = mock.MagicMock()
         self.status_tracker = mock.MagicMock()
+        self.rain_tracker = rain_tracker.RainAccumulationTracker(
+            os.path.join(self._tmpdir.name, "rain.json")
+        )
 
     def _write_data(self, timestamp_ms, data):
         """Write a minimal SenseCAP.data-shaped file with the given timestamp/data."""
@@ -98,7 +102,9 @@ class RunOneCheckTests(unittest.TestCase):
 
     def test_missing_data_file_skips_check(self):
         """With no data file present, the check must be skipped (returning the unchanged last-published timestamp) and log a warning."""
-        result = publisher._run_one_check(self.cfg, self.logger, self.status_tracker, last_published_timestamp_ms=None)
+        result = publisher._run_one_check(
+            self.cfg, self.logger, self.status_tracker, None, self.rain_tracker
+        )
         self.assertIsNone(result)
         self.logger.warning.assert_called_once()
 
@@ -106,7 +112,9 @@ class RunOneCheckTests(unittest.TestCase):
         """A reading whose timestamp matches the last published one must not trigger a publish call."""
         self._write_data(1000, [])
         with mock.patch.object(aprs_client, "publish") as publish:
-            result = publisher._run_one_check(self.cfg, self.logger, self.status_tracker, last_published_timestamp_ms=1000)
+            result = publisher._run_one_check(
+                self.cfg, self.logger, self.status_tracker, 1000, self.rain_tracker
+            )
         self.assertEqual(result, 1000)
         publish.assert_not_called()
 
@@ -115,7 +123,9 @@ class RunOneCheckTests(unittest.TestCase):
         channel = {"points": [{"measurement_id": "4097", "measurement_value": 20, "time": "t"}]}
         self._write_data(2000, [channel])
         with mock.patch.object(aprs_client, "publish", return_value="# logresp ok"):
-            result = publisher._run_one_check(self.cfg, self.logger, self.status_tracker, last_published_timestamp_ms=1000)
+            result = publisher._run_one_check(
+                self.cfg, self.logger, self.status_tracker, 1000, self.rain_tracker
+            )
         self.assertEqual(result, 2000)
         self.assertEqual(publisher._read_last_published_timestamp_ms(), 2000)
         self.logger.success.assert_called_once()
@@ -125,7 +135,9 @@ class RunOneCheckTests(unittest.TestCase):
         channel = {"points": [{"measurement_id": "4097", "measurement_value": 20, "time": "t"}]}
         self._write_data(2000, [channel])
         with mock.patch.object(aprs_client, "publish", side_effect=aprs_client.CWOPPublishError("boom")):
-            result = publisher._run_one_check(self.cfg, self.logger, self.status_tracker, last_published_timestamp_ms=1000)
+            result = publisher._run_one_check(
+                self.cfg, self.logger, self.status_tracker, 1000, self.rain_tracker
+            )
         self.assertEqual(result, 1000)
         self.assertIsNone(publisher._read_last_published_timestamp_ms())
 

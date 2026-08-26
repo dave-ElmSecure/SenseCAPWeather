@@ -10,6 +10,7 @@ See [REQUIREMENTS.md](REQUIREMENTS.md) for the formal requirements this implemen
   - `publisher.py` — entry point and check loop (data-file watching, signal handling, the last-published marker).
   - `config.py` — loads/validates `cwop_publisher.ini` (see "Configuration" below); also has `calc_passcode()`, the standard APRS-IS passcode algorithm, exposed via `publisher.py --calc-passcode CALLSIGN`.
   - `unit_conversion.py` — converts each SenseCAP measurement in a polled reading to the internal field it corresponds to (see "Unit conversion" below).
+  - `rain_tracker.py` — derives APRS's local-midnight-scoped `P` field and trailing-24-hour `p` field from SenseCAP's since-last-reset Rain Accumulation counter, with its own persisted state (see "Unit conversion" below).
   - `aprs_client.py` — builds and sends the APRS weather report over a raw APRS-IS TCP connection (see "Publishing protocol" below).
   - `status_report.py` — reads the persisted status file and prints a human-readable report; used by `cwop-publisher-status.sh`.
 - `scripts/` — `cwop-publisher-start.sh` / `cwop-publisher-stop.sh` / `cwop-publisher-restart.sh` / `cwop-publisher-status.sh`, the control scripts (see "Controlling the daemon" below).
@@ -84,7 +85,7 @@ Environment variables `publisher.py` (and `status_report.py`, which reads back w
 |---|---|---|---|
 | `SENSECAP_CWOP_PUBLISHER_CONFIG` | Path to `cwop_publisher.ini` (see "Configuration" above) | `/etc/sensecap-weather/cwop_publisher.ini` | Yes, unless you happen to have valid station details at that exact path already |
 | `SENSECAP_CWOP_PUBLISHER_LOG_DIR` | Directory `sensecap-cwop-publisher.log` (and its daily-rotated siblings) are written to | `/var/log/sensecap-weather` | Yes — same reasoning as every other daemon's equivalent variable: `/var/log` isn't writable by an unprivileged account on Ubuntu *or* macOS, so a non-root, non-installed run needs to point somewhere it can actually write; the directory is created automatically if missing |
-| `SENSECAP_CWOP_PUBLISHER_STATUS_DIR` | Directory `sensecap-cwop-publisher.status.json` *and* `sensecap-cwop-publisher.published.json` (the last-published-reading marker — see "What it watches" below) are written to | `/var/tmp` | No — `/var/tmp` is world-writable on both platforms, so overriding this is only for convenience, not a requirement |
+| `SENSECAP_CWOP_PUBLISHER_STATUS_DIR` | Directory `sensecap-cwop-publisher.status.json`, `sensecap-cwop-publisher.published.json` (the last-published-reading marker — see "What it watches" below), *and* `sensecap-cwop-publisher.rain.json` (the `P`/`p` rain totals — see "Unit conversion" below) are written to | `/var/tmp` | No — `/var/tmp` is world-writable on both platforms, so overriding this is only for convenience, not a requirement |
 
 None of the three has any effect on an *installed* run — the systemd unit (`sensecap-cwop-publisher.service`) sets `SENSECAP_CWOP_PUBLISHER_CONFIG` itself and never sets the other two, so an installed publisher always uses the real `/var/log/sensecap-weather` and `/var/tmp`, which `install.sh` has already made writable by the `sensecap` account.
 
@@ -121,9 +122,9 @@ CWOP relays weather reports over **APRS-IS** — the APRS-over-TCP/IP network CW
 3. Read the server's one-line login response (`# logresp <station_id> verified/unverified, server <name>`).
 4. Send the weather report line itself — a single fixed-width text line built by `aprs_client.build_weather_packet()`, e.g.:
    ```
-   CW1234>APRS,TCPIP*:@171200z4042.77N/07400.36W_270/007g012t072r000P048h55b10132.SenseCAP-CWOP-Publisher
+   CW1234>APRS,TCPIP*:@171200z4042.77N/07400.36W_270/007g012t072r000p012P048h55b10132.SenseCAP-CWOP-Publisher
    ```
-   Breaking that down: `@171200z` is the reading's own UTC day/hour/minute (not "now" — same reasoning as the WU publisher's `dateutc`); `4042.77N/07400.36W` is the configured station position; `_` marks this as a weather report; `270/007` is wind direction/speed; then whichever of `g` (gust), `t` (temperature), `r` (rain, last hour), `P` (rain since local midnight), `h` (humidity), and `b` (barometric pressure) this reading actually has values for — each field is independently optional and simply omitted when missing, except the wind direction/speed pair, which uses APRS's own `.../...` placeholder if either half is missing (a parser reading the line expects that token in a fixed position). The trailing `.SenseCAP-CWOP-Publisher` identifies the software, conventional practice for APRS clients.
+   Breaking that down: `@171200z` is the reading's own UTC day/hour/minute (not "now" — same reasoning as the WU publisher's `dateutc`); `4042.77N/07400.36W` is the configured station position; `_` marks this as a weather report; `270/007` is wind direction/speed; then whichever of `g` (gust), `t` (temperature), `r` (rain, last hour), `p` (rain, trailing 24 hours), `P` (rain since local midnight), `h` (humidity), and `b` (barometric pressure) this reading actually has values for — each field is independently optional and simply omitted when missing, except the wind direction/speed pair, which uses APRS's own `.../...` placeholder if either half is missing (a parser reading the line expects that token in a fixed position). The trailing `.SenseCAP-CWOP-Publisher` identifies the software, conventional practice for APRS clients.
 5. Close the connection.
 
 Because CWOP is fire-and-forget for a client that's only *sending* (not relaying/receiving) traffic, there's no per-packet delivery confirmation the way Weather Underground's `"success"` response body gives — "the publish succeeded" here means the TCP connection, login, and packet send all completed without a transport-level error, not that CWOP's downstream analysis confirmed receipt of a well-formed report. An "unverified" login (see "Station ID and passcode" above) is still a successfully-sent report — it's logged as a WARNING, not raised as a failure.
@@ -135,7 +136,7 @@ Pinning down an authoritative APRS spec is harder than it should be. The [offici
 A second sample, to make the position-field width concrete:
 
 ```
-YOUR_STATION_ID>APRS,TCPIP*:@172342z5717.50N/13257.00E_154/005g007t078r000P000h54b09982.SenseCAP-CWOP-Publisher
+YOUR_STATION_ID>APRS,TCPIP*:@172342z5717.50N/13257.00E_154/005g007t078r000p000P000h54b09982.SenseCAP-CWOP-Publisher
 ```
 
 Latitude (`5717.50N`) is a fixed 8-character `ddmm.mmN/S` field — here, 57 degrees and 17.50 minutes North (equivalently, 57°17'30"N). Longitude (`13257.00E`) uses the same `dddmm.mmE/W` shape but is 9 characters, one digit wider to fit three digits of degrees.
@@ -157,11 +158,16 @@ After the daemon posts its first report, wait a minute or so, then check it land
 | Wind Speed (`4105`) | m/s | (second half of the `dir/speed` pair) | mph |
 | Rainfall, hourly (`4113`) | mm | `r` | hundredths of an inch |
 | Peak Wind Gust (`4191`) | m/s | `g` | mph |
-| Rain Accumulation (`4213`) | mm | `P` | hundredths of an inch |
 
-A measurement missing from this table — Light Intensity (`4099`, no reliable Lux-to-W/m² ratio to convert with, same reasoning the WU publisher gives for the identical field) and UV Index (`4190`, which has no corresponding field in the APRS Weather Report format at all) — is simply left out of the report rather than published with a guessed value. There's also no APRS field for a trailing 24-hour rain total the way there is for the last hour or since-midnight, so that field is never emitted. A reading missing an individual measurement this cycle (SenseCAP didn't report it) is handled the same way — only the fields with real values get sent.
+A measurement missing from this table — Light Intensity (`4099`, no reliable Lux-to-W/m² ratio to convert with, same reasoning the WU publisher gives for the identical field) and UV Index (`4190`, which has no corresponding field in the APRS Weather Report format at all) — is simply left out of the report rather than published with a guessed value. A reading missing an individual measurement this cycle (SenseCAP didn't report it) is handled the same way — only the fields with real values get sent.
 
-**`P` (rain since local midnight) is the one mapping worth a caveat**, matching the WU publisher's identical caveat for its `dailyrainin`: it's filled from SenseCAP's Rain Accumulation (`4213`) on a best-effort basis — SenseCAP documents that measurement as a running accumulation, not explicitly "since local midnight", but it's the closest available field.
+**`P` (rain since local midnight) and `p` (rain in the trailing 24 hours) are the two exceptions to the "one row, one measurement" table above** — neither can be produced by a stateless per-value converter, and both are derived from the same SenseCAP measurement: Rain Accumulation (`4213`), a running total *since the station was last reset* rather than scoped to either window APRS expects. `rain_tracker.RainAccumulationTracker` watches the raw counter across checks and derives both figures from it at once:
+
+- It sums the (non-negative) increments between successive readings into a **local-day total** for `P`, resetting that total to zero at each local-midnight rollover (local system time, same convention `daemon_logging.py` uses for log rotation).
+- It keeps a persisted, pruned log of those same increments — one entry per check, each with the timestamp it happened at — and sums whichever fall within the trailing 24 hours for `p`, so that figure is a genuine sliding window rather than tied to the calendar day.
+- If the station's own counter is reset independently mid-day (a reboot or manual reset shows up as the raw value dropping without a day rollover), the whole post-reset reading is counted as new rain in both totals rather than lost, and both totals are always clamped to be non-negative.
+
+This state — today's running total and which local day it belongs to, the log of recent increments backing the trailing-24-hour window, and the last raw counter value seen — is persisted to `sensecap-cwop-publisher.rain.json` (see the `SENSECAP_CWOP_PUBLISHER_STATUS_DIR` table above) after every update, so a restart (a reboot, or re-running `install.sh` to deploy a code update) resumes both totals exactly where they left off. Only `uninstall.sh` deletes this file — `install.sh` never touches `/var/tmp`.
 
 Unlike the WU publisher, this daemon doesn't compute a derived dew point — the APRS Weather Report format has no dew-point field to put one in.
 
