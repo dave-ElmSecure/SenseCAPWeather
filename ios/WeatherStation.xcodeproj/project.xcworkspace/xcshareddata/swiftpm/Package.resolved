@@ -1,5 +1,5 @@
 {
-  "originHash" : "8349d86499b9fe4baa984876806087d5e02e1a21935e727dc3b8f99701f1383c",
+  "originHash" : "189043b5f96800fa0d4c80e81af129c0d3c12e5b72778c9a2382e38c27cca9e0",
   "pins" : [
     {
       "identity" : "esp-idf-provisioning-ios",
