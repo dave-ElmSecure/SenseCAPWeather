@@ -5,6 +5,31 @@ options:
     iOS: "26.0"
     watchOS: "10.0"
   createIntermediateGroups: true
+# Deliberate, documented exception to this repo's "Apple frameworks only,
+# no CocoaPods/SPM packages" rule (see root CLAUDE.md) — the SenseCAP
+# Indicator BLE pairing flow (Settings → Add SenseCAP Indicator, see
+# indicator/main/net/provisioning.c) needs a client that speaks
+# Espressif's protocomm/BLE provisioning protocol (session security
+# handshake, Wi-Fi credential transfer, custom protobuf-free data
+# endpoints). Hand-rolling that from scratch in Swift was considered and
+# rejected in favor of Espressif's own official SDK, which exists
+# specifically for this purpose and is the same library Espressif's own
+# ESP RainMaker app uses.
+packages:
+  ESPProvision:
+    url: https://github.com/espressif/esp-idf-provisioning-ios.git
+    from: 2.1.1
+  # ESPProvision's own Package.swift depends on this directly (its
+  # Crypto/ESPSecurity1.swift etc. use protobuf-encoded messages for the
+  # built-in Wi-Fi-config protocomm endpoint) — xcodegen's generated
+  # project doesn't propagate a package's *transitive* dependencies as
+  # link/module-search-path inputs on its own, so it has to be listed
+  # here and as a target dependency below explicitly, pinned to the same
+  # range ESPProvision's manifest requires (1.20.3..<2.0.0), or the build
+  # fails with "unable to resolve module dependency: 'SwiftProtobuf'".
+  SwiftProtobuf:
+    url: https://github.com/apple/swift-protobuf.git
+    from: 1.20.3
 targets:
   WeatherStation:
     type: application
@@ -15,6 +40,8 @@ targets:
     dependencies:
       - target: WeatherStation Watch App
         embed: true
+      - package: ESPProvision
+      - package: SwiftProtobuf
     info:
       path: WeatherStation/Info.plist
       properties:
@@ -23,12 +50,10 @@ targets:
           Used to show a local forecast for where you are — the station
           forecast tab uses the SenseCAP device's own registered location
           instead.
-        NSLocalNetworkUsageDescription: >-
-          Used to find a SenseCAP Indicator on this Wi-Fi network so its
-          screen can show your station's readings (Settings → Add SenseCAP
-          Indicator).
-        NSBonjourServices:
-          - _sensecap-indicator._tcp
+        NSBluetoothAlwaysUsageDescription: >-
+          Used to find and pair with a SenseCAP Indicator over Bluetooth
+          so it can be set up with your Wi-Fi network and SenseCAP station
+          (Settings → Add SenseCAP Indicator).
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

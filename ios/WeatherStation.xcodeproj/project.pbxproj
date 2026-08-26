@@ -60,8 +60,10 @@
 		86C04AB9B02CCDFFD724B8A5 /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61457AA76226DC89186833BA /* OpenMeteoForecastClient.swift */; };
 		871FFCEEC9650E252F57DE73 /* UnitConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA48A62EF42BD6C33D55943B /* UnitConversionTests.swift */; };
 		8731E373219380021707BA78 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 065B9F699CCA0159CA760090 /* HomeView.swift */; };
+		87DE014A904417DA14D1DC6A /* ESPProvision in Frameworks */ = {isa = PBXBuildFile; productRef = 44C1A4CD78F0590B1DF22055 /* ESPProvision */; };
 		894326FF6C24B491C64C6A0C /* UnitPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F59ADCDDC7891E5B14F9D6E /* UnitPreferences.swift */; };
 		9311220E6C82A4C5B5327295 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F949876C999F86E067D0B53 /* WatchConnectivityManager.swift */; };
+		952378DF008D47F925E9E5AA /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = E2F9CA648A72CCA19DDF763B /* SwiftProtobuf */; };
 		95B0EB666A5CA70A8AC77E89 /* Forecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F610379E085F4973E47DC0E /* Forecast.swift */; };
 		9FB74970B0E145C9E444F6A7 /* WeatherStation Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 3F50070E358503540AE11726 /* WeatherStation Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A1585EAD74BB84AB9709E24A /* IndicatorProvisioningClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DA9D452AC61AC450598B3E /* IndicatorProvisioningClient.swift */; };
@@ -228,6 +230,18 @@
 		FC03FB870688E0C181F38265 /* ReadingRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingRowView.swift; sourceTree = "<group>"; };
 		FD5BAA1EAC83DE668985D77F /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		42369A9B56BF239411AF89C2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				87DE014A904417DA14D1DC6A /* ESPProvision in Frameworks */,
+				952378DF008D47F925E9E5AA /* SwiftProtobuf in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		0B3D784F4D24F559356E39FA /* Models */ = {
@@ -556,6 +570,7 @@
 			buildPhases = (
 				9BF7C2DC31A342CA39DAFC06 /* Sources */,
 				BCBBF01D3600FBD69C0F31D0 /* Resources */,
+				42369A9B56BF239411AF89C2 /* Frameworks */,
 				F56925E5468190168E7A0890 /* Embed Watch Content */,
 			);
 			buildRules = (
@@ -565,6 +580,8 @@
 			);
 			name = WeatherStation;
 			packageProductDependencies = (
+				44C1A4CD78F0590B1DF22055 /* ESPProvision */,
+				E2F9CA648A72CCA19DDF763B /* SwiftProtobuf */,
 			);
 			productName = WeatherStation;
 			productReference = 80930CB0820F4036BC45EACA /* WeatherStation.app */;
@@ -642,6 +659,10 @@
 			);
 			mainGroup = 28A03ABA9E79F52C9D7DB41F;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				059DF82BAECE717EE85DA048 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */,
+				CCF6D5A04DDD0D7711930C39 /* XCRemoteSwiftPackageReference "swift-protobuf" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 2D1D1686FB12880D65DE573B /* Products */;
 			projectDirPath = "";
@@ -1160,6 +1181,38 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		059DF82BAECE717EE85DA048 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/espressif/esp-idf-provisioning-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.1.1;
+			};
+		};
+		CCF6D5A04DDD0D7711930C39 /* XCRemoteSwiftPackageReference "swift-protobuf" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-protobuf.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.20.3;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		44C1A4CD78F0590B1DF22055 /* ESPProvision */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 059DF82BAECE717EE85DA048 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */;
+			productName = ESPProvision;
+		};
+		E2F9CA648A72CCA19DDF763B /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CCF6D5A04DDD0D7711930C39 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = E5A6B632A8C8BA735A8AB982 /* Project object */;
 }

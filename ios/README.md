@@ -10,7 +10,13 @@ the SenseCAP API directly, with no server in between (see the root
 
 No third-party dependencies — only Apple frameworks (SwiftUI, Charts,
 Security, Foundation), matching the rest of this repo's no-third-party-packages
-approach.
+approach — **with one deliberate, documented exception**: Espressif's
+`ESPProvision` Swift Package (see root [CLAUDE.md](../CLAUDE.md)'s iOS
+section), used only by `Networking/IndicatorProvisioningClient.swift` to
+pair with a SenseCAP Indicator over BLE from the Settings screen's "Add
+SenseCAP Indicator" row (see "Settings screen" below and
+[indicator/README.md](../indicator/README.md)'s "Credential
+provisioning").
 
 ## Setup
 
@@ -263,6 +269,14 @@ Credentials" dismisses this sheet first, then sets the `showingResetConfirmation
 binding DashboardView passed in — that confirmationDialog is declared on
 DashboardView itself (not SettingsView), since it needs to still be visible
 once this sheet has closed.
+
+A third row, "Add SenseCAP Indicator," presents `AddIndicatorView.swift`
+— a sheet that scans for a SenseCAP Indicator advertising over BLE in
+provisioning mode and pairs with it, pushing this app's saved SenseCAP
+credentials plus a Wi-Fi network/password the user enters. See
+[indicator/README.md](../indicator/README.md)'s "Credential provisioning"
+for the full design and the device-side counterpart to
+`IndicatorProvisioningClient.swift`.
 
 ## Display theme
 

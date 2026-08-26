@@ -18,6 +18,8 @@ idf_component_register(
         "ui/history_chart.c"
         "ui/settings_screen.c"
         "ui/idle_screen.c"
+        "ui/provisioning_choice_screen.c"
+        "ui/manual_entry_screen.c"
         "board/display_init.c"
     INCLUDE_DIRS
         "."
@@ -27,8 +29,7 @@ idf_component_register(
         esp_netif
         esp_event
         esp_http_client
-        esp_http_server
-        mdns
+        wifi_provisioning
         json
         lvgl
         mbedtls

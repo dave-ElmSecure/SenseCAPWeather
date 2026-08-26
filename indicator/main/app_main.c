@@ -12,23 +12,38 @@
 //      fails/hangs, the display should already be up rather than staying
 //      dark with no way to tell why (see the "beeps once, blank screen"
 //      failure this ordering fixes — display_init() never ran because
-//      the previous ordering's wifi_connect() stub aborted the whole app
-//      first via ESP_ERROR_CHECK). display_set_theme() with the saved
-//      (or default) appearance runs right after, so the first thing
-//      shown is already in the right theme.
-//   3. Wi-Fi station mode connect (see wifi_connect() below — a
-//      menuconfig-set-SSID bring-up stand-in, not real pairing yet; see
-//      its doc comment). A failure here is logged, not fatal.
-//   4. If no SenseCAP credentials are saved yet: provisioning_start(),
-//      show a "waiting for phone" screen, and wait for its completion
-//      callback. Otherwise skip straight to step 5.
+//      an earlier ordering's Wi-Fi bring-up aborted the whole app first
+//      via ESP_ERROR_CHECK). display_set_theme() with the saved (or
+//      default) appearance runs right after, so the first thing shown is
+//      already in the right theme.
+//   3. wifi_init_common() — brings up the TCP/IP stack, the default
+//      event loop, and the Wi-Fi driver itself (STA mode), unconditionally
+//      and regardless of what happens next; no actual connection is
+//      attempted yet.
+//   4. provisioning_is_complete() decides which of two paths this boot
+//      takes:
+//      - Already provisioned (real Wi-Fi STA credentials AND SenseCAP
+//        credentials both already stored): esp_wifi_start() connects
+//        using those stored credentials directly, wait_for_wifi_connection()
+//        blocks briefly for the result, then step 5 below runs.
+//      - Not yet provisioned: ui/provisioning_choice_screen.h shows two
+//        buttons — "Pair with Phone" (net/provisioning.h's BLE-based
+//        flow) or "Enter Manually" (ui/manual_entry_screen.h's on-screen
+//        form) — requested directly: "implement three mechanisms and
+//        ask the user which to choose" (narrowed to these two; a third,
+//        SD-card-based option was ruled out — see net/provisioning.h's
+//        doc comment for why). Either mechanism's completion callback
+//        re-enters this same step 4 decision (on_ble_provisioning_complete()/
+//        on_manual_entry_complete() both lead to step 5 once both
+//        credential sets are confirmed present).
 //   5. sensecap_client_fetch_device_info() once (feeds the Air Quality
-//      tile's/chart's location), then start the dashboard, ui/idle_screen.h's
-//      inactivity watcher (must come after the dashboard is loaded — see
-//      its own doc comment), and the 5-minute refresh timer. Each
-//      refresh also re-fetches every tile's 24h history into
-//      net/history_cache.h's background cache — see refresh_task()'s doc
-//      comment — so opening a chart never has to fetch anything itself.
+//      tile's/chart's location and format/local_time.h's timezone
+//      lookup), then start the dashboard, ui/idle_screen.h's inactivity
+//      watcher (must come after the dashboard is loaded — see its own
+//      doc comment), and the 5-minute refresh timer. Each refresh also
+//      re-fetches every tile's 24h history into net/history_cache.h's
+//      background cache — see refresh_task()'s doc comment — so opening
+//      a chart never has to fetch anything itself.
 
 #include <string.h>
 #include <time.h>
@@ -58,6 +73,8 @@
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
 #include "ui/idle_screen.h"
+#include "ui/provisioning_choice_screen.h"
+#include "ui/manual_entry_screen.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -82,7 +99,7 @@ static const char *TAG = "app_main";
 // This device's SenseCAP credentials — loaded once at boot (from NVS, or
 // via provisioning) and read by every fetch call thereafter. Left
 // zero-initialized (all-empty strings) until credentials_store_load() or
-// on_provisioning_complete() populates it.
+// one of this file's provisioning-completion callbacks populates it.
 static sensecap_credentials_t s_credentials;
 // The dashboard's root screen object (see
 // dashboard_tileview_create()'s doc comment — it internally owns the
@@ -106,15 +123,6 @@ static bool s_has_position = false;
 // start_dashboard_task().
 static double s_latitude = 0, s_longitude = 0;
 
-// Temporary bring-up path, NOT the real "no on-device text entry" design
-// this app is meant to have — see README.md's "Credential provisioning".
-// First-time SoftAP/BLE Wi-Fi provisioning (the `wifi_provisioning`
-// component + its examples) is a well-trodden but nontrivial ESP-IDF
-// subsystem that deserves being wired in properly rather than guessed at;
-// until then, the SSID/password are set via `idf.py menuconfig` ->
-// "SenseCAP Weather Indicator Configuration" (see Kconfig.projbuild) and
-// baked into this device's own sdkconfig/flash image. Standard ESP-IDF
-// station-connect pattern (matches examples/wifi/getting_started/station).
 // Bit flag in s_wifi_event_group signaling "Wi-Fi station connected and
 // got an IP" — set by wifi_event_handler() on IP_EVENT_STA_GOT_IP.
 // FreeRTOS event-group bit 0.
@@ -122,8 +130,8 @@ static double s_latitude = 0, s_longitude = 0;
 // Bit flag in s_wifi_event_group signaling "gave up connecting after
 // WIFI_MAX_RETRIES retries" — set by wifi_event_handler() once retries
 // are exhausted. FreeRTOS event-group bit 1 (distinct from
-// WIFI_CONNECTED_BIT so wifi_connect() can wait on either with
-// xEventGroupWaitBits() and tell them apart).
+// WIFI_CONNECTED_BIT so wait_for_wifi_connection() can wait on either
+// with xEventGroupWaitBits() and tell them apart).
 #define WIFI_FAIL_BIT BIT1
 // Maximum number of automatic reconnect attempts wifi_event_handler()
 // makes after a WIFI_EVENT_STA_DISCONNECTED event before giving up and
@@ -132,10 +140,10 @@ static double s_latitude = 0, s_longitude = 0;
 #define WIFI_MAX_RETRIES 10
 
 // Signals Wi-Fi connect/fail state between wifi_event_handler() (which
-// runs on the system event task) and wifi_connect() (which blocks
-// waiting on it). Created fresh in wifi_connect() on every call — this
-// app only calls wifi_connect() once at boot, so no cleanup/recreation
-// concern arises in practice.
+// runs on the system event task) and wait_for_wifi_connection() (which
+// blocks waiting on it). Created once in wifi_init_common() — this app
+// only calls that once at boot, so no cleanup/recreation concern arises
+// in practice.
 static EventGroupHandle_t s_wifi_event_group;
 // Number of consecutive reconnect attempts made since the last
 // successful connection. Range: [0, WIFI_MAX_RETRIES]. Reset to 0 on
@@ -147,13 +155,18 @@ static int s_wifi_retry_count = 0;
 
 // esp_event handler for both WIFI_EVENT and IP_EVENT — drives the
 // initial connection attempt, automatic reconnect-on-disconnect (up to
-// WIFI_MAX_RETRIES times), and signals wifi_connect()'s waiting caller
-// via s_wifi_event_group once the outcome (connected or failed) is known.
+// WIFI_MAX_RETRIES times), and signals wait_for_wifi_connection()'s
+// waiting caller via s_wifi_event_group once the outcome (connected or
+// failed) is known. Also the same handler `wifi_provisioning`'s own BLE
+// flow relies on to actually connect once it applies received
+// credentials (esp_wifi_start() there fires WIFI_EVENT_STA_START exactly
+// as it would here) — this app only ever needs one WIFI_EVENT/IP_EVENT
+// handler regardless of which provisioning path was taken.
 // arg: opaque context pointer passed through unchanged from
 // esp_event_handler_register(); unused (this handler needs no extra
 // context beyond the module-level statics above).
 // event_base: WIFI_EVENT or IP_EVENT, per this handler's dual
-// registration in wifi_connect().
+// registration in wifi_init_common().
 // event_id: the specific event within event_base — this handler only
 // acts on WIFI_EVENT_STA_START, WIFI_EVENT_STA_DISCONNECTED, and
 // IP_EVENT_STA_GOT_IP; any other id/base combination is silently
@@ -183,37 +196,29 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     }
 }
 
-// Blocks (up to 20s) until connected or out of retries.
+// Brings up the TCP/IP stack, the default event loop, and the Wi-Fi
+// driver itself (STA mode) — unconditionally, regardless of whether this
+// device is already provisioned or is about to show
+// ui/provisioning_choice_screen.h instead. No actual connection attempt
+// happens here; that's each boot path's own job (see
+// wait_for_wifi_connection() for the "already provisioned" path, and
+// net/provisioning.h/ui/manual_entry_screen.h for the other two).
 //
-// Deliberately does NOT abort the app on a failed *connection* (unlike
-// most of this file's ESP_ERROR_CHECK calls) — a missing/wrong Wi-Fi
-// config is a day-one setup mistake, not a programmer error, and this
-// app has display/UI (and, once real provisioning exists, pairing) that
-// should still come up even with no network, the same way the
-// dashboard's own refresh_task already tolerates individual fetch
-// failures. But esp_netif_init()/esp_event_loop_create_default() (which
-// start the underlying TCP/IP task) run unconditionally, before the SSID
-// check below, regardless of whether a connection is even attempted —
-// skipping them on a missing SSID was this function's original bug:
-// every network call elsewhere in this app (mDNS, esp_http_client) still
-// runs unconditionally too, and calling any of them against a TCP/IP
-// stack that was never started doesn't fail gracefully, it hits
-// `assert failed: tcpip_send_msg_wait_sem ... (Invalid mbox)` and reboots
-// — reproduced on hardware, not a hypothetical (see indicator/README.md's
-// "Fixed after first hardware test").
+// Must run unconditionally, every boot, before anything else touches the
+// network: mDNS/esp_http_client/wifi_provisioning calls against a TCP/IP
+// stack that was never started don't fail gracefully, they hit
+// `assert failed: tcpip_send_msg_wait_sem ... (Invalid mbox)` and reboot
+// — reproduced on hardware, not a hypothetical, back when this
+// function's predecessor (wifi_connect()) used to skip this step
+// whenever no SSID was configured (see indicator/README.md's "Fixed
+// after first hardware test").
 //
-// Takes no arguments (reads the SSID/password from
-// CONFIG_SENSECAP_WIFI_SSID/CONFIG_SENSECAP_WIFI_PASSWORD, set via
-// `idf.py menuconfig`).
-// Returns: ESP_OK if the station connected and got an IP within the 20s
-// wait; ESP_ERR_INVALID_STATE if no SSID is configured (TCP/IP stack is
-// still brought up in this case — see the log message below for why);
-// or ESP_FAIL if a connection attempt was made but didn't succeed (wrong
-// password, AP out of range, etc.) within the timeout or
-// WIFI_MAX_RETRIES retries. None of these are treated as fatal by the
-// caller (app_main()) — see this function's own doc comment above for
-// why a failure here doesn't abort the app.
-static esp_err_t wifi_connect(void)
+// Takes no arguments.
+// Returns: nothing (void) — every step here is wrapped in
+// ESP_ERROR_CHECK(), since none of them have a meaningful degraded mode
+// to fall back to (unlike an actual failed *connection*, which is
+// handled separately and non-fatally by each boot path).
+static void wifi_init_common(void)
 {
     s_wifi_event_group = xEventGroupCreate();
 
@@ -225,36 +230,35 @@ static esp_err_t wifi_connect(void)
     ESP_ERROR_CHECK(esp_wifi_init(&init_config));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL));
-
-    if (strlen(CONFIG_SENSECAP_WIFI_SSID) == 0) {
-        ESP_LOGE(TAG, "No Wi-Fi SSID configured — run `idf.py menuconfig`, "
-                       "open \"SenseCAP Weather Indicator Configuration\", "
-                       "set an SSID/password, then reflash. (Temporary "
-                       "bring-up path — see README.md's \"What's stubbed\".) "
-                       "TCP/IP stack is up regardless, so network calls "
-                       "elsewhere in this app will fail cleanly rather than "
-                       "crash — they just won't succeed without an AP to "
-                       "reach.");
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    wifi_config_t wifi_config = {0};
-    strncpy((char *)wifi_config.sta.ssid, CONFIG_SENSECAP_WIFI_SSID, sizeof(wifi_config.sta.ssid) - 1);
-    strncpy((char *)wifi_config.sta.password, CONFIG_SENSECAP_WIFI_PASSWORD, sizeof(wifi_config.sta.password) - 1);
-    wifi_config.sta.threshold.authmode = strlen(CONFIG_SENSECAP_WIFI_PASSWORD) == 0 ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
-
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-    ESP_ERROR_CHECK(esp_wifi_start());
+}
 
-    ESP_LOGI(TAG, "Connecting to Wi-Fi SSID \"%s\"...", CONFIG_SENSECAP_WIFI_SSID);
-    EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
-                                            pdFALSE, pdFALSE, pdMS_TO_TICKS(20000));
+// Blocks (up to 20s) until Wi-Fi reports connected or gives up — shared
+// by the "already provisioned" boot path and ui/manual_entry_screen.h's
+// completion path (both call esp_wifi_start() themselves, using
+// already-stored or just-entered credentials, and need to wait for the
+// result the same way). The BLE provisioning path doesn't need this:
+// `wifi_provisioning`'s own WIFI_PROV_END event only fires after Wi-Fi
+// has already connected successfully — see net/provisioning.c.
+//
+// Deliberately does not treat a timeout/failure as fatal — a wrong
+// password or an out-of-range AP is a day-one setup mistake, not a
+// programmer error, and this app's dashboard/UI should still come up
+// (with fetches failing individually and retrying, the same way
+// refresh_task() already tolerates them) rather than the whole app
+// aborting over it.
+//
+// Takes no arguments (reads s_wifi_event_group, populated once by
+// wifi_init_common()).
+// Returns: nothing (void) — a timeout is only logged.
+static void wait_for_wifi_connection(void)
+{
+    EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT, pdFALSE, pdFALSE,
+                                            pdMS_TO_TICKS(20000));
     if (bits & WIFI_CONNECTED_BIT) {
-        return ESP_OK;
+        return;
     }
-    ESP_LOGE(TAG, "Failed to connect to Wi-Fi SSID \"%s\"", CONFIG_SENSECAP_WIFI_SSID);
-    return ESP_FAIL;
+    ESP_LOGE(TAG, "Wi-Fi did not connect within 20s — network calls will fail until it does");
 }
 
 // How many times to retry a failed fetch within one refresh_task() run,
@@ -449,15 +453,16 @@ static void start_dashboard_task(void *arg)
 }
 
 // Called once credentials exist (either already saved, or just received
-// via provisioning) — fetches the station's position/name once, wires
-// history_chart's context, creates+loads the dashboard, and starts the
+// via one of the two provisioning mechanisms) — fetches the station's
+// position/name once, creates+loads the dashboard, and starts the
 // 5-minute refresh cycle. A thin trigger: the real work runs on its own
 // task (see start_dashboard_task() above) rather than whichever caller's
 // task this function itself runs on (app_main()'s own task at boot, or
-// provisioning's httpd task via on_provisioning_complete() below) —
-// neither is sized for an HTTPS fetch, and neither is lvgl_task, so the
-// LVGL-touching lines need display_lvgl_lock()/unlock() regardless (see
-// display_init.h's doc comment on why that part matters too).
+// net/provisioning.c's event-handler task, or lvgl_task via
+// ui/manual_entry_screen.h's Submit button) — none of those are sized
+// for an HTTPS fetch, and none is lvgl_task, so the LVGL-touching lines
+// need display_lvgl_lock()/unlock() regardless (see display_init.h's doc
+// comment on why that part matters too).
 // Takes no arguments.
 // Returns: nothing (void) — the dashboard is created and populated
 // asynchronously by start_dashboard_task(); this function only starts
@@ -552,26 +557,94 @@ static void sync_time(void)
     }
 }
 
-// provisioning.c's completion callback — runs on the HTTP server's task,
-// not lvgl_task; safe to call start_dashboard() directly from here now
-// that it takes display_lvgl_lock() itself.
-// Takes no arguments (matches provisioning_complete_cb_t's signature);
-// reads the just-saved credentials back via credentials_store_load()
-// rather than receiving them as a parameter, since provisioning.c only
-// promises "something was saved," not what.
-// Returns: nothing (void). If credentials_store_load() unexpectedly
-// fails right after a successful save, logs an error and returns without
-// starting the dashboard — this is treated as a should-never-happen
-// condition (not retried), since it can only mean an NVS-level failure
-// in the same instant a write to that same store just succeeded.
-static void on_provisioning_complete(void)
+// Forward declaration — show_provisioning_choice() and the two
+// on_*_chosen() callbacks below call each other (each mechanism's
+// failure-to-fully-complete path re-shows the choice screen).
+static void show_provisioning_choice(void);
+
+// net/provisioning.h's completion callback for the BLE pairing path —
+// runs from inside `wifi_provisioning`'s own event handling (not
+// lvgl_task), once WIFI_PROV_END fires (Wi-Fi has already connected
+// successfully at this point — see provisioning.c's prov_event_handler()).
+// Takes no arguments (matches provisioning_complete_cb_t's signature).
+// Returns: nothing (void). If SenseCAP credentials are still missing at
+// this point (the phone app sent Wi-Fi credentials without first sending
+// SenseCAP credentials to the custom endpoint — see
+// provisioning_start_ble()'s doc comment on why ordering matters), logs
+// an error and re-shows the provisioning choice screen rather than
+// starting a dashboard with no way to fetch anything; otherwise loads
+// the credentials and starts the dashboard.
+static void on_ble_provisioning_complete(void)
 {
-    if (credentials_store_load(&s_credentials) != ESP_OK) {
-        ESP_LOGE(TAG, "provisioning_complete fired but credentials_store_load failed");
+    if (!credentials_store_has_credentials()) {
+        ESP_LOGE(TAG, "BLE provisioning finished but SenseCAP credentials are still missing "
+                       "(phone app must send them before completing Wi-Fi setup) — showing setup screen again");
+        display_lvgl_lock();
+        show_provisioning_choice();
+        display_lvgl_unlock();
         return;
     }
-    provisioning_stop();
+    credentials_store_load(&s_credentials);
+    sync_time();
     start_dashboard();
+}
+
+// ui/manual_entry_screen.h's completion callback — runs on lvgl_task
+// (the Submit button's own LV_EVENT_CLICKED handler), once Wi-Fi
+// credentials have been applied (esp_wifi_start() already called by
+// manual_entry_screen.c itself) and SenseCAP credentials saved.
+// Takes no arguments (matches manual_entry_complete_cb_t's signature).
+// Returns: nothing (void). Blocks (via wait_for_wifi_connection(), up to
+// 20s) waiting for the just-applied Wi-Fi credentials to actually
+// connect — safe to block here since this runs on lvgl_task only in the
+// sense that LVGL's own button-click dispatch called it directly, not
+// from inside lv_timer_handler()'s normal per-tick budget; a 20s block
+// here does delay this device's UI from responding to anything else for
+// that long, an accepted trade-off given manual entry is already a
+// multi-step, unhurried flow.
+static void on_manual_entry_complete(void)
+{
+    credentials_store_load(&s_credentials);
+    wait_for_wifi_connection();
+    sync_time();
+    start_dashboard();
+}
+
+// ui/provisioning_choice_screen.h's "Pair with Phone" callback — starts
+// BLE provisioning.
+// Takes no arguments (matches provisioning_choice_pair_cb_t's signature).
+// Returns: nothing (void). If provisioning_start_ble() itself fails to
+// even start (e.g. BLE stack init failure), logs an error and re-shows
+// the choice screen rather than leaving the device on a screen that
+// silently does nothing.
+static void on_pair_chosen(void)
+{
+    if (provisioning_start_ble(on_ble_provisioning_complete) != ESP_OK) {
+        ESP_LOGE(TAG, "failed to start BLE provisioning — showing setup screen again");
+        show_provisioning_choice();
+    }
+}
+
+// ui/provisioning_choice_screen.h's "Enter Manually" callback — shows
+// the on-screen credential entry form.
+// Takes no arguments (matches provisioning_choice_manual_cb_t's
+// signature).
+// Returns: nothing (void).
+static void on_manual_entry_chosen(void)
+{
+    manual_entry_screen_show(on_manual_entry_complete, show_provisioning_choice);
+}
+
+// Shows ui/provisioning_choice_screen.h, wired to this file's own
+// on_pair_chosen()/on_manual_entry_chosen() callbacks — the one place
+// this file creates that screen, so every caller (app_main() at boot,
+// and this file's own provisioning-failure fallback paths) shows it
+// configured identically.
+// Takes no arguments.
+// Returns: nothing (void).
+static void show_provisioning_choice(void)
+{
+    provisioning_choice_screen_show(on_pair_chosen, on_manual_entry_chosen);
 }
 
 // ESP-IDF's application entry point — see this file's top doc comment
@@ -579,9 +652,9 @@ static void on_provisioning_complete(void)
 // Takes no arguments (ESP-IDF's fixed app_main() signature).
 // Returns: nothing (void). Per the standard ESP-IDF contract, returning
 // from app_main() is not an error — it just ends the startup task; this
-// app relies on refresh_timer_cb() and provisioning's HTTP server
-// (whichever code path is active) to keep running afterward, as noted at
-// the bottom of this function.
+// app relies on refresh_timer_cb() and (until provisioning finishes,
+// whichever mechanism the user picks) LVGL's own event dispatch to keep
+// running afterward, as noted at the bottom of this function.
 void app_main(void)
 {
     // SenseCAP/Open-Meteo timestamp parsing (net/http_time.c) goes through
@@ -621,26 +694,24 @@ void app_main(void)
     display_set_theme(saved_theme);
     display_lvgl_unlock();
 
-    esp_err_t wifi_err = wifi_connect();
-    if (wifi_err != ESP_OK) {
-        ESP_LOGE(TAG, "continuing without Wi-Fi (%s) — network calls below will fail "
-                       "until it's configured; see wifi_connect()'s doc comment",
-                 esp_err_to_name(wifi_err));
-    } else {
-        sync_time();
-    }
+    wifi_init_common();
 
-    if (credentials_store_has_credentials()) {
+    if (provisioning_is_complete()) {
+        ESP_LOGI(TAG, "already provisioned — connecting to Wi-Fi");
         credentials_store_load(&s_credentials);
+        ESP_ERROR_CHECK(esp_wifi_start());
+        wait_for_wifi_connection();
+        sync_time();
         start_dashboard();
     } else {
-        ESP_LOGI(TAG, "no saved credentials — starting provisioning (see net/provisioning.h)");
-        ESP_ERROR_CHECK(provisioning_start(on_provisioning_complete));
-        // TODO: show a "waiting for the SenseCAP Weather app" screen here
-        // once display_init() is real, instead of a blank/undefined one.
+        ESP_LOGI(TAG, "not yet provisioned — showing setup screen (see net/provisioning.h)");
+        display_lvgl_lock();
+        show_provisioning_choice();
+        display_lvgl_unlock();
     }
 
     // app_main() returning is fine on ESP-IDF (it just ends the startup
-    // task) — refresh_timer_cb and provisioning's HTTP server keep the
-    // app alive from here.
+    // task) — refresh_timer_cb, LVGL's own event dispatch, and (if BLE
+    // pairing was chosen) `wifi_provisioning`'s own event handling all
+    // keep the app alive from here.
 }

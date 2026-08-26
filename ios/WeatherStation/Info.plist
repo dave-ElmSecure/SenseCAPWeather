@@ -20,12 +20,8 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_sensecap-indicator._tcp</string>
-	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Used to find a SenseCAP Indicator on this Wi-Fi network so its screen can show your station's readings (Settings → Add SenseCAP Indicator).</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Used to find and pair with a SenseCAP Indicator over Bluetooth so it can be set up with your Wi-Fi network and SenseCAP station (Settings → Add SenseCAP Indicator).</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Used to show a local forecast for where you are — the station forecast tab uses the SenseCAP device's own registered location instead.</string>
 	<key>UIApplicationSceneManifest</key>

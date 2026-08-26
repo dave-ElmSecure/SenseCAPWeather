@@ -1,6 +1,6 @@
 # ESP-IDF Component Manager manifest — pulls in the one dependency this
-# project needs beyond what ships in ESP-IDF itself (mdns, esp_http_client,
-# esp_http_server, nvs_flash, json/cJSON are all built-in components) or
+# project needs beyond what ships in ESP-IDF itself (wifi_provisioning,
+# esp_http_client, nvs_flash, json/cJSON are all built-in components) or
 # comes from the vendored "bsp" component (see ../../CMakeLists.txt).
 #
 # idf/lvgl versions verified against a real local install: despite the
@@ -12,11 +12,14 @@
 # components/lvgl/lvgl.h's LVGL_VERSION_MAJOR/MINOR in that same repo,
 # which main/board/display_init.c's LVGL v8 API calls (lv_disp_drv_t
 # etc.) depend on matching.
+#
+# espressif/mdns (Component Registry, not ESP-IDF core as of v5.3.5) used
+# to be listed here for the original mDNS-based credential-provisioning
+# design (net/provisioning.c advertising `_sensecap-indicator._tcp`).
+# Removed once that design was replaced with BLE provisioning via the
+# built-in `wifi_provisioning` component (see CMakeLists.txt's REQUIRES
+# and the "Credential provisioning" section of ../README.md) — nothing in
+# this app calls into mdns anymore.
 dependencies:
   idf: ">=5.1"
   lvgl/lvgl: "^8.3"
-  # Moved out of ESP-IDF core and into the Component Registry as of the
-  # IDF version this was verified against (v5.3.5) — discovered by
-  # `idf.py set-target` failing with "Failed to resolve component 'mdns'"
-  # until this was added.
-  espressif/mdns: "^1.2"

@@ -20,8 +20,11 @@ connects, the device fetches real SenseCAP readings and Open-Meteo Air
 Quality data over HTTPS, the LVGL dashboard renders them, the screen is
 stable with no rendering artifacts, touch taps/swipes land accurately in
 the correct direction, tapping a tile's visible content opens its history
-chart, and the chart (fixed to the last 24 hours — see "History is 24h
-only" below) plots real data:
+chart, the chart (fixed to the last 24 hours — see "History is 24h only"
+below) plots real data, and BLE pairing with the iOS app (see "Credential
+provisioning" below) works end to end — a fresh, unprovisioned Indicator
+paired with a real iPhone joins the given Wi-Fi network and boots
+straight into the dashboard:
 ```
 I app_main: Wi-Fi connected, got IP: 192.168.4.44
 I app_main: dashboard started (position on file: yes)
@@ -39,9 +42,11 @@ time sync, undersized response buffers, those buffers' own fix starving
 mbedTLS from scarce internal DRAM, and an iOS-side mDNS resolution
 issue). Each is the kind of thing that only shows up once real hardware,
 real HTTPS/TLS traffic, and real concurrent tasks are actually running.
-One piece is still an explicit, logged stub rather than a guessed-at
-implementation (see "What's stubbed" below): real Wi-Fi station
-provisioning.
+Real Wi-Fi/SenseCAP credential provisioning (BLE pairing plus an
+on-screen manual-entry fallback — see "Credential provisioning" below)
+replaced what used to be this section's one deliberate stub (a
+Kconfig-baked SSID/password, described in earlier revisions of this
+file).
 
 ## Toolchain
 
@@ -55,20 +60,22 @@ builds clean under v5.3.5 too, which is what this project actually
 verified against).
 
 **Why not the newer v6.0.2 (also installed locally)?** Tried it directly
-rather than guessing — it gets further than you'd expect (mdns and cJSON
-both moved out of ESP-IDF core and into the Component Registry between
-v5.3.5 and v6.0.2 — `espressif/mdns` was already pulled in for this
-project's own reasons, `espressif/cjson` would need adding too), but it
-fails at compile time: the vendored `iot_button` component's `button_adc.c`
-includes `driver/gpio.h` via a transitive include path that v5.x's looser
+rather than guessing — it gets further than you'd expect (cJSON moved
+out of ESP-IDF core and into the Component Registry between v5.3.5 and
+v6.0.2 — `espressif/cjson` would need adding), but it fails at compile
+time: the vendored `iot_button` component's `button_adc.c` includes
+`driver/gpio.h` via a transitive include path that v5.x's looser
 component-dependency resolution tolerated but v6.x's stricter
 `component_validation.cmake` now rejects outright ("esp_driver_gpio
 component(s) is not in the requirements list of iot_button"). Also,
-`wifi_provisioning` — needed for the still-stubbed real Wi-Fi
-provisioning (see "What's stubbed" below) — no longer exists as a
-core component at all under v6.0.2, likely moved/renamed the same way
-mdns/cjson were, so that stub would need re-researching for v6.x
-regardless. Both are bugs/gaps in Seeed's own `SenseCAP_Indicator_ESP32`
+`wifi_provisioning` — this project's real BLE Wi-Fi/SenseCAP credential
+provisioning depends on it, see "Credential provisioning" below — no
+longer exists as a core component at all under v6.0.2, likely
+moved/renamed the same way mdns/cjson were (mdns itself is no longer a
+dependency of this project at all — see idf_component.yml — now that
+credential provisioning is BLE-based rather than mDNS-based), so moving
+to v6.x would need that dependency re-researched too. Both are bugs/gaps
+in Seeed's own `SenseCAP_Indicator_ESP32`
 repo (which this project deliberately doesn't fork/patch — see below),
 not something fixable here; worth retrying once that repo catches up to
 newer ESP-IDF, or if you're willing to patch a local fork of it.
@@ -167,52 +174,99 @@ opens that tile's chart page (`ui/history_chart.c`). `ui/tile.c`'s fonts
 
 ## Credential provisioning
 
-The device needs three secrets to talk to SenseCAP: device EUI, SenseCAP
-Application ID, and API Key. Typing a real API key on a touchscreen
-keyboard would be bad UX and easy to fat-finger, so instead this mirrors
-the precedent already set for watchOS: the already-onboarded iOS app
-pushes its saved credentials over the local network, the same conceptual
-role `WatchConnectivityManager` plays for the watch app, just over
-Wi-Fi/mDNS instead of a paired-watch channel. Implemented on both sides:
+The device needs five secrets/settings to get running from a completely
+fresh state: Wi-Fi SSID, Wi-Fi password, device EUI, SenseCAP Application
+ID, and API Key — none of which it has any way to obtain on its own.
+Requested directly as "a way to configure the indicator to get WiFi
+creds, EUI, etc onto the device," with three candidate mechanisms to
+choose from. One was ruled out before implementation: reading a config
+file from an SD card. This exact board variant
+(`SENSECAP_INDICATOR_D1`, per Seeed's own board descriptor in the
+`SenseCAP_Indicator_ESP32` bsp component) has `FUNC_SDMMC_EN=(0)` and
+`FUNC_SDSPI_EN=(0)`, with every SD-related GPIO pin defined as
+`GPIO_NUM_NC` — a hardware fact for this variant, not a driver gap, so
+there's no SD card slot to read from. The other two are both
+implemented, and the device presents a choice screen between them on
+first boot (`ui/provisioning_choice_screen.c`) whenever it isn't already
+fully provisioned (`net/provisioning.c`'s `provisioning_is_complete()` —
+true only once the ESP-IDF Wi-Fi driver's own NVS-backed station
+credentials AND this app's own SenseCAP credentials
+(`storage/credentials_store.c`) are both present):
 
-1. Once Wi-Fi is up, the Indicator advertises itself on the LAN via mDNS
-   as `_sensecap-indicator._tcp` and starts a local HTTP server
-   (`main/net/provisioning.c`).
-2. The iOS app's Settings screen has an "Add SenseCAP Indicator" row
-   (`ios/WeatherStation/Views/AddIndicatorView.swift`) that browses for
-   it via classic Bonjour (`NetServiceBrowser`/`NetService` —
-   `ios/WeatherStation/Networking/IndicatorProvisioningClient.swift`),
-   and on tap POSTs its already-stored credentials (Keychain App ID/API
-   Key, `UserDefaults` EUI) to the Indicator's `/provision` endpoint as
-   JSON (`{device_eui, api_id, api_key}`), all in plain HTTP — this never
-   leaves the local Wi-Fi network both devices are already joined to.
-   `ios/project.yml` declares the `NSLocalNetworkUsageDescription` /
-   `NSBonjourServices` Info.plist keys this requires.
-3. The Indicator stores what it receives in NVS
-   (`main/storage/credentials_store.c` — the ESP32 flash key-value store,
-   the natural analog to Keychain/`UserDefaults` here) and never needs
-   onboarding UI of its own.
+1. **Pairing to an iPhone, over BLE.** Built on ESP-IDF's own
+   `wifi_provisioning` component (NimBLE transport, not Bluedroid — this
+   device has no other use for BT/BR-EDR, so NimBLE's smaller flash/RAM
+   footprint is pure upside) rather than a hand-rolled SoftAP+HTTP
+   design: tapping "Pair with Phone" (`ui/provisioning_choice_screen.c`)
+   calls `net/provisioning.c`'s `provisioning_start_ble()`, which starts
+   advertising as `PROV_xxxxxx` (`xxxxxx` = the last 3 bytes of the
+   device's Wi-Fi station MAC, so multiple Indicators stay distinguishable)
+   and registers a custom protocomm endpoint (`"sensecap-creds"`) alongside
+   the component's own built-in Wi-Fi-config endpoint. The iOS app's
+   Settings screen has an "Add SenseCAP Indicator" row
+   (`ios/WeatherStation/Views/AddIndicatorView.swift`) that scans for
+   `PROV_`-prefixed BLE devices, connects (gated by a proof-of-possession
+   string both sides hardcode — see `PROVISIONING_POP`/
+   `IndicatorProvisioningClient.proofOfPossession`), sends this app's
+   already-saved SenseCAP credentials (Keychain App ID/API Key,
+   `UserDefaults` EUI) to the custom endpoint as JSON
+   (`{device_eui, api_id, api_key}`), and only THEN sends Wi-Fi
+   credentials via the SDK's own provisioning call — that order matters,
+   since a successful Wi-Fi provision tears down the whole protocomm
+   service (custom endpoint included) and reboots the device straight
+   into the dashboard. Built on Espressif's own `ESPProvision` Swift
+   Package (`ios/WeatherStation/Networking/IndicatorProvisioningClient.swift`)
+   rather than a hand-rolled protocomm/BLE client — a deliberate,
+   documented exception to this repo's "Apple frameworks only" rule (see
+   root [CLAUDE.md](../CLAUDE.md)'s iOS section) given how much of this
+   protocol (session security handshake, protobuf-encoded Wi-Fi config
+   messages) there would be to reimplement correctly from scratch.
+   **Verified end to end on real hardware**: a fresh, unprovisioned
+   Indicator paired with a real iPhone, joined the given Wi-Fi network,
+   and booted into its dashboard. Getting there surfaced two real,
+   hardware/on-phone-only bugs no amount of simulator testing or code
+   review caught — both on the iOS side, both in
+   `IndicatorProvisioningClient.swift`:
+   - **A crash immediately after the BLE security handshake completed**
+     (`EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` →
+     `dispatch_assert_queue_fail`, deep inside `ESPSession.initialize()`).
+     Root cause: `IndicatorProvisioningClient` is `@MainActor`, and the
+     completion closures passed to `ESPDevice.connect()`/`.sendData()`/
+     `.provision()` were written with no `@Sendable` annotation, so Swift
+     6 implicitly compiled them as MainActor-isolated and inserted a
+     runtime check that they run on the main queue — but ESPProvision
+     actually invokes all of them from CoreBluetooth's own background
+     delegate queue, so the check always failed. Fixed by marking every
+     closure passed into the SDK `@Sendable` (and the
+     `ESPDeviceConnectionDelegate` methods `nonisolated`), hopping back
+     to `@MainActor` explicitly wherever SDK-state needs updating rather
+     than assuming a callback's thread.
+   - **Sending SenseCAP credentials always failed with "The indicator
+     rejected the SenseCAP credentials: SUCCESS"** — a genuinely
+     misleading message, since the reply visibly *was* "SUCCESS."
+     Root cause: `custom_prov_data_handler()` (`net/provisioning.c`)
+     deliberately sets `*outlen` to include the C string's NUL
+     terminator, so the actual BLE reply bytes are `"SUCCESS\0"`, not
+     `"SUCCESS"` — invisible once interpolated into an error message, but
+     not equal to it under Swift's `==`. Fixed on the iOS side (trimming
+     trailing NUL bytes before comparing) rather than changing the
+     firmware's intentional, documented C-string convention.
+2. **Manual entry through the screen.** `ui/manual_entry_screen.c` — a
+   5-step `lv_keyboard`/`lv_textarea` wizard (Wi-Fi SSID, Wi-Fi password,
+   device EUI, API ID, API Key) for anyone without a phone handy, or
+   whose phone can't complete BLE pairing for some reason. Applies Wi-Fi
+   credentials directly via `esp_wifi_set_config()`/`esp_wifi_start()`
+   and SenseCAP credentials via `credentials_store_save()` — no BLE or
+   protocomm involved at all. Compiles and has been flashed as part of
+   every build in this arc, but hasn't yet been exercised step-by-step on
+   physical hardware (BLE pairing was tested first).
 
-## What's stubbed
-
-- **`main/app_main.c`'s `wifi_connect()`** — connects using an SSID/
-  password set via `idf.py menuconfig` → "SenseCAP Weather Indicator
-  Configuration" (baked into this device's flashed sdkconfig), not real
-  pairing. This is a stand-in for real first-time Wi-Fi provisioning
-  (SoftAP or BLE config, reconnecting with previously-saved AP
-  credentials on later boots) — a well-trodden but nontrivial ESP-IDF
-  subsystem (the `wifi_provisioning` component, absent as of ESP-IDF
-  v6.0.2 — see "Toolchain" above — so this still needs researching
-  against whichever version this project ends up on) that deserves
-  wiring in properly rather than guessed at here. **Set an SSID before
-  flashing** — with none configured, `wifi_connect()` logs an error and
-  returns rather than connecting (see the next paragraph for why that no
-  longer takes the whole app down with it).
-- A "waiting for the SenseCAP Weather app" screen during provisioning —
-  right now the screen is just LVGL's default blank background while
-  `net/provisioning.c` waits for a `/provision` POST; noted inline as a
-  TODO in `app_main.c` once there's real content for a "waiting" screen
-  to show.
+Either way, the Indicator stores what it receives in NVS
+(`main/storage/credentials_store.c` for SenseCAP credentials — the ESP32
+flash key-value store, the natural analog to Keychain/`UserDefaults`
+here — and the ESP-IDF Wi-Fi driver's own NVS-backed `WIFI_STORAGE_FLASH`
+for Wi-Fi credentials) and never needs onboarding UI of its own beyond
+this.
 
 Display/touch bring-up itself (`main/board/display_init.c`) is **not** a
 stub — it's real, calls `bsp_board_init()` plus this app's own LVGL v8
@@ -603,9 +657,12 @@ out at 24pt (`ui/tile.c`'s reading values, `ui/history_chart.c`'s Y-axis
 labels). Adding a new font to `sdkconfig.defaults` requires a full
 `sdkconfig` regen (`idf.py set-target esp32s3`) to actually take effect —
 an existing `sdkconfig` doesn't pick up new `sdkconfig.defaults` lines on
-its own — which wipes the locally-set Wi-Fi SSID/password back to empty
-until manually reapplied afterward, same as any other `sdkconfig.defaults`
-change in this project.
+its own. (At the time this paragraph was originally written, Wi-Fi
+credentials were also Kconfig-baked, so this regen wiped them back to
+empty too, needing manual reapplication afterward — that Kconfig-based
+stand-in is gone now that real credential provisioning exists, see
+"Credential provisioning" above, so a regen today only affects
+in-flash settings like this font choice.)
 
 ## Layout
 
@@ -618,7 +675,9 @@ indicator/
   partitions.csv                — flash partition table (app + nvs + phy_init)
   main/
     CMakeLists.txt
-    idf_component.yml          — lvgl + espressif/mdns managed dependencies
+    idf_component.yml          — lvgl managed dependency (idf itself pins the
+                                  version range; wifi_provisioning/mbedtls/etc
+                                  are built-in ESP-IDF components, see CMakeLists.txt)
     app_main.c                 — boot sequence: NVS, Wi-Fi, display, provisioning-or-dashboard
     board/
       display_init.c/.h        — bsp_board_init() + this app's LVGL v8 port layer
@@ -634,8 +693,9 @@ indicator/
       history_cache.c/.h       — PSRAM-backed 24h-history cache, refreshed on the
                                   same 5-minute cadence as the tiles (see "History
                                   is fetched continuously, not on tap" above)
-      provisioning.c/.h        — mDNS advertise + local credential-receive
-                                  endpoint (see "Credential provisioning" above)
+      provisioning.c/.h        — BLE Wi-Fi + SenseCAP credential pairing via
+                                  ESP-IDF's wifi_provisioning component (see
+                                  "Credential provisioning" above)
     storage/
       credentials_store.c/.h   — NVS wrapper for EUI/App ID/API Key —
                                   the analog to KeychainStore.swift
@@ -654,6 +714,12 @@ indicator/
       local_time.c/.h          — cached UTC offset + local_time_now() for display
                                   code (see "Date/time display" above)
     ui/
+      provisioning_choice_screen.c/.h — first-boot "Pair with Phone" /
+                                  "Enter Manually" chooser (see "Credential
+                                  provisioning" above)
+      manual_entry_screen.c/.h — 5-step on-screen keyboard wizard for the
+                                  "Enter Manually" mechanism (see "Credential
+                                  provisioning" above)
       dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page, plus the
                                   floating settings-gear button and date/time label
       tile.c/.h                — one reading's tile content (label/value/icon)
@@ -670,13 +736,15 @@ indicator/
 
 ## Next steps
 
-Display/touch/network/pairing are all confirmed working end to end on
-physical hardware — stable dashboard, real tiles, real Air Quality data,
-touch responsive, no rendering artifacts, 24h history chart plotting real
-data (see "Fixed after first hardware test" above for how many rounds
-that took).
+Display/touch/network/credential-provisioning-via-BLE-pairing are all
+confirmed working end to end on physical hardware — stable dashboard,
+real tiles, real Air Quality data, touch responsive, no rendering
+artifacts, 24h history chart plotting real data (see "Fixed after first
+hardware test" above for how many rounds that took), and a real iPhone
+pairing with a fresh Indicator over BLE, joining Wi-Fi, and reaching the
+dashboard (see "Credential provisioning" above for the two real bugs
+that on-phone test surfaced). What's left:
 
-1. Wire in real Wi-Fi provisioning (see "What's stubbed") — still the one
-   deliberate stub.
-2. iOS-side: nothing blocking — `AddIndicatorView` is reachable from
-   Settings today.
+1. Exercise the "Enter Manually" wizard (`ui/manual_entry_screen.c`)
+   step-by-step on physical hardware — it compiles and flashes cleanly
+   but hasn't been tapped through on a real device yet.
