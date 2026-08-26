@@ -8,6 +8,7 @@
 #include "../format/measurement.h"
 #include "../format/unit_preferences.h"
 #include "../format/local_time.h"
+#include "../sensor/onboard_sensor.h"
 
 // 3x3 grid of tiles per screen, swipe left/right (LV_DIR_HOR, same as the
 // old one-tile-per-page layout) between pages of 9. Requested directly:
@@ -111,6 +112,73 @@ static void update_datetime_label(lv_timer_t *timer)
     char text[16]; // "mm/dd/yy HH:MM" is 14 chars + NUL, with headroom
     strftime(text, sizeof(text), "%m/%d/%y %H:%M", &now_tm);
     lv_label_set_text(s_datetime_label, text);
+}
+
+// The four onboard-sensor tiles' card objects, indexed by
+// onboard_sensor_kind_t — created by rebuild_tiles() (appended after the
+// Air Quality tile, always shown regardless of what SenseCAP itself
+// reports, since these come from this device's own onboard hardware, not
+// from a fetch — see sensor/onboard_sensor.h), and updated in place by
+// onboard_sensor_refresh_cb() below on its own short interval,
+// independent of the 5-minute SenseCAP/Open-Meteo refresh cycle that
+// rebuild_tiles() itself normally runs on. NULL for any slot not yet
+// created (before the first dashboard_tileview_update()/
+// dashboard_tileview_refresh_display() call, or momentarily during a
+// rebuild — both of which onboard_sensor_refresh_cb() below guards
+// against). Never raced against rebuild_tiles()'s own writes to this
+// array: both it and this file's lv_timer callbacks only ever run on
+// lvgl_task (LVGL's own single-threaded timer/event dispatch), never
+// concurrently with each other.
+static lv_obj_t *s_onboard_tiles[4] = {NULL, NULL, NULL, NULL};
+
+// Interval, in milliseconds, between onboard-sensor tile refreshes —
+// deliberately independent of, and much shorter than,
+// DATETIME_LABEL_REFRESH_MS/the 5-minute SenseCAP refresh cycle: these
+// four tiles' data arrives continuously over sensor/onboard_sensor.h's
+// UART link (see that header's doc comment), not on SenseCAP's own
+// ~5-minute cadence, so there's no reason to make a user wait that long
+// to see a fresher indoor CO2/TVOC/temperature/humidity reading. Fixed
+// at 3000 (3 seconds) — cheap to poll (see onboard_sensor_refresh_cb()'s
+// doc comment: an in-place label update, no LVGL object
+// creation/deletion, no network I/O), and roughly matches the onboard
+// SCD41's own real-world sampling cadence, so polling faster wouldn't
+// actually show newer data most of the time anyway.
+#define ONBOARD_SENSOR_REFRESH_MS 3000
+
+// lv_timer callback: rewrites all four onboard-sensor tiles' value
+// labels in place from sensor/onboard_sensor.h's latest snapshot —
+// deliberately does NOT call rebuild_tiles() (which would flicker/reset
+// every tile's scroll position, including all the SenseCAP-driven ones,
+// far too often for what's really just a handful of label updates) —
+// mirrors update_datetime_label()'s own "just rewrite text in place, on
+// my own timer" approach, generalized to four tiles instead of one
+// label. A NULL entry in s_onboard_tiles (no rebuild_tiles() call has
+// happened yet) is silently skipped rather than treated as an error.
+// timer: the lv_timer_t that fired; unused (this app only has one such
+// timer for onboard-sensor tiles).
+// Returns: nothing (void) — matches lv_timer_cb_t's signature.
+static void onboard_sensor_refresh_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    onboard_sensor_data_t data;
+    onboard_sensor_get(&data);
+
+    if (s_onboard_tiles[ONBOARD_SENSOR_CO2] != NULL) {
+        tile_update_onboard_sensor(s_onboard_tiles[ONBOARD_SENSOR_CO2], ONBOARD_SENSOR_CO2, data.co2_ppm,
+                                    data.co2_valid);
+    }
+    if (s_onboard_tiles[ONBOARD_SENSOR_TVOC] != NULL) {
+        tile_update_onboard_sensor(s_onboard_tiles[ONBOARD_SENSOR_TVOC], ONBOARD_SENSOR_TVOC, data.tvoc_index,
+                                    data.tvoc_valid);
+    }
+    if (s_onboard_tiles[ONBOARD_SENSOR_TEMPERATURE] != NULL) {
+        tile_update_onboard_sensor(s_onboard_tiles[ONBOARD_SENSOR_TEMPERATURE], ONBOARD_SENSOR_TEMPERATURE,
+                                    data.temp_c, data.temp_valid);
+    }
+    if (s_onboard_tiles[ONBOARD_SENSOR_HUMIDITY] != NULL) {
+        tile_update_onboard_sensor(s_onboard_tiles[ONBOARD_SENSOR_HUMIDITY], ONBOARD_SENSOR_HUMIDITY,
+                                    data.humidity_pct, data.humidity_valid);
+    }
 }
 
 // LV_EVENT_CLICKED handler for the floating settings-gear button —
@@ -246,6 +314,49 @@ static void rebuild_tiles(void)
         lv_obj_t *card = tile_create_air_quality(page, &s_cached_air_quality);
         lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
         place_in_grid(card, slot_in_page);
+        slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
+    }
+
+    // Onboard-sensor tiles (see sensor/onboard_sensor.h) — appended
+    // last, always shown regardless of what SenseCAP reports or whether
+    // a position is on file (unlike every tile above, these don't come
+    // from a fetch at all, so there's no "has this reading" gate to
+    // check). Deliberately NOT given a tile_card_click_cb — see
+    // tile_create_onboard_sensor()'s doc comment for why tapping these
+    // doesn't open a history chart. Seeded here with whatever
+    // sensor/onboard_sensor.h has received so far (possibly nothing —
+    // tile_create_onboard_sensor() shows its own "no data yet"
+    // placeholder in that case); onboard_sensor_refresh_cb() keeps them
+    // current afterward on its own independent timer.
+    onboard_sensor_data_t onboard_data;
+    onboard_sensor_get(&onboard_data);
+
+    const onboard_sensor_kind_t onboard_kinds[4] = {
+        ONBOARD_SENSOR_CO2,
+        ONBOARD_SENSOR_TVOC,
+        ONBOARD_SENSOR_TEMPERATURE,
+        ONBOARD_SENSOR_HUMIDITY,
+    };
+    const float onboard_values[4] = {
+        onboard_data.co2_ppm,
+        onboard_data.tvoc_index,
+        onboard_data.temp_c,
+        onboard_data.humidity_pct,
+    };
+    const bool onboard_valid[4] = {
+        onboard_data.co2_valid,
+        onboard_data.tvoc_valid,
+        onboard_data.temp_valid,
+        onboard_data.humidity_valid,
+    };
+    for (int i = 0; i < 4; i++) {
+        if (slot_in_page == 0) {
+            page = create_grid_page(s_tileview, column++);
+        }
+        lv_obj_t *card = tile_create_onboard_sensor(page, onboard_kinds[i], onboard_values[i], onboard_valid[i]);
+        place_in_grid(card, slot_in_page);
+        s_onboard_tiles[onboard_kinds[i]] = card;
+        slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
     }
 }
 
@@ -292,6 +403,14 @@ lv_obj_t *dashboard_tileview_create(void)
     lv_obj_set_style_text_font(s_datetime_label, &lv_font_montserrat_14, 0);
     update_datetime_label(NULL); // render immediately — don't wait for the first timer tick
     lv_timer_create(update_datetime_label, DATETIME_LABEL_REFRESH_MS, NULL);
+
+    // Onboard-sensor tiles don't exist yet at this point (rebuild_tiles()
+    // hasn't run — see s_onboard_tiles' own doc comment for why this
+    // timer's own NULL guards make that safe), so there's nothing to
+    // render immediately here the way update_datetime_label(NULL) does
+    // above; the first tick (ONBOARD_SENSOR_REFRESH_MS after this call)
+    // is soon enough.
+    lv_timer_create(onboard_sensor_refresh_cb, ONBOARD_SENSOR_REFRESH_MS, NULL);
 
     return root;
 }

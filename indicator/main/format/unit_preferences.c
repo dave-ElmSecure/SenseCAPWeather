@@ -86,7 +86,16 @@ static const char *speed_symbol(unit_speed_t unit)
 void unit_preferences_apply(const char *measurement_id, double raw_value, const char *fallback_unit,
                              double *out_value, const char **out_unit)
 {
-    if (strcmp(measurement_id, "4097") == 0) { // Air Temperature
+    // "indoor_temp" (ui/tile.h's ONBOARD_SENSOR_TEMPERATURE sentinel —
+    // see sensor/onboard_sensor.h) shares Air Temperature's own
+    // Fahrenheit/Celsius preference rather than getting a separate
+    // Settings option: it's the same physical quantity (temperature),
+    // and this app's Settings page already only offers one Temperature
+    // choice for everything it displays (see ui/settings_screen.c) —
+    // adding a second, indoor-only unit choice would be a distinction
+    // this app's UI has no way to expose without restructuring that
+    // page for a feature nobody asked for.
+    if (strcmp(measurement_id, "4097") == 0 || strcmp(measurement_id, "indoor_temp") == 0) { // Air Temperature
         *out_value = s_preferences.temperature == UNIT_TEMPERATURE_FAHRENHEIT
                          ? uc_celsius_to_fahrenheit(raw_value)
                          : raw_value;

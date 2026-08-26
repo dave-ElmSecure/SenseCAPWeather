@@ -48,6 +48,52 @@ replaced what used to be this section's one deliberate stub (a
 Kconfig-baked SSID/password, described in earlier revisions of this
 file).
 
+**Added later, partially hardware-verified:** the four onboard
+CO2/TVOC/temperature/humidity sensor tiles (see "Onboard sensor tiles"
+below) — added after this "verified on a physical Indicator" status was
+already established. Flashed to this same physical unit
+(`idf.py -p /dev/cu.usbserial-1110 flash`, port identified by its
+`1A86:7523` CH340-style USB-UART bridge VID:PID, distinct from the
+RP2040's own separate native-USB port) and observed booting clean across
+three independent power-on resets, no crash/panic on any of them, with
+the rest of the dashboard (real SenseCAP fetch, Air Quality, history
+cache, NTP) all continuing to work exactly as before:
+```
+I onboard_sensor: onboard sensor UART link started (port 2, GPIO 19/20)
+I app_main: Wi-Fi connected, got IP: 192.168.4.36
+I onboard_sensor: first TVOC reading received: index 0.0
+I onboard_sensor: first CO2 reading received: 697.0 ppm
+I app_main: refresh: updated 10 tile(s) + air quality
+I history_cache: history_cache_refresh: updated history for 10 measurement(s) + air quality
+```
+CO2 and TVOC packets arrive and decode correctly every time (confirmed
+across all three boots, ~7s after Wi-Fi connects each time) — real,
+plausibly varying CO2 readings (852 / 697 / 609 ppm across the three
+boots, not a stuck or hardcoded value), confirming the COBS
+decode/dispatch path genuinely works against this unit's real RP2040
+traffic, not just against Seeed's reference source read on a screen.
+TVOC read exactly 0.0 on all three boots, most likely a genuine
+still-baselining VOC Index reading (Sensirion's VOC Index algorithm is
+documented to start near/at 0 and take time to settle after power-on;
+each of the three observations was itself a fresh boot, so none of them
+ran long enough to see whether it moves afterward) rather than a decode
+bug, since it goes through the exact same code path that decodes CO2
+correctly. **Temperature/humidity (the onboard SHT41) never arrived** in
+just over 5 cumulative minutes of clean capture across those three
+boots — the leading theory is that this specific unit's sensor probe is
+CO2+TVOC only (matching how it was described when this feature was
+requested: "the Seeed Studio CO2/TVOC sensor," with no separate
+temperature/humidity chip mentioned), not a bug in this app's own
+(structurally identical) handling of those two packet types — but this
+wasn't confirmed against the physical board/probe, and the app already
+degrades gracefully either way (those two tiles just show their "no data
+yet" placeholder indefinitely on hardware that never sends them).
+Verifying that theory, and confirming the four onboard-sensor tiles
+actually render correctly on the physical screen (this test only watched
+the serial log over USB, never the display itself), are both left as
+follow-up — see "Onboard sensor tiles" below and "Next steps" at the
+bottom of this file.
+
 ## Toolchain
 
 ESP-IDF v5.3.5 + LVGL 8.3 (matching the vendored LVGL copy in the
@@ -119,6 +165,15 @@ In:
 - One tile per measurement the device actually reports, plus the Air
   Quality tile — same data-driven set as iOS (`Measurement.swift`'s `all`/
   `priority`), not a hardcoded fixed list.
+- Four more tiles, always present regardless of what SenseCAP itself
+  reports, for the Indicator's own onboard CO2/TVOC/temperature/humidity
+  sensor package — see "Onboard sensor tiles" below. This reverses this
+  section's own earlier "Out" note (see below) that these were a
+  "distinct, unrelated feature this app has no reason to touch" —
+  requested directly afterward: "Integrate the Seeed Studio CO2/TVOC
+  sensor that ships with the SenseCAP Indicator and have it display CO2
+  and the TVOC as well as anything else it can measure in their own
+  tiles."
 - 5-minute auto-refresh, matching SenseCAP's own update cadence (same
   reasoning as `DashboardView.swift`'s `autoRefreshTimer`). Each refresh
   also re-fetches every tile's 24h history into a background cache (see
@@ -153,10 +208,10 @@ Out (can follow later, each as its own separate pass):
 - Onboarding UI, forecast screens, local (device-position) forecast —
   watchOS already sets the precedent for a deliberately reduced-scope
   companion; Indicator is at least that reduced to start.
-- The Indicator's own onboard sensors (CO2/tVOC) and LoRaWAN radio — this
-  app only consumes SenseCAP/Open-Meteo over Wi-Fi, same as every other
-  platform target; the Indicator's own sensors are a distinct, unrelated
-  feature this app has no reason to touch.
+- The Indicator's own onboard LoRaWAN radio — still out of scope; this
+  app otherwise only consumes SenseCAP/Open-Meteo over Wi-Fi plus (as of
+  the CO2/TVOC/temperature/humidity tiles above) the onboard sensor
+  package, and has no reason to also touch LoRaWAN specifically.
 
 ## Screen design
 
@@ -171,6 +226,152 @@ click handler was replaced with a per-card one only). Tapping any tile
 opens that tile's chart page (`ui/history_chart.c`). `ui/tile.c`'s fonts
 (Montserrat 14 for the title, 24 for the value) are sized for a roughly
 150x150px grid cell, not a full screen.
+
+## Onboard sensor tiles
+
+Four more tiles — "Indoor CO2", "Indoor TVOC", "Indoor Temperature",
+"Indoor Humidity" — always appended after the SenseCAP-driven tiles and
+the Air Quality tile, sourced from this device's own onboard
+CO2/TVOC/temperature/humidity sensor package rather than from a
+SenseCAP/Open-Meteo fetch. This reverses an earlier scope decision (see
+"Scope for v1" above): requested directly, "Integrate the Seeed Studio
+CO2/TVOC sensor that ships with the SenseCAP Indicator and have it
+display CO2 and the TVOC as well as anything else it can measure in
+their own tiles."
+
+**Hardware topology.** This board is dual-MCU (see `board/display_init.h`'s
+doc comment on the display side of that same fact): the ESP32-S3 this
+app runs on has no direct connection to the onboard sensor chips at all
+— they're wired to the RP2040 co-processor instead, which polls them
+itself and streams readings to the ESP32-S3 as small packets over a
+plain UART link (GPIO 19/20, 115200 8N1, fixed wiring — not
+configurable). Confirmed from Seeed's own reference firmware
+(`SenseCAP_Indicator_ESP32`'s `examples/indicator_basis/main/model/
+indicator_sensor.c`, read directly as a reference for this feature —
+see below), which also confirms the actual chips: a Sensirion SCD41 (CO2 + its own
+temperature/humidity), a Sensirion SHT41 (a second, dedicated ambient
+temperature/humidity reading), and a TVOC sensor. Each UART packet is
+one byte of packet-type tag followed by a little-endian `float` payload,
+framed with Consistent Overhead Byte Stuffing (COBS) so a `0x00` byte
+can serve as an unambiguous frame delimiter on the wire.
+
+**Where the protocol code came from.** `main/sensor/cobs.c/.h` and the
+protocol constants in `main/sensor/onboard_sensor.c` were read from that
+same reference firmware file (`indicator_sensor.c`'s `PKT_TYPE_*` enum
+and `esp32_rp2040_comm_task()`) rather than reverse-engineered from wire
+captures — the RP2040 side is Seeed's own unmodified firmware, so this
+app's ESP32-S3 side needs to speak the exact protocol it already expects,
+byte-for-byte. `cobs.c/.h` itself is carried over essentially unchanged
+(only doc comments were rewritten to this project's own style; the
+algorithm is untouched, already proven correct against this exact
+RP2040 firmware) rather than vendored via the `bsp` component reference
+this project otherwise uses for board support (see "Toolchain" above) —
+that reference repo's own examples each vendor their own private copy of
+this same small, self-contained utility rather than sharing it as a bsp
+component, so this project follows that same pattern instead of adding
+it to `CMakeLists.txt`'s `EXTRA_COMPONENT_DIRS`.
+
+**Only 4 of the 6 available readings are surfaced.** The RP2040 protocol
+also reports the SCD41's own temperature/humidity (`PKT_TYPE_SENSOR_
+SCD41_TEMP`/`_HUMIDITY`), which this app's `sensor/onboard_sensor.c`
+receives but deliberately discards rather than adding two more tiles for.
+That chip's own temperature/humidity readings run measurably warmer than
+ambient due to self-heating during CO2 sampling — Seeed's own reference
+firmware makes the identical choice (its `SENSOR_DATA_TEMP`/
+`SENSOR_DATA_HUMIDITY` types are wired only to the SHT41's packets, never
+the SCD41's), which is strong independent confirmation this is the right
+reading to surface, not just this app's own guess.
+
+**Tile labeling.** Every onboard tile's title starts with "Indoor " —
+`ui/tile.h`'s `onboard_sensor_kind_t` — specifically to stay visually
+distinct from a same-named SenseCAP cloud reading: a real station can
+report its own "CO2" channel (measurement_id `"4100"`, see
+`format/measurement.c`'s `kKnownMeasurements`), which is a completely
+different sensor at a completely different physical location from this
+device's own onboard one. Without that prefix, a user with such a
+station could see two tiles both just labeled "CO2" with no way to tell
+which is which.
+
+**No history chart.** Unlike every other tile in this app, tapping an
+onboard-sensor tile does nothing — `ui/dashboard_tileview.c`'s
+`rebuild_tiles()` deliberately doesn't attach the usual
+`tile_card_click_cb` to these four cards. These readings never go
+through `net/history_cache.h` at all (there's no server to fetch a 24h
+history from — they arrive continuously over UART, not from a
+periodically-polled HTTP endpoint), so there's no chart data to show.
+Building a local rolling-history store for these four readings (the way
+Seeed's own reference firmware does, with its own hour/day/week
+averaging logic in `indicator_sensor.c`) was considered and set aside as
+a separate, unrequested feature — the ask was tiles, not charts.
+
+**Refresh cadence.** The four onboard tiles are updated in place
+(`ui/dashboard_tileview.c`'s `onboard_sensor_refresh_cb()`) every 3
+seconds — deliberately independent of, and far more frequent than, the
+5-minute SenseCAP/Open-Meteo refresh cycle the rest of the dashboard
+runs on, since this device's own sensor data isn't rate-limited by a
+cloud API the way SenseCAP's "latest telemetry" is. This is a cheap
+label-text rewrite (no LVGL object creation/deletion, no network I/O),
+so a short interval costs nothing; it roughly matches the onboard
+SCD41's own real-world sampling cadence, so polling faster wouldn't
+actually surface newer data most of the time anyway. Before the RP2040
+has sent a given reading's first packet since boot (briefly, right after
+power-on), that tile shows an em dash placeholder rather than a
+misleading "0".
+
+**A real bug found (and fixed) along the way, unrelated to hardware.**
+Adding this feature's own sentinel measurement_ids (`"indoor_co2"`,
+`"indoor_tvoc"`, `"indoor_temp"`, `"indoor_humidity"`) meant enlarging
+`net/sensecap_client.h`'s `SENSECAP_MEASUREMENT_ID_MAX` (previously 8
+bytes — enough for a 4-digit SenseCAP id, but not for these longer
+strings). That constant turned out to already be one byte too small for
+the *existing* `"air_quality"` sentinel (11 characters + NUL = 12) once
+its own terminating NUL was counted: `ui/tile.c` and
+`net/history_cache.c` both silently truncated it to `"air_qua"` when
+copying it into a `tile_data_t`/`history_cache_entry_t` buffer. That
+truncation happened to be self-consistent between those two files (both
+truncate to the same 7 characters, so a cache lookup keyed off a tile's
+own truncated id still matched), but `ui/history_chart.c` compares an
+incoming measurement_id against its own separately-declared
+`AIR_QUALITY_ID = "air_quality"` string *literal* — never truncated,
+since it's just a pointer, not copied into a fixed buffer — so
+`strcmp("air_qua", "air_quality")` never matched. Net effect: tapping
+the Air Quality tile's chart showed the right plotted data and Y-axis
+units (both of those paths went through the self-consistently-truncated
+comparison), but the wrong title (`measurement_info_for()`'s generic
+"Measurement air_qua" fallback instead of "Air Quality"). Fixed by
+enlarging `SENSECAP_MEASUREMENT_ID_MAX` to 20 — comfortably fits
+`"air_quality"` and all four `"indoor_..."` sentinels with room to
+spare. Found via source reading while sizing this feature's own
+constants, not as an observed on-screen symptom — this app's earlier
+"verified on hardware" pass (see "Status" at the top of this file)
+evidently never happened to tap the Air Quality tile specifically while
+watching for a mislabeled title.
+
+**Build-verified and partially hardware-verified.** This feature was
+written by reading Seeed's reference firmware source directly, then
+confirmed to build clean against ESP-IDF v5.3.5 (see "Toolchain" above),
+with zero warnings under `-Wall -Wextra` on every touched/added file
+(checked directly against the compiler, bypassing this project's own
+`CMakeLists.txt`, which suppresses warnings project-wide). It has since
+also been flashed to and run on the physical Indicator this whole
+project was originally verified against — see "Status" at the top of
+this file for the captured serial log and what it confirms: real UART
+traffic, decoded by this app's own `cobs.c`/`onboard_sensor.c`, produced
+correct, live-varying CO2 readings across three independent boots, and
+the rest of the dashboard (real SenseCAP fetch, Air Quality, history
+cache, NTP) kept working with this feature running alongside it — no
+crash, no panic, on any of the three boots. What that same test could
+*not* confirm: the onboard SHT41's temperature/humidity packets never
+arrived (leading theory: this unit's probe is CO2+TVOC only, not a bug
+— see "Status" above for the reasoning), and nobody has yet looked at
+the physical screen to confirm the four tiles actually render — only
+the serial log, watched over USB, was observed. `PKT_TYPE_CMD_POWER_ON`
+being sufficient to start the stream, and the framing assumptions in
+`rp2040_comm_task()`'s doc comment, are both now confirmed true in
+practice, not just read from source. Every other subsystem in this
+README earned its "verified" status the hard way (see "Fixed after
+first hardware test" below, a list of exactly the kind of bug a clean
+build cannot catch) — this one is partway there.
 
 ## Credential provisioning
 
@@ -696,6 +897,13 @@ indicator/
       provisioning.c/.h        — BLE Wi-Fi + SenseCAP credential pairing via
                                   ESP-IDF's wifi_provisioning component (see
                                   "Credential provisioning" above)
+    sensor/
+      cobs.c/.h                 — Consistent Overhead Byte Stuffing codec, ported
+                                  from Seeed's reference firmware (see "Onboard
+                                  sensor tiles" above)
+      onboard_sensor.c/.h       — RP2040 UART link: CO2/TVOC/temperature/humidity
+                                  from the Indicator's own onboard sensor package
+                                  (see "Onboard sensor tiles" above)
     storage/
       credentials_store.c/.h   — NVS wrapper for EUI/App ID/API Key —
                                   the analog to KeychainStore.swift
@@ -748,3 +956,15 @@ that on-phone test surfaced). What's left:
 1. Exercise the "Enter Manually" wizard (`ui/manual_entry_screen.c`)
    step-by-step on physical hardware — it compiles and flashes cleanly
    but hasn't been tapped through on a real device yet.
+2. The four onboard sensor tiles (see "Onboard sensor tiles" above) have
+   been flashed to and run on physical hardware, with real CO2/TVOC
+   packets confirmed arriving and decoding correctly over three
+   independent boots (see "Status" at the top of this file) — but two
+   follow-ups remain: (a) confirm on the physical device itself whether
+   its sensor probe actually includes an SHT41 (its temperature/humidity
+   packets never arrived in any of the three boots this was tested
+   against — if it turns out this unit's probe genuinely doesn't have
+   one, that's not a bug, just something worth confirming rather than
+   assuming), and (b) actually look at the physical screen to confirm
+   the four tiles render correctly — every observation so far has only
+   been the serial log over USB, never the display.

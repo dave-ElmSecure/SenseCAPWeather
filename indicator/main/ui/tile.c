@@ -34,6 +34,26 @@ typedef struct {
 // history_chart.c's own AIR_QUALITY_ID constant.
 static const char *AIR_QUALITY_ID = "air_quality";
 
+// Sentinel measurement_ids for the four onboard-sensor tiles (see
+// onboard_sensor_kind_t in tile.h) — same "not a real SenseCAP
+// measurement_id" role AIR_QUALITY_ID plays above, indexed by
+// onboard_sensor_kind_t's own enum values. All four share the "indoor_"
+// prefix (see tile.h's onboard_sensor_kind_t doc comment for why: to
+// stay visually/programmatically distinct from a same-named SenseCAP
+// cloud measurement, e.g. measurement_id "4100" is itself labeled "CO2"
+// — see format/measurement.c's kKnownMeasurements). Longest entry here
+// is "indoor_humidity" (15 characters + NUL); see
+// net/sensecap_client.h's SENSECAP_MEASUREMENT_ID_MAX doc comment for
+// why that constant is sized to comfortably fit these (and, while at
+// it, AIR_QUALITY_ID itself — see that comment for a real truncation
+// bug this project found and fixed there).
+static const char *ONBOARD_SENSOR_IDS[] = {
+    [ONBOARD_SENSOR_CO2] = "indoor_co2",
+    [ONBOARD_SENSOR_TVOC] = "indoor_tvoc",
+    [ONBOARD_SENSOR_TEMPERATURE] = "indoor_temp",
+    [ONBOARD_SENSOR_HUMIDITY] = "indoor_humidity",
+};
+
 // LV_EVENT_DELETE handler for a tile's container — frees the tile_data_t
 // this tile's user_data points to, so tile teardown (e.g.
 // dashboard_tileview_update()'s lv_obj_clean() on every refresh) doesn't
@@ -182,6 +202,109 @@ void tile_update_air_quality(lv_obj_t *tile, const air_quality_reading_t *readin
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
     lv_label_set_text_fmt(data->label_value, "AQI %d", reading->aqi);
+}
+
+// Title text (icon glyph + label) for one onboard_sensor_kind_t — used
+// once, at tile_create_onboard_sensor() time (the title never changes
+// afterward, same as tile_create()'s own label_title). Every label
+// starts with "Indoor " — see tile.h's onboard_sensor_kind_t doc comment
+// for why that prefix matters here specifically.
+// kind: which onboard reading to title; any onboard_sensor_kind_t value.
+// Returns: a non-NULL, NUL-terminated static string constant.
+static const char *onboard_sensor_title(onboard_sensor_kind_t kind)
+{
+    switch (kind) {
+    case ONBOARD_SENSOR_CO2: return LV_SYMBOL_WARNING "  Indoor CO2";
+    case ONBOARD_SENSOR_TVOC: return LV_SYMBOL_WARNING "  Indoor TVOC";
+    case ONBOARD_SENSOR_TEMPERATURE: return LV_SYMBOL_CHARGE "  Indoor Temperature"; // no built-in thermometer glyph, see measurement.c's identical choice
+    case ONBOARD_SENSOR_HUMIDITY:
+    default: return LV_SYMBOL_TINT "  Indoor Humidity";
+    }
+}
+
+// Formats one onboard-sensor reading into `data->label_value`'s text —
+// shared by tile_create_onboard_sensor() (via tile_update_onboard_sensor())
+// and tile_update_onboard_sensor() itself, so both constructor and
+// updater format identically.
+// data: the tile's own per-tile state; must not be NULL, and its
+// label_value must already exist (both callers create it before calling
+// this).
+// kind: which onboard reading `value`/`valid` are for.
+// value: see tile_create_onboard_sensor()'s `value` — same contract.
+// valid: see tile_create_onboard_sensor()'s `valid` — same contract.
+// Returns: nothing (void).
+static void set_onboard_sensor_value_text(tile_data_t *data, onboard_sensor_kind_t kind, float value, bool valid)
+{
+    if (!valid) {
+        // No packet of this type received since boot yet (see
+        // onboard_sensor_data_t's per-field `_valid` doc comments) —
+        // an em dash placeholder rather than a misleading "0" reading.
+        lv_label_set_text(data->label_value, "\xE2\x80\x94" /* — */);
+        return;
+    }
+
+    char text[48];
+    switch (kind) {
+    case ONBOARD_SENSOR_CO2:
+        format_value_into(text, sizeof(text), value, "ppm");
+        break;
+    case ONBOARD_SENSOR_TVOC:
+        // Unitless index (see onboard_sensor_data_t.tvoc_index's doc
+        // comment) — same empty-unit convention format_value_into()
+        // already uses for e.g. UV Index tiles (see
+        // format/measurement.c's "4190" entry).
+        format_value_into(text, sizeof(text), value, "");
+        break;
+    case ONBOARD_SENSOR_TEMPERATURE: {
+        // Routed through the same Fahrenheit/Celsius display preference
+        // as the outdoor Air Temperature tile (measurement_id "4097")
+        // — see format/unit_preferences.c's "indoor_temp" case, added
+        // alongside "4097" specifically so this tile respects the
+        // user's Settings choice too, rather than always showing raw
+        // Celsius regardless of what Settings says everywhere else.
+        double display_value;
+        const char *display_unit;
+        unit_preferences_apply(ONBOARD_SENSOR_IDS[ONBOARD_SENSOR_TEMPERATURE], value, "\xC2\xB0" "C", &display_value,
+                                &display_unit);
+        format_value_into(text, sizeof(text), display_value, display_unit);
+        break;
+    }
+    case ONBOARD_SENSOR_HUMIDITY:
+    default:
+        format_value_into(text, sizeof(text), value, "%RH");
+        break;
+    }
+    lv_label_set_text(data->label_value, text);
+}
+
+// See tile.h for this function's full argument/return-value contract.
+lv_obj_t *tile_create_onboard_sensor(lv_obj_t *parent, onboard_sensor_kind_t kind, float value, bool valid)
+{
+    lv_obj_t *card = create_container(parent);
+
+    tile_data_t *data = lv_mem_alloc(sizeof(tile_data_t));
+    memset(data, 0, sizeof(*data));
+    strncpy(data->measurement_id, ONBOARD_SENSOR_IDS[kind], sizeof(data->measurement_id) - 1);
+
+    data->label_title = lv_label_create(card);
+    lv_label_set_text(data->label_title, onboard_sensor_title(kind));
+    style_title_label(data->label_title);
+
+    data->label_value = lv_label_create(card);
+    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+
+    lv_obj_set_user_data(card, data);
+    lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);
+
+    tile_update_onboard_sensor(card, kind, value, valid);
+    return card;
+}
+
+// See tile.h for this function's full argument/return-value contract.
+void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, float value, bool valid)
+{
+    tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
+    set_onboard_sensor_value_text(data, kind, value, valid);
 }
 
 // See tile.h for this function's full argument/return-value contract.

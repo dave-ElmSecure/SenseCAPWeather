@@ -3,6 +3,7 @@
 #include "lvgl.h"
 #include "../net/sensecap_client.h"
 #include "../net/air_quality_client.h"
+#include "../sensor/onboard_sensor.h"
 
 // One reading's tile content — label, icon, formatted value — mirrors
 // TileView.swift. Values are converted into the user's currently-selected
@@ -61,17 +62,79 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
 // Returns: nothing (void).
 void tile_update_air_quality(lv_obj_t *tile, const air_quality_reading_t *reading);
 
-// Returns the measurement_id a tile (from either constructor above) was
-// created for — "air_quality" for the Air Quality tile, mirroring
-// DashboardView.swift's SelectedTile.id. dashboard_tileview.c reads this
-// on tap to know which reading history_chart.h should fetch/show.
+// Which of the onboard sensor package's four surfaced readings a
+// tile_create_onboard_sensor()/tile_update_onboard_sensor() call is for
+// — see sensor/onboard_sensor.h's doc comment for the hardware/protocol
+// behind these, and each onboard_sensor_data_t field's own doc comment
+// for what each reading means/its typical range. Every tile using this
+// enum is labeled with a leading "Indoor " in its title (see tile.c) to
+// keep it visually distinct from any SenseCAP-reported cloud reading
+// that happens to cover the same physical quantity — a real station can
+// report its own "CO2" channel (measurement_id "4100" — see
+// format/measurement.c), which is a completely different sensor/location
+// from this device's own onboard one.
+typedef enum {
+    ONBOARD_SENSOR_CO2,         // ppm, from the onboard SCD41
+    ONBOARD_SENSOR_TVOC,        // unitless VOC index, from the onboard TVOC sensor
+    ONBOARD_SENSOR_TEMPERATURE, // °C raw (converted to the user's display unit — see tile.c), from the onboard SHT41
+    ONBOARD_SENSOR_HUMIDITY,    // %RH, from the onboard SHT41
+} onboard_sensor_kind_t;
+
+// Creates one onboard-sensor tile (see onboard_sensor_kind_t above) —
+// same visual shape as tile_create()/tile_create_air_quality() (a card
+// with a title label and a value label), but sourced from
+// sensor/onboard_sensor.h's local UART link instead of SenseCAP, and
+// with no tap-to-history behavior: dashboard_tileview.c deliberately
+// does not attach a click handler to a card this function returns (see
+// indicator/README.md's "Onboard sensor tiles" section for why — these
+// readings have no 24h history to show, since they never go through
+// net/history_cache.h at all).
 //
-// tile: an lv_obj_t* previously returned by tile_create() or
-// tile_create_air_quality(); must not be NULL, and must not have already
-// been deleted (its per-tile state is freed on LV_EVENT_DELETE — see
-// tile.c's tile_delete_cb()).
-// Returns: a non-NULL, NUL-terminated string — either a real SenseCAP
-// measurement_id (e.g. "4097") or the literal "air_quality" sentinel.
-// Owned by the tile's own internal state; valid only until the tile
-// itself is deleted.
+// parent: see tile_create()'s `parent` — same contract.
+// kind: which of the four onboard readings this tile shows.
+// value: the current reading (SCD41 ppm / VOC index / SHT41 °C or %RH,
+// matching `kind` — see onboard_sensor_data_t's field docs); ignored
+// (the tile shows its "no data yet" placeholder instead) when `valid` is
+// false.
+// valid: whether `value` is meaningful yet — pass the matching
+// onboard_sensor_data_t `_valid` flag (see sensor/onboard_sensor.h)
+// straight through; false before the RP2040 has sent this reading's
+// first packet since boot.
+// Returns: the newly-created tile container (see tile_create()'s return
+// value for the same non-NULL-barring-OOM caveat).
+lv_obj_t *tile_create_onboard_sensor(lv_obj_t *parent, onboard_sensor_kind_t kind, float value, bool valid);
+
+// Updates an existing onboard-sensor tile's value label in place —
+// called on every ui/dashboard_tileview.c refresh tick (independent of,
+// and far more often than, the 5-minute SenseCAP refresh — see that
+// file's doc comment), so this needs to be cheap: no LVGL object
+// creation, just a label text rewrite, same as tile_update()'s own
+// in-place-update reasoning.
+// tile: an lv_obj_t* previously returned by tile_create_onboard_sensor()
+// for the same `kind`; must not be NULL.
+// kind: must match the `kind` this tile was originally created with
+// (not checked or enforced) — determines how `value` is formatted/
+// labeled.
+// value: see tile_create_onboard_sensor()'s `value` — same contract.
+// valid: see tile_create_onboard_sensor()'s `valid` — same contract.
+// Returns: nothing (void).
+void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, float value, bool valid);
+
+// Returns the measurement_id a tile (from any constructor above) was
+// created for — "air_quality" for the Air Quality tile, or one of this
+// file's "indoor_..." sentinels for an onboard-sensor tile (see
+// onboard_sensor_kind_t above) — mirroring DashboardView.swift's
+// SelectedTile.id. dashboard_tileview.c reads this on tap to know which
+// reading history_chart.h should fetch/show; it never does so for an
+// onboard-sensor tile's id (see tile_create_onboard_sensor()'s doc
+// comment), but every tile still carries one for consistency/debugging.
+//
+// tile: an lv_obj_t* previously returned by any constructor in this
+// file; must not be NULL, and must not have already been deleted (its
+// per-tile state is freed on LV_EVENT_DELETE — see tile.c's
+// tile_delete_cb()).
+// Returns: a non-NULL, NUL-terminated string — a real SenseCAP
+// measurement_id (e.g. "4097"), the literal "air_quality" sentinel, or
+// one of the "indoor_..." sentinels above. Owned by the tile's own
+// internal state; valid only until the tile itself is deleted.
 const char *tile_measurement_id(lv_obj_t *tile);

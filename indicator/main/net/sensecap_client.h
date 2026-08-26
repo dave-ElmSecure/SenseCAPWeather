@@ -16,10 +16,38 @@
 // SENSECAP_READING_LABEL_MAX above.
 #define SENSECAP_READING_UNIT_MAX 16
 // Maximum length in bytes (including the terminating NUL) of a
-// measurement_id string (e.g. "4097"). SenseCAP measurement_ids observed
-// in practice are 4-digit decimal numbers (well under this limit); a
-// longer value is truncated by the strncpy() calls that populate it.
-#define SENSECAP_MEASUREMENT_ID_MAX 8
+// measurement_id string. SenseCAP measurement_ids observed in practice
+// are 4-digit decimal numbers (well under this limit); a longer value is
+// truncated by the strncpy() calls that populate it. Sized at 20 (not
+// just enough for a 4-digit id) to also comfortably fit this app's own
+// non-SenseCAP sentinel ids: ui/tile.c's AIR_QUALITY_ID ("air_quality",
+// 11 characters) and its four ONBOARD_SENSOR_IDS (see
+// sensor/onboard_sensor.h; the longest, "indoor_humidity", is 15).
+//
+// This constant used to be 8 — enough for a numeric id, but one byte too
+// small for "air_quality" itself once its terminating NUL is counted:
+// every strncpy() call that copies a measurement_id truncates to
+// `sizeof(buffer) - 1` bytes, so at 8 that meant "air_quality" was
+// silently stored as "air_qua" everywhere a tile_data_t/
+// history_cache_entry_t held it. That truncation was self-consistent
+// within ui/tile.c and net/history_cache.c (both truncate to the exact
+// same 7 characters, so a cache lookup using a tile's own truncated id
+// as its key still matched), but ui/history_chart.c compares an
+// incoming measurement_id against its own separately-declared
+// `AIR_QUALITY_ID = "air_quality"` *string literal* (never truncated —
+// it's just a pointer, never copied into a fixed buffer), so
+// `strcmp("air_qua", "air_quality")` never matched: the Air Quality
+// chart's title fell through to measurement_info_for()'s generic
+// fallback ("Measurement air_qua") instead of showing "Air Quality",
+// even though (by the coincidental self-consistent-truncation above)
+// the chart's actual plotted data and Y-axis units were unaffected.
+// Found via source reading while adding the onboard-sensor tiles (this
+// constant needed enlarging regardless, to fit their own longer
+// sentinel ids) — not confirmed as an on-screen symptom against
+// physical hardware, since this app's earlier "verified on hardware"
+// pass evidently never happened to tap the Air Quality tile specifically
+// while watching for a mislabeled title.
+#define SENSECAP_MEASUREMENT_ID_MAX 20
 
 // One reading, as shown on one dashboard tile — mirrors Reading.swift.
 typedef struct {

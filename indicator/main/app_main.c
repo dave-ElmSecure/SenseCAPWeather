@@ -15,7 +15,12 @@
 //      an earlier ordering's Wi-Fi bring-up aborted the whole app first
 //      via ESP_ERROR_CHECK). display_set_theme() with the saved (or
 //      default) appearance runs right after, so the first thing shown is
-//      already in the right theme.
+//      already in the right theme. onboard_sensor_init() (see
+//      sensor/onboard_sensor.h) runs right after — independent of
+//      Wi-Fi/SenseCAP entirely, so it starts as early as boot allows,
+//      giving the onboard CO2/TVOC/temperature/humidity tiles (see
+//      ui/dashboard_tileview.c) the most time to have real data by the
+//      time the dashboard first appears.
 //   3. wifi_init_common() — brings up the TCP/IP stack, the default
 //      event loop, and the Wi-Fi driver itself (STA mode), unconditionally
 //      and regardless of what happens next; no actual connection is
@@ -70,6 +75,7 @@
 #include "net/history_cache.h"
 #include "net/provisioning.h"
 #include "board/display_init.h"
+#include "sensor/onboard_sensor.h"
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
 #include "ui/idle_screen.h"
@@ -693,6 +699,24 @@ void app_main(void)
     display_lvgl_lock();
     display_set_theme(saved_theme);
     display_lvgl_unlock();
+
+    // Starts the RP2040 UART link (see sensor/onboard_sensor.h) as early
+    // as possible — deliberately before wifi_init_common() below, since
+    // this link has nothing to do with Wi-Fi/SenseCAP at all, and the
+    // sooner it starts, the sooner the onboard CO2/TVOC/temperature/
+    // humidity tiles have real data by the time the dashboard first
+    // appears (see ui/dashboard_tileview.c's rebuild_tiles(), which
+    // seeds those tiles from whatever's already been received). Not
+    // ESP_ERROR_CHECK'd, same reasoning as history_cache_init() above —
+    // a failure here (e.g. UART driver install failure) only degrades
+    // the four onboard-sensor tiles to a permanent "no data yet"
+    // placeholder; it doesn't prevent the rest of the app (Wi-Fi,
+    // SenseCAP-driven tiles, provisioning) from working.
+    esp_err_t onboard_sensor_err = onboard_sensor_init();
+    if (onboard_sensor_err != ESP_OK) {
+        ESP_LOGE(TAG, "onboard_sensor_init failed (%s) — onboard sensor tiles will stay empty",
+                 esp_err_to_name(onboard_sensor_err));
+    }
 
     wifi_init_common();
 

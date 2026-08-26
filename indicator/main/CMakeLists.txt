@@ -9,6 +9,8 @@ idf_component_register(
         "net/air_quality_client.c"
         "net/history_cache.c"
         "net/provisioning.c"
+        "sensor/cobs.c"
+        "sensor/onboard_sensor.c"
         "format/measurement.c"
         "format/unit_conversion.c"
         "format/unit_preferences.c"
@@ -34,4 +36,5 @@ idf_component_register(
         lvgl
         mbedtls
         bsp
+        driver
 )
