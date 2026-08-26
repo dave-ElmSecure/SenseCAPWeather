@@ -9,6 +9,7 @@ availability, empty input, and last-point-wins behavior within a
 channel.
 """
 import unittest
+from unittest import mock
 
 import testutil  # noqa: F401
 
@@ -139,6 +140,51 @@ class ConvertReadingsToPwsFieldsTests(unittest.TestCase):
         """Empty or None input data must return an empty fields dict rather than raising."""
         self.assertEqual(uc.convert_readings_to_pws_fields([]), {})
         self.assertEqual(uc.convert_readings_to_pws_fields(None), {})
+
+    def test_dailyrainin_omitted_without_a_tracker(self):
+        """With no daily_rain_tracker supplied, Rain Accumulation (4213) must not appear as dailyrainin."""
+        data = [self._channel("4213", 143.2)]
+        fields = uc.convert_readings_to_pws_fields(data, timestamp_ms=1_700_000_000_000)
+        self.assertNotIn("dailyrainin", fields)
+
+    def test_dailyrainin_omitted_without_a_timestamp(self):
+        """With a tracker but no timestamp_ms, dailyrainin must be omitted rather than guessed."""
+        tracker = mock.MagicMock()
+        data = [self._channel("4213", 143.2)]
+        fields = uc.convert_readings_to_pws_fields(data, daily_rain_tracker=tracker)
+        self.assertNotIn("dailyrainin", fields)
+        tracker.update.assert_not_called()
+
+    def test_dailyrainin_comes_from_the_tracker_not_the_raw_value(self):
+        """dailyrainin must be the tracker's derived local-midnight total (converted to inches), not the raw accumulation-since-reset value."""
+        tracker = mock.MagicMock()
+        tracker.update.return_value = 25.4  # mm -> exactly 1.0 inch
+        data = [self._channel("4213", 999.0)]  # a large running total; must be ignored
+        fields = uc.convert_readings_to_pws_fields(
+            data, timestamp_ms=1_700_000_000_000, daily_rain_tracker=tracker
+        )
+        self.assertEqual(fields["dailyrainin"], 1.0)
+        tracker.update.assert_called_once_with(999.0, 1_700_000_000_000)
+
+    def test_dailyrainin_is_never_negative(self):
+        """Even if the tracker somehow returned a negative total, dailyrainin must be clamped to 0.0."""
+        tracker = mock.MagicMock()
+        tracker.update.return_value = -5.0
+        data = [self._channel("4213", 1.0)]
+        fields = uc.convert_readings_to_pws_fields(
+            data, timestamp_ms=1_700_000_000_000, daily_rain_tracker=tracker
+        )
+        self.assertEqual(fields["dailyrainin"], 0.0)
+
+    def test_missing_rain_accumulation_measurement_omits_dailyrainin(self):
+        """With no 4213 measurement in this reading, dailyrainin must be omitted and the tracker never consulted."""
+        tracker = mock.MagicMock()
+        data = [self._channel("4097", 20)]
+        fields = uc.convert_readings_to_pws_fields(
+            data, timestamp_ms=1_700_000_000_000, daily_rain_tracker=tracker
+        )
+        self.assertNotIn("dailyrainin", fields)
+        tracker.update.assert_not_called()
 
     def test_last_point_wins_when_channel_has_multiple_points(self):
         """When a channel has multiple points for the same measurement, the last one in the list must win."""

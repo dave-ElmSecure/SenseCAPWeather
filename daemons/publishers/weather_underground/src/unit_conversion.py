@@ -29,12 +29,19 @@ Not every SenseCAP measurement has a faithful PWS equivalent:
       guessing" philosophy (see e.g. ``current_weather.py``'s Air Quality
       tile, silently omitted rather than shown with fabricated data, when
       the station has no registered position).
-    * Rain Accumulation (``4213``, mm) is mapped to PWS's ``dailyrainin``
-      on a best-effort basis: SenseCAP documents this as a running
-      accumulation, not explicitly a "since local midnight" figure the way
-      ``dailyrainin`` is defined, but it's the closest available field and
-      is what most third-party PWS uploaders for non-Davis/Ambient
-      stations do in practice.
+    * Rain Accumulation (``4213``, mm) is SenseCAP's running rain total
+      *since the station was last reset* — not scoped to any particular
+      day — whereas PWS's ``dailyrainin`` is specifically defined as rain
+      since local midnight. Because of that mismatch, ``4213`` is
+      deliberately absent from :data:`MEASUREMENT_TO_PWS_FIELD` below
+      (the same way ``dewptf`` is absent — see below): it can't be turned
+      into ``dailyrainin`` by a stateless per-value converter the way
+      every other row in that table can. Instead,
+      :func:`convert_readings_to_pws_fields` hands the raw value off to a
+      caller-supplied :class:`daily_rain_tracker.DailyRainTracker`, which
+      watches it over time and derives the local-midnight-scoped total —
+      see that module's docstring for the full accounting (day rollovers,
+      mid-day station resets, and why the result can never be negative).
 
 PWS's ``dewptf`` field is *not* filled in from SenseCAP's own Dew Point
 Temperature measurement (``4202``) — instead, :func:`dewpoint_fahrenheit`
@@ -99,9 +106,13 @@ def pascals_to_inhg(value):
 def mm_to_inches(value):
     """Converts a SenseCAP millimeter rainfall reading to inches.
 
-    Used for both ``4113`` (Rainfall, hourly) -> ``rainin`` and ``4213``
+    Used for ``4113`` (Rainfall, hourly) -> ``rainin`` via
+    :data:`MEASUREMENT_TO_PWS_FIELD`, and also applied directly (not
+    through that table) to the local-midnight-scoped daily total mm that
+    :class:`daily_rain_tracker.DailyRainTracker` derives from ``4213``
     (Rain Accumulation) -> ``dailyrainin`` — see the module docstring for
-    the caveat on the latter mapping.
+    why ``4213`` needs that extra step rather than a straight per-value
+    conversion.
     """
     mm = as_float(value)
     return None if mm is None else round(mm * 0.0393701, 2)
@@ -194,10 +205,14 @@ def dewpoint_fahrenheit(temp_c, relative_humidity_pct):
 #: raw SenseCAP ``measurement_value`` into the value PWS expects.
 #: Measurement IDs with no entry here are silently ignored by
 #: :func:`convert_readings_to_pws_fields` — see the module docstring for
-#: why (``4099`` Light Intensity, most notably). ``dewptf`` is deliberately
-#: absent from this table even though PWS accepts it — it's computed from
-#: ``4097``/``4098`` by :func:`dewpoint_fahrenheit` instead of being mapped
-#: 1:1 from a single incoming measurement; see the module docstring.
+#: why (``4099`` Light Intensity, most notably). ``dewptf`` and
+#: ``dailyrainin`` are both deliberately absent from this table even
+#: though PWS accepts them: ``dewptf`` is computed from ``4097``/``4098``
+#: by :func:`dewpoint_fahrenheit`, and ``dailyrainin`` is derived from
+#: ``4213`` by a caller-supplied :class:`daily_rain_tracker.DailyRainTracker`
+#: — neither maps 1:1 from a single incoming measurement via a stateless
+#: converter the way every other entry in this table does; see the module
+#: docstring.
 MEASUREMENT_TO_PWS_FIELD = {
     "4097": ("tempf", celsius_to_fahrenheit),  # Air Temperature: °C -> °F
     "4098": ("humidity", numeric_passthrough),  # Air Humidity: % -> % (as-is)
@@ -207,19 +222,20 @@ MEASUREMENT_TO_PWS_FIELD = {
     "4113": ("rainin", mm_to_inches),  # Rainfall (hourly): mm -> in
     "4190": ("UV", numeric_passthrough),  # UV Index: as-is
     "4191": ("windgustmph", mps_to_mph),  # Peak Wind Gust: m/s -> mph
-    "4213": ("dailyrainin", mm_to_inches),  # Rain Accumulation: mm -> in
 }
 
 #: measurement_ids consumed directly by convert_readings_to_pws_fields()
-#: (below) to feed dewpoint_fahrenheit(), rather than looked up through
-#: MEASUREMENT_TO_PWS_FIELD — a computed field needs both raw values at
-#: once, and doesn't correspond 1:1 with a single incoming measurement the
-#: way every other entry in that table does.
+#: (below) rather than looked up through MEASUREMENT_TO_PWS_FIELD — each
+#: needs something more than a stateless 1:1 conversion (dewpoint needs
+#: both raw values at once; rain accumulation needs to be run through a
+#: DailyRainTracker), so neither corresponds to a single row in that table
+#: the way every other measurement does.
 _TEMPERATURE_MEASUREMENT_ID = "4097"  # Air Temperature, °C
 _HUMIDITY_MEASUREMENT_ID = "4098"  # Air Humidity, %
+_RAIN_ACCUMULATION_MEASUREMENT_ID = "4213"  # Rain Accumulation, mm, since last station reset
 
 
-def convert_readings_to_pws_fields(data):
+def convert_readings_to_pws_fields(data, timestamp_ms=None, daily_rain_tracker=None):
     """Converts a poller data-file's ``data`` array into PWS query fields.
 
     Args:
@@ -229,27 +245,48 @@ def convert_readings_to_pws_fields(data):
             ``view_latest_telemetry_data`` shape: one entry ("channel")
             per measurement, each with a ``points`` list of
             ``{"measurement_id", "measurement_value", "time"}`` dicts.
+        timestamp_ms (int | None): The reading's own observation time
+            (epoch milliseconds), needed to derive ``dailyrainin`` (see
+            below). May be omitted (``None``) by callers that don't have
+            it or don't care about ``dailyrainin`` — the field is simply
+            left out of the result in that case, same as any other input
+            this function can't compute a value from.
+        daily_rain_tracker (daily_rain_tracker.DailyRainTracker | None):
+            Stateful tracker that turns SenseCAP's Rain Accumulation
+            measurement (``4213``, a running total since the station was
+            last reset) into a local-midnight-scoped ``dailyrainin``
+            figure — see that module's docstring for the full accounting.
+            Pass the same instance across calls for the life of the
+            daemon process so it can track day rollovers and counter
+            resets over time; passing ``None`` (the default) simply omits
+            ``dailyrainin`` from the result, same as any other field this
+            function can't compute.
 
     Returns:
         dict[str, float]: PWS Upload Protocol field name -> converted
         value, containing one entry per measurement in `data` that both
         (a) has an entry in :data:`MEASUREMENT_TO_PWS_FIELD` and (b)
-        converts to a usable number, plus a computed ``dewptf`` (see
+        converts to a usable number; a computed ``dewptf`` (see
         :func:`dewpoint_fahrenheit`) whenever both Air Temperature
-        (``4097``) and Air Humidity (``4098``) are present this cycle.
-        Measurements SenseCAP didn't report this cycle, measurements this
-        daemon has no PWS mapping for, and values that fail to parse as
-        numbers are all simply absent from the result — callers publish
-        whatever fields are present rather than treating a partial reading
-        as an error (mirrors ``render_air_quality_tile()``'s/
-        ``render_day_card()``'s degrade-by-omission approach elsewhere in
-        this codebase). If a channel reports more than one point
-        (unexpected for "latest telemetry", but not disallowed by the
-        shape), the last one wins.
+        (``4097``) and Air Humidity (``4098``) are present this cycle; and
+        a computed ``dailyrainin`` (see :class:`daily_rain_tracker.DailyRainTracker`)
+        whenever both `daily_rain_tracker` and `timestamp_ms` are given
+        and Rain Accumulation (``4213``) is present this cycle. The
+        returned ``dailyrainin``, when present, is never negative — see
+        :meth:`daily_rain_tracker.DailyRainTracker.update`. Measurements
+        SenseCAP didn't report this cycle, measurements this daemon has no
+        PWS mapping for, and values that fail to parse as numbers are all
+        simply absent from the result — callers publish whatever fields
+        are present rather than treating a partial reading as an error
+        (mirrors ``render_air_quality_tile()``'s/``render_day_card()``'s
+        degrade-by-omission approach elsewhere in this codebase). If a
+        channel reports more than one point (unexpected for "latest
+        telemetry", but not disallowed by the shape), the last one wins.
     """
     fields = {}
     temp_c = None
     humidity_pct = None
+    rain_accumulation_mm = None
 
     for channel in data or []:
         for point in channel.get("points") or []:
@@ -260,6 +297,8 @@ def convert_readings_to_pws_fields(data):
                 temp_c = raw_value
             elif measurement_id == _HUMIDITY_MEASUREMENT_ID:
                 humidity_pct = raw_value
+            elif measurement_id == _RAIN_ACCUMULATION_MEASUREMENT_ID:
+                rain_accumulation_mm = raw_value
 
             mapping = MEASUREMENT_TO_PWS_FIELD.get(measurement_id)
             if mapping is None:
@@ -272,5 +311,17 @@ def convert_readings_to_pws_fields(data):
     dewptf = dewpoint_fahrenheit(temp_c, humidity_pct)
     if dewptf is not None:
         fields["dewptf"] = dewptf
+
+    if daily_rain_tracker is not None and timestamp_ms is not None:
+        rain_accumulation_mm = as_float(rain_accumulation_mm)
+        if rain_accumulation_mm is not None:
+            daily_total_mm = daily_rain_tracker.update(rain_accumulation_mm, timestamp_ms)
+            dailyrainin = mm_to_inches(daily_total_mm)
+            if dailyrainin is not None:
+                # Defensive clamp — DailyRainTracker.update() already
+                # guarantees a non-negative result, but this keeps the
+                # "dailyrainin must never be negative" contract explicit
+                # at the one place it's published from, too.
+                fields["dailyrainin"] = max(0.0, dailyrainin)
 
     return fields
