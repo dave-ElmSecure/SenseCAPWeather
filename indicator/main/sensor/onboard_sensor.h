@@ -4,21 +4,50 @@
 #include "esp_err.h"
 
 // The SenseCAP Indicator's onboard environmental-sensor package (CO2 +
-// TVOC + a dedicated ambient temperature/humidity sensor), read over a
-// dual-MCU UART link rather than directly by this app — a distinct data
-// source from everything else in this codebase, which otherwise only
-// ever talks to SenseCAP/Open-Meteo over Wi-Fi. See
-// indicator/README.md's "Onboard sensor tiles" section for the full
-// design writeup (why this needed a new UART/COBS link instead of an I2C
-// driver, why only 4 of the 6 physical readings are surfaced, why these
-// tiles have no history chart, and why this was previously out of scope
-// — see that README's earlier "Scope for v1" note this section replaces).
+// TVOC, built into the Indicator unit itself, plus temperature/humidity
+// from a separate probe accessory that plugs into an external port on
+// the device via cable), read over a dual-MCU UART link rather than
+// directly by this app — a distinct data source from everything else in
+// this codebase, which otherwise only ever talks to SenseCAP/Open-Meteo
+// over Wi-Fi. See indicator/README.md's "Onboard sensor tiles" section
+// for the full design writeup (why this needed a new UART/COBS link
+// instead of an I2C driver, why only 4 of the 6 physical readings this
+// protocol supports are surfaced, why these tiles have no history chart,
+// and why this was previously out of scope — see that README's earlier
+// "Scope for v1" note this section replaces).
+//
+// Confirmed fully working on real hardware (see that same README
+// section's "Status" entry): all four readings — CO2, TVOC, indoor
+// temperature, indoor humidity — arrive and decode correctly, with real,
+// plausible, live-varying values. Getting there took a real debugging
+// detour worth knowing about if this module is ever touched again: an
+// initial round of testing found only CO2/TVOC packets ever arriving,
+// across a clean, continuous 6-minute capture logging every packet — no
+// PKT_TYPE_SENSOR_SHT41_TEMP/_HUMIDITY packet (nor the SCD41's own
+// 0xB0/0xB1 temp/humidity) showed up at all. That looked, at the time,
+// like strong evidence the probe itself was CO2+TVOC-only hardware — a
+// direct I2C probe of this board's *other* possible onboard temperature
+// source (the bmp3xx barometric sensor bsp's own reference code wires up
+// on a different board variant than this project's D1 — see
+// sensecap_indicator_board.c's `CONFIG_LCD_BOARD_SENSECAP_INDICATOR_WXM`
+// gate) even failed with a genuine I2C communication failure, seemingly
+// corroborating it. The actual cause was simpler and entirely physical:
+// the external temperature/humidity probe was plugged into the wrong
+// port on the device. Once correctly connected, all four readings
+// arrived immediately with no code changes — this module's
+// SHT41-handling code, structurally identical to its CO2/TVOC handling
+// the whole time, had simply never been tested against a
+// properly-connected probe until then. Kept as a lesson: a clean,
+// thorough software-side investigation can still reach the wrong
+// conclusion if the actual fault is a physical connection outside what
+// that investigation can see.
 //
 // Hardware topology: this device is dual-MCU (see board/display_init.h's
 // doc comment) — the ESP32-S3 this app runs on drives the LCD directly,
 // but the onboard sensor chips (a Sensirion SCD41 for CO2 + its own
-// temperature/humidity, a Sensirion SHT41 for a second, dedicated
-// ambient temperature/humidity reading, and a TVOC sensor) are wired to
+// temperature/humidity and a TVOC sensor, both built into the unit, plus
+// a Sensirion SHT41 for a second, dedicated ambient temperature/humidity
+// reading via the external probe described above) are wired to
 // the RP2040 co-processor instead, not to this MCU at all. The RP2040
 // polls them itself and streams readings to the ESP32-S3 as small
 // COBS-framed (see sensor/cobs.h) packets over a plain UART link — fixed

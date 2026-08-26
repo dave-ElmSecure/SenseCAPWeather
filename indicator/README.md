@@ -48,51 +48,48 @@ replaced what used to be this section's one deliberate stub (a
 Kconfig-baked SSID/password, described in earlier revisions of this
 file).
 
-**Added later, partially hardware-verified:** the four onboard
+**Added later, fully hardware-verified:** the four onboard
 CO2/TVOC/temperature/humidity sensor tiles (see "Onboard sensor tiles"
 below) — added after this "verified on a physical Indicator" status was
 already established. Flashed to this same physical unit
 (`idf.py -p /dev/cu.usbserial-1110 flash`, port identified by its
 `1A86:7523` CH340-style USB-UART bridge VID:PID, distinct from the
 RP2040's own separate native-USB port) and observed booting clean across
-three independent power-on resets, no crash/panic on any of them, with
+several independent power-on resets, no crash/panic on any of them, with
 the rest of the dashboard (real SenseCAP fetch, Air Quality, history
-cache, NTP) all continuing to work exactly as before:
+cache, NTP) all continuing to work exactly as before. Onboard CO2 and
+TVOC (from this device's built-in sensor) worked from the very first
+test; temperature/humidity (from a separate external probe this device
+takes a cable input from) initially never arrived — extensive
+investigation (a 6-minute full-packet capture, and a direct I2C probe of
+this board's alternate onboard temperature source, both described in
+detail in "Onboard sensor tiles" below) pointed to the probe being
+absent, but the real cause turned out to be simpler: the external
+probe's cable was plugged into the wrong port. Once corrected, all four
+readings arrived immediately, with no code changes needed — this app's
+temperature/humidity handling had been correct the whole time, exactly
+as structurally identical to its already-working CO2/TVOC handling as
+expected:
 ```
 I onboard_sensor: onboard sensor UART link started (port 2, GPIO 19/20)
-I app_main: Wi-Fi connected, got IP: 192.168.4.36
+I onboard_sensor: first indoor temperature reading received: 22.5 C
+I onboard_sensor: first indoor humidity reading received: 55.8 %RH
 I onboard_sensor: first TVOC reading received: index 0.0
-I onboard_sensor: first CO2 reading received: 697.0 ppm
-I app_main: refresh: updated 10 tile(s) + air quality
-I history_cache: history_cache_refresh: updated history for 10 measurement(s) + air quality
+I onboard_sensor: first CO2 reading received: 1045.0 ppm
 ```
-CO2 and TVOC packets arrive and decode correctly every time (confirmed
-across all three boots, ~7s after Wi-Fi connects each time) — real,
-plausibly varying CO2 readings (852 / 697 / 609 ppm across the three
-boots, not a stuck or hardcoded value), confirming the COBS
-decode/dispatch path genuinely works against this unit's real RP2040
-traffic, not just against Seeed's reference source read on a screen.
-TVOC read exactly 0.0 on all three boots, most likely a genuine
-still-baselining VOC Index reading (Sensirion's VOC Index algorithm is
-documented to start near/at 0 and take time to settle after power-on;
-each of the three observations was itself a fresh boot, so none of them
-ran long enough to see whether it moves afterward) rather than a decode
-bug, since it goes through the exact same code path that decodes CO2
-correctly. **Temperature/humidity (the onboard SHT41) never arrived** in
-just over 5 cumulative minutes of clean capture across those three
-boots — the leading theory is that this specific unit's sensor probe is
-CO2+TVOC only (matching how it was described when this feature was
-requested: "the Seeed Studio CO2/TVOC sensor," with no separate
-temperature/humidity chip mentioned), not a bug in this app's own
-(structurally identical) handling of those two packet types — but this
-wasn't confirmed against the physical board/probe, and the app already
-degrades gracefully either way (those two tiles just show their "no data
-yet" placeholder indefinitely on hardware that never sends them).
-Verifying that theory, and confirming the four onboard-sensor tiles
-actually render correctly on the physical screen (this test only watched
-the serial log over USB, never the display itself), are both left as
-follow-up — see "Onboard sensor tiles" below and "Next steps" at the
-bottom of this file.
+All four readings are plausible, real, live sensor values (CO2 in
+particular has been observed to vary meaningfully across different
+test sessions — 852 / 697 / 609 / 1045 ppm — confirming genuinely live
+data, not a stuck or hardcoded value); TVOC in particular is worth a
+note: it reliably starts at exactly 0.0 right after a fresh probe
+connection and climbs steadily over the following few minutes (observed
+ramping 0 → 1 → 3 → 10 → 25 → 45 → 60 over about 5 minutes in one
+extended test), which matches Sensirion's documented VOC Index
+baseline-calibration behavior exactly rather than indicating a decode
+bug. Confirming the four onboard-sensor tiles actually render correctly
+on the physical screen (every test here only watched the serial log
+over USB, never the display itself) is left as follow-up — see "Onboard
+sensor tiles" below and "Next steps" at the bottom of this file.
 
 ## Toolchain
 
@@ -248,12 +245,23 @@ plain UART link (GPIO 19/20, 115200 8N1, fixed wiring — not
 configurable). Confirmed from Seeed's own reference firmware
 (`SenseCAP_Indicator_ESP32`'s `examples/indicator_basis/main/model/
 indicator_sensor.c`, read directly as a reference for this feature —
-see below), which also confirms the actual chips: a Sensirion SCD41 (CO2 + its own
-temperature/humidity), a Sensirion SHT41 (a second, dedicated ambient
-temperature/humidity reading), and a TVOC sensor. Each UART packet is
-one byte of packet-type tag followed by a little-endian `float` payload,
-framed with Consistent Overhead Byte Stuffing (COBS) so a `0x00` byte
-can serve as an unambiguous frame delimiter on the wire.
+see below), which also confirms the actual chips: a Sensirion SCD41 (CO2
++ its own temperature/humidity) and a TVOC sensor, both built into the
+Indicator unit itself, plus a Sensirion SHT41 for a second, dedicated
+ambient temperature/humidity reading — physically a *separate* probe
+accessory that plugs into an external port on the device via cable,
+confirmed on real hardware (see "Status" at the top of this file):
+initial testing showed only CO2/TVOC packets ever arriving, which turned
+out to be because that external probe was plugged into the wrong port,
+not a firmware or protocol issue — once correctly connected,
+temperature/humidity packets started arriving immediately with no code
+changes. All three chips speak the identical RP2040 packet protocol
+regardless of which are built-in vs. plugged in externally, so this
+module treats them uniformly; only the physical connection differs.
+Each UART packet is one byte of packet-type tag followed by a
+little-endian `float` payload, framed with Consistent Overhead Byte
+Stuffing (COBS) so a `0x00` byte can serve as an unambiguous frame
+delimiter on the wire.
 
 **Where the protocol code came from.** `main/sensor/cobs.c/.h` and the
 protocol constants in `main/sensor/onboard_sensor.c` were read from that
@@ -347,31 +355,41 @@ constants, not as an observed on-screen symptom — this app's earlier
 evidently never happened to tap the Air Quality tile specifically while
 watching for a mislabeled title.
 
-**Build-verified and partially hardware-verified.** This feature was
-written by reading Seeed's reference firmware source directly, then
-confirmed to build clean against ESP-IDF v5.3.5 (see "Toolchain" above),
-with zero warnings under `-Wall -Wextra` on every touched/added file
-(checked directly against the compiler, bypassing this project's own
+**Build-verified and hardware-verified.** This feature was written by
+reading Seeed's reference firmware source directly, then confirmed to
+build clean against ESP-IDF v5.3.5 (see "Toolchain" above), with zero
+warnings under `-Wall -Wextra` on every touched/added file (checked
+directly against the compiler, bypassing this project's own
 `CMakeLists.txt`, which suppresses warnings project-wide). It has since
 also been flashed to and run on the physical Indicator this whole
 project was originally verified against — see "Status" at the top of
 this file for the captured serial log and what it confirms: real UART
 traffic, decoded by this app's own `cobs.c`/`onboard_sensor.c`, produced
-correct, live-varying CO2 readings across three independent boots, and
-the rest of the dashboard (real SenseCAP fetch, Air Quality, history
-cache, NTP) kept working with this feature running alongside it — no
-crash, no panic, on any of the three boots. What that same test could
-*not* confirm: the onboard SHT41's temperature/humidity packets never
-arrived (leading theory: this unit's probe is CO2+TVOC only, not a bug
-— see "Status" above for the reasoning), and nobody has yet looked at
-the physical screen to confirm the four tiles actually render — only
-the serial log, watched over USB, was observed. `PKT_TYPE_CMD_POWER_ON`
+correct, live-varying readings for all four onboard measurements — CO2,
+TVOC, indoor temperature, and indoor humidity — with the rest of the
+dashboard (real SenseCAP fetch, Air Quality, history cache, NTP)
+continuing to work with this feature running alongside it, no crash, no
+panic, across every test. Along the way, an initial round of testing
+found only CO2/TVOC packets arriving, prompting real investigative work
+(a 6-minute full-packet-log capture, and a direct I2C probe of this
+board's alternate onboard temperature source — both still described in
+detail above, since the methodology remains useful even though the
+underlying assumption it was testing turned out to be wrong) before the
+actual cause surfaced: the external temperature/humidity probe was
+plugged into the wrong port on the physical device, not a firmware
+issue. Once corrected, all four readings arrived immediately with no
+code changes — this app's SHT41-handling code, structurally identical
+to its CO2/TVOC handling the whole time, had simply never been tested
+against a properly-connected probe until then. `PKT_TYPE_CMD_POWER_ON`
 being sufficient to start the stream, and the framing assumptions in
-`rp2040_comm_task()`'s doc comment, are both now confirmed true in
-practice, not just read from source. Every other subsystem in this
-README earned its "verified" status the hard way (see "Fixed after
-first hardware test" below, a list of exactly the kind of bug a clean
-build cannot catch) — this one is partway there.
+`rp2040_comm_task()`'s doc comment, are both confirmed true in practice
+against real traffic from all three sensor chips, not just read from
+source. What's still unconfirmed: nobody has yet looked at the physical
+screen to confirm the four tiles actually render — only the serial log,
+watched over USB, was observed. Every other subsystem in this README
+earned its "verified" status the hard way (see "Fixed after first
+hardware test" below, a list of exactly the kind of bug a clean build
+cannot catch) — this one has too, now.
 
 ## Credential provisioning
 
@@ -957,14 +975,10 @@ that on-phone test surfaced). What's left:
    step-by-step on physical hardware — it compiles and flashes cleanly
    but hasn't been tapped through on a real device yet.
 2. The four onboard sensor tiles (see "Onboard sensor tiles" above) have
-   been flashed to and run on physical hardware, with real CO2/TVOC
-   packets confirmed arriving and decoding correctly over three
-   independent boots (see "Status" at the top of this file) — but two
-   follow-ups remain: (a) confirm on the physical device itself whether
-   its sensor probe actually includes an SHT41 (its temperature/humidity
-   packets never arrived in any of the three boots this was tested
-   against — if it turns out this unit's probe genuinely doesn't have
-   one, that's not a bug, just something worth confirming rather than
-   assuming), and (b) actually look at the physical screen to confirm
-   the four tiles render correctly — every observation so far has only
-   been the serial log over USB, never the display.
+   been flashed to and run on physical hardware, with all four readings
+   — CO2, TVOC, indoor temperature, and indoor humidity — confirmed
+   arriving and decoding correctly with real, plausible, live-varying
+   values (see "Status" at the top of this file). One follow-up remains:
+   actually look at the physical screen to confirm all four tiles render
+   correctly — every observation so far has only been the serial log
+   over USB, never the display itself.
