@@ -4,6 +4,7 @@ idf_component_register(
         "storage/credentials_store.c"
         "storage/unit_preferences_store.c"
         "storage/theme_store.c"
+        "storage/screen_timeout_store.c"
         "net/http_time.c"
         "net/sensecap_client.c"
         "net/air_quality_client.c"

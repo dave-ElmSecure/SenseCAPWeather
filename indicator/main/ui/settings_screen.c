@@ -2,8 +2,10 @@
 
 #include "lvgl.h"
 #include "dashboard_tileview.h"
+#include "idle_screen.h"
 #include "../board/display_init.h"
 #include "../storage/theme_store.h"
+#include "../storage/screen_timeout_store.h"
 #include "../format/unit_preferences.h"
 
 // The two Appearance options, in the fixed order their buttons are
@@ -55,6 +57,18 @@ static const char *kSpeedLabels[] = {"m/s", "kn", "mph", "km/h", "s/f"};
 // s_speed_buttons's capacity.
 #define SPEED_OPTION_COUNT (sizeof(kSpeedValues) / sizeof(kSpeedValues[0]))
 
+// The five Screen Timeout options, in the fixed order requested (short
+// durations first, Off last) — see kTemperatureValues's doc comment for
+// why declaration order rather than alphabetical; here it's also simply
+// the order the feature was requested in: "10s,30s,1min,10min,off."
+static const screen_timeout_t kScreenTimeoutValues[] = {SCREEN_TIMEOUT_10S, SCREEN_TIMEOUT_30S, SCREEN_TIMEOUT_1MIN,
+                                                          SCREEN_TIMEOUT_10MIN, SCREEN_TIMEOUT_OFF};
+static const char *kScreenTimeoutLabels[] = {"10s", "30s", "1 min", "10 min", "Off"};
+// Number of Screen Timeout options — always 5 (recomputed at compile
+// time via sizeof). Must match kScreenTimeoutValues/kScreenTimeoutLabels's
+// length and s_screen_timeout_buttons's capacity.
+#define SCREEN_TIMEOUT_OPTION_COUNT (sizeof(kScreenTimeoutValues) / sizeof(kScreenTimeoutValues[0]))
+
 // The currently-shown full-screen settings object, or NULL when no
 // settings screen is currently displayed/being built. Created in
 // settings_screen_show(), deleted (asynchronously) in back_btn_cb().
@@ -75,6 +89,7 @@ static lv_obj_t *s_appearance_buttons[APPEARANCE_OPTION_COUNT];
 static lv_obj_t *s_temperature_buttons[TEMPERATURE_OPTION_COUNT];
 static lv_obj_t *s_pressure_buttons[PRESSURE_OPTION_COUNT];
 static lv_obj_t *s_speed_buttons[SPEED_OPTION_COUNT];
+static lv_obj_t *s_screen_timeout_buttons[SCREEN_TIMEOUT_OPTION_COUNT];
 
 // Marks exactly one button in a category as selected (LV_STATE_CHECKED,
 // which this app's default LVGL theme renders with a distinct
@@ -202,6 +217,32 @@ static void speed_btn_cb(lv_event_t *e)
     dashboard_tileview_refresh_display();
 }
 
+// LV_EVENT_CLICKED handler for one Screen Timeout option button —
+// applies the tapped timeout immediately (idle_screen_set_timeout()
+// takes effect on the inactivity timer's very next poll tick — see its
+// own doc comment, including what happens if Off is picked while
+// already idle) and persists it, same "no need to wait for Back"
+// reasoning as appearance_btn_cb() above (unlike the
+// Temperature/Pressure/Wind Speed rows, whose effect is only visible on
+// the dashboard behind this screen).
+// e: the LVGL click event; its target is the tapped button. Must not be
+// NULL, and its target must be one of s_screen_timeout_buttons (always
+// true for events reaching this handler).
+// Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
+// signature.
+static void screen_timeout_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_screen_timeout_buttons, SCREEN_TIMEOUT_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return; // defensive — see find_button_index()'s doc comment
+    }
+    select_button(s_screen_timeout_buttons, SCREEN_TIMEOUT_OPTION_COUNT, (size_t)index);
+
+    screen_timeout_t timeout = kScreenTimeoutValues[index];
+    idle_screen_set_timeout(timeout);
+    screen_timeout_store_save(timeout);
+}
+
 // LV_EVENT_CLICKED handler for the settings screen's "Back" button —
 // returns to the dashboard and deletes this screen. Structurally
 // identical to history_chart.c's own back_btn_cb() (this app's standard
@@ -287,6 +328,8 @@ void settings_screen_show(void)
                  temperature_btn_cb);
     add_category(s_screen, "Pressure", kPressureLabels, PRESSURE_OPTION_COUNT, s_pressure_buttons, pressure_btn_cb);
     add_category(s_screen, "Wind Speed", kSpeedLabels, SPEED_OPTION_COUNT, s_speed_buttons, speed_btn_cb);
+    add_category(s_screen, "Screen Timeout", kScreenTimeoutLabels, SCREEN_TIMEOUT_OPTION_COUNT,
+                 s_screen_timeout_buttons, screen_timeout_btn_cb);
 
     // Sync each category's button styling to the currently-saved
     // preference — without this, a returning user would see no option
@@ -334,6 +377,16 @@ void settings_screen_show(void)
         }
     }
     select_button(s_speed_buttons, SPEED_OPTION_COUNT, speed_index);
+
+    screen_timeout_t current_timeout = idle_screen_get_timeout();
+    size_t screen_timeout_index = 0;
+    for (size_t i = 0; i < SCREEN_TIMEOUT_OPTION_COUNT; i++) {
+        if (kScreenTimeoutValues[i] == current_timeout) {
+            screen_timeout_index = i;
+            break;
+        }
+    }
+    select_button(s_screen_timeout_buttons, SCREEN_TIMEOUT_OPTION_COUNT, screen_timeout_index);
 
     lv_scr_load(s_screen);
 }

@@ -6,13 +6,36 @@
 #include "dashboard_tileview.h"
 #include "../format/local_time.h"
 
-// Milliseconds of no touch input (anywhere in the app — see
-// board/display_init.c's touchpad_read_cb(), which feeds every reading
-// into LVGL's own activity tracking regardless of which screen is
-// active) before the idle screen takes over. Fixed at 10000 (10
-// seconds) — requested directly: "after 10 seconds of inactivity." Not
-// user-configurable.
-#define IDLE_TIMEOUT_MS 10000
+// The currently-applied screen timeout — see idle_screen_set_timeout()/
+// idle_screen_get_timeout() in idle_screen.h. Defaults to
+// SCREEN_TIMEOUT_10S (this module's original, pre-Settings-row fixed
+// timeout) until idle_screen_init() loads whatever was actually saved
+// (or that same default, if nothing was ever saved — see
+// storage/screen_timeout_store.h).
+static screen_timeout_t s_timeout = SCREEN_TIMEOUT_10S;
+
+// Converts a screen_timeout_t into the number of milliseconds of no
+// touch input idle_timer_cb() should wait before switching to the idle
+// screen — the numeric duration behind each of the five options offered
+// on ui/settings_screen.h's Screen Timeout row.
+// timeout: the timeout to convert; must be one of the four
+// duration-bearing screen_timeout_t values (SCREEN_TIMEOUT_10S/_30S/
+// _1MIN/_10MIN). SCREEN_TIMEOUT_OFF has no meaningful millisecond value
+// — idle_timer_cb() checks for it separately, before ever calling this
+// function, rather than relying on any particular value this function
+// might return for it.
+// Returns: the duration in milliseconds (10000/30000/60000/600000).
+static uint32_t timeout_to_ms(screen_timeout_t timeout)
+{
+    switch (timeout) {
+    case SCREEN_TIMEOUT_10S: return 10000;
+    case SCREEN_TIMEOUT_30S: return 30000;
+    case SCREEN_TIMEOUT_1MIN: return 60000;
+    case SCREEN_TIMEOUT_10MIN: return 10 * 60000;
+    case SCREEN_TIMEOUT_OFF:
+    default: return 0; // never actually compared against — see idle_timer_cb()'s own SCREEN_TIMEOUT_OFF check
+    }
+}
 
 // How often idle_timer_cb() polls lv_disp_get_inactive_time() and, while
 // idle, refreshes the idle screen's date/time/temperature text. Fixed at
@@ -135,22 +158,42 @@ static void exit_idle(void)
 }
 
 // lv_timer callback — polls LVGL's own built-in inactivity tracking and
-// transitions in/out of the idle screen accordingly. Runs on lvgl_task
-// (inside lv_timer_handler(), which board/display_init.c's lvgl_task
-// already pumps every 10ms), so touching LVGL objects and calling
-// lv_scr_load() here needs no display_lvgl_lock()/unlock() — same as any
-// other LVGL event/timer callback.
+// transitions in/out of the idle screen accordingly, against whatever
+// s_timeout currently is. Runs on lvgl_task (inside lv_timer_handler(),
+// which board/display_init.c's lvgl_task already pumps every 10ms), so
+// touching LVGL objects and calling lv_scr_load() here needs no
+// display_lvgl_lock()/unlock() — same as any other LVGL event/timer
+// callback.
+//
+// SCREEN_TIMEOUT_OFF is handled as its own case, not via
+// timeout_to_ms() (which has no meaningful value for it): the idle
+// screen is never entered while s_timeout is Off, and if the user
+// switches to Off during an idle period it's exited immediately here
+// too — belt-and-suspenders alongside idle_screen_set_timeout()'s own
+// identical immediate-exit handling, since idle_screen_set_timeout()
+// only runs once, at the moment Off is picked, while this poll runs
+// continuously and would otherwise be the thing keeping the idle screen
+// showing every tick after that regardless.
 // timer: the lv_timer_t that fired; unused (this app only has one such
 // timer, so there's nothing to distinguish).
 // Returns: nothing (void) — matches lv_timer_cb_t's signature.
 static void idle_timer_cb(lv_timer_t *timer)
 {
     (void)timer;
-    uint32_t inactive_ms = lv_disp_get_inactive_time(lv_disp_get_default());
 
-    if (!s_is_idle && inactive_ms >= IDLE_TIMEOUT_MS) {
+    if (s_timeout == SCREEN_TIMEOUT_OFF) {
+        if (s_is_idle) {
+            exit_idle();
+        }
+        return;
+    }
+
+    uint32_t inactive_ms = lv_disp_get_inactive_time(lv_disp_get_default());
+    uint32_t timeout_ms = timeout_to_ms(s_timeout);
+
+    if (!s_is_idle && inactive_ms >= timeout_ms) {
         enter_idle();
-    } else if (s_is_idle && inactive_ms < IDLE_TIMEOUT_MS) {
+    } else if (s_is_idle && inactive_ms < timeout_ms) {
         exit_idle();
     }
 
@@ -162,6 +205,13 @@ static void idle_timer_cb(lv_timer_t *timer)
 // See idle_screen.h for this function's full contract.
 void idle_screen_init(void)
 {
+    // Loaded before this screen's own objects are created purely for
+    // tidiness (no functional ordering requirement — s_timeout isn't
+    // read until idle_timer_cb()'s first tick, well after this function
+    // returns); falls back to SCREEN_TIMEOUT_10S on its own if nothing
+    // was ever saved (see storage/screen_timeout_store.h's doc comment).
+    screen_timeout_store_load(&s_timeout);
+
     s_idle_screen = lv_obj_create(NULL);
     lv_obj_set_flex_flow(s_idle_screen, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_idle_screen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -183,4 +233,21 @@ void idle_screen_init(void)
     update_idle_content(); // populate before the first timer tick, in case anything ever inspects it early
 
     lv_timer_create(idle_timer_cb, IDLE_POLL_INTERVAL_MS, NULL);
+}
+
+// See idle_screen.h for this function's full argument/return-value
+// contract.
+void idle_screen_set_timeout(screen_timeout_t timeout)
+{
+    s_timeout = timeout;
+    if (timeout == SCREEN_TIMEOUT_OFF && s_is_idle) {
+        exit_idle();
+    }
+}
+
+// See idle_screen.h for this function's full argument/return-value
+// contract.
+screen_timeout_t idle_screen_get_timeout(void)
+{
+    return s_timeout;
 }

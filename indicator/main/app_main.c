@@ -6,7 +6,8 @@
 // Boot sequence:
 //   1. nvs_flash_init() + credentials_store_init() +
 //      unit_preferences_store_init()/unit_preferences_init() +
-//      theme_store_init() + history_cache_init()
+//      theme_store_init() + screen_timeout_store_init() +
+//      history_cache_init()
 //   2. display_init() — runs before Wi-Fi deliberately: this app has
 //      nothing else that can put anything on screen, so if step 3 below
 //      fails/hangs, the display should already be up rather than staying
@@ -73,6 +74,7 @@
 #include "storage/credentials_store.h"
 #include "storage/unit_preferences_store.h"
 #include "storage/theme_store.h"
+#include "storage/screen_timeout_store.h"
 #include "format/unit_preferences.h"
 #include "format/local_time.h"
 #include "net/sensecap_client.h"
@@ -694,6 +696,7 @@ void app_main(void)
     ESP_ERROR_CHECK(unit_preferences_store_init());
     unit_preferences_init(); // loads saved (or default) display units — see ui/settings_screen.h
     ESP_ERROR_CHECK(theme_store_init());
+    ESP_ERROR_CHECK(screen_timeout_store_init());
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it

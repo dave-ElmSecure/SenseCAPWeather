@@ -117,6 +117,22 @@ hours to reach naturally — reviewed carefully in code instead, see
 looks like on the physical screen (still only ever observed via the
 serial log, same caveat as the paragraph above).
 
+**Added later still: a configurable screen timeout.** Requested
+directly: "Add a setting that allows me to set the screen timeout to
+one of: 10s,30s,1min,10min,off." Confirmed on physical hardware with a
+temporary diagnostic exercising the real apply-then-persist call pair a
+Settings tap makes: default loaded as 10s with nothing saved, a changed
+value took effect within the same boot (the idle screen visibly waited
+for the new timeout instead of the old one — not just "the call didn't
+error"), and reflashing the identical build (a reboot, no code change)
+correctly reloaded the persisted value from NVS rather than falling
+back to the default, confirming the setting survives a power cycle.
+Diagnostic removed before the final flash — see "Inactivity screen"
+below's "Screen timeout is configurable" for the full design and
+verification detail. Not verified: what the new Screen Timeout row
+looks like on the physical Settings screen — same "serial log only,
+never the display" caveat as everything else added this session.
+
 ## Toolchain
 
 ESP-IDF v5.3.5 + LVGL 8.3 (matching the vendored LVGL copy in the
@@ -210,12 +226,14 @@ In:
   (time) scale is shown.
 - On-device Settings page (gear icon, top-right of the dashboard —
   `ui/settings_screen.c`) covering Appearance (Light/Dark — see
-  "Light/Dark appearance" below) and per-user display units for
+  "Light/Dark appearance" below), per-user display units for
   Temperature/Pressure/Wind Speed (`format/unit_preferences.h`), applied
-  to both tiles and history chart Y-axis labels — the on-device
-  counterpart to iOS's Settings/Appearance/Units screens, flattened onto
-  one screen since this device's small option counts don't need iOS's
-  drill-down navigation.
+  to both tiles and history chart Y-axis labels, and the inactivity
+  screen's own timeout (10s/30s/1min/10min/Off — see "Inactivity screen"
+  below's "Screen timeout is configurable") — the on-device counterpart
+  to iOS's Settings/Appearance/Units screens (plus one setting with no
+  iOS counterpart), flattened onto one screen since this device's small
+  option counts don't need iOS's drill-down navigation.
 - A date/time label floats over the dashboard's top-left corner (24-hour
   time, no seconds; mm/dd/yy date, in the station's own local timezone —
   see "Date/time display" below), and the system clock resyncs over NTP
@@ -908,7 +926,8 @@ under this app.
 
 ## Inactivity screen
 
-After 10 seconds with no touch input anywhere in the app,
+After a configurable period with no touch input anywhere in the app
+(10 seconds by default — see "Screen timeout is configurable" below),
 `ui/idle_screen.c` replaces whatever screen is currently showing (the
 dashboard, a history chart, or Settings) with a minimal screen showing
 only a large time (`&lv_font_montserrat_48`), a smaller date below it
@@ -921,6 +940,42 @@ tracking (`lv_disp_get_inactive_time()` — every touch reading already
 feeds into it automatically via `board/display_init.c`'s
 `touchpad_read_cb()`), polled once a second by an `lv_timer`, so this
 module needed no touch instrumentation of its own.
+
+**Screen timeout is configurable.** Originally fixed at 10 seconds with
+no way to change it; requested directly, later: "Add a setting that
+allows me to set the screen timeout to one of: 10s,30s,1min,10min,off."
+A fifth row, "Screen Timeout," was added to `ui/settings_screen.c`
+(alongside Appearance/Temperature/Pressure/Wind Speed), backed by a new
+`storage/screen_timeout_store.c/.h` — a plain NVS-backed persistence
+layer, structurally identical to `storage/theme_store.c/.h`'s own
+Light/Dark persistence — and two new functions on `ui/idle_screen.h`:
+`idle_screen_set_timeout()` (applies a choice immediately, to the
+already-running inactivity timer — same "no need to return to the
+dashboard to see the effect" reasoning as the Appearance row, and see
+below for what "immediately" means while already idle) and
+`idle_screen_get_timeout()` (lets Settings show which option is
+currently selected without its own separate NVS read — mirrors
+`board/display_init.h`'s `display_get_theme()`). "Off" disables the
+inactivity screen entirely rather than mapping to some very large
+timeout value — `idle_timer_cb()` checks for it as its own case, before
+ever comparing against `lv_disp_get_inactive_time()`. Picking Off while
+the idle screen is already showing exits it immediately (both from
+`idle_screen_set_timeout()` itself and, belt-and-suspenders, from the
+poll loop's own next tick) rather than leaving it showing until the next
+touch.
+
+Confirmed on physical hardware (see "Status" at the top of this file):
+flashed with a temporary diagnostic that called the exact same
+apply-then-persist pair `screen_timeout_btn_cb()` does on a real tap,
+confirming (a) the default loads as 10s when nothing was ever saved, (b)
+applying a different value takes effect within the same boot — the idle
+screen visibly waited for the new timeout rather than the old one, not
+just accepting the call without error — and (c) reflashing the identical
+build (i.e. rebooting, with no code change) correctly reloaded the
+persisted value from NVS instead of falling back to the default,
+confirming the setting genuinely survives a power cycle the way a real
+user changing it would expect. The diagnostic was removed before the
+final flash.
 
 One real ordering constraint: `idle_screen_init()` must be called only
 *after* the dashboard has already been created and loaded
@@ -1004,6 +1059,9 @@ indicator/
                                   Wind Speed unit choices (see "Display units" above)
       theme_store.c/.h         — NVS wrapper for the Light/Dark choice (see
                                   "Light/Dark appearance" above)
+      screen_timeout_store.c/.h — NVS wrapper for the inactivity screen's
+                                  timeout choice (see "Inactivity screen" above's
+                                  "Screen timeout is configurable")
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
@@ -1028,11 +1086,12 @@ indicator/
                                   HistoryChartView.swift minus its range picker;
                                   reads net/history_cache.h, never fetches itself
       settings_screen.c/.h     — on-device Settings page: Appearance +
-                                  Temperature/Pressure/Wind Speed (see "Display
-                                  units" and "Light/Dark appearance" above)
-      idle_screen.c/.h         — 10-second-inactivity screen: large time,
-                                  smaller date, large temperature (see
-                                  "Inactivity screen" above)
+                                  Temperature/Pressure/Wind Speed + Screen Timeout
+                                  (see "Display units", "Light/Dark appearance",
+                                  and "Inactivity screen" above)
+      idle_screen.c/.h         — configurable-timeout inactivity screen (10s
+                                  default): large time, smaller date, large
+                                  temperature (see "Inactivity screen" above)
 ```
 
 ## Next steps
@@ -1055,11 +1114,22 @@ that on-phone test surfaced). What's left:
    arriving and decoding correctly with real, plausible, live-varying
    values, and their local 24h history sampling confirmed correctly
    growing over real elapsed time (see "Status" at the top of this
-   file). Two follow-ups remain: (a) actually look at the physical
-   screen to confirm all four tiles, and the history chart each one
-   opens on tap, render correctly — every observation so far has only
-   been the serial log over USB, never the display itself; and (b) let
-   a unit run uninterrupted for a full 24 hours to observe the local
-   history's 288-point rollover actually happen live (reviewed carefully
-   in code, but never exercised in real time — see
-   `onboard_sensor_history.c`'s `append_point()`).
+   file). One follow-up remains: let a unit run uninterrupted for a full
+   24 hours to observe the local history's 288-point rollover actually
+   happen live (reviewed carefully in code, but never exercised in real
+   time — see `onboard_sensor_history.c`'s `append_point()`).
+3. The Screen Timeout setting (see "Inactivity screen" above) has also
+   been confirmed working on physical hardware — default, immediate
+   apply, and persistence across a reboot all verified via a temporary
+   diagnostic exercising the real Settings-tap code path.
+4. **Common to every feature above added after this file's original
+   "verified on hardware" status**: nobody has actually looked at the
+   physical screen for any of it. Every single verification pass this
+   session — the onboard sensor tiles, their history charts, and the
+   Screen Timeout setting — was done entirely by watching the serial log
+   over USB; there's no way to simulate a touchscreen tap remotely.
+   Real data was confirmed flowing correctly all the way through to
+   whatever LVGL renders, but what that rendering actually *looks like*
+   (layout, legibility, the new Screen Timeout row's placement among the
+   other four, the history charts' appearance) has not been confirmed by
+   anyone looking at the device.
