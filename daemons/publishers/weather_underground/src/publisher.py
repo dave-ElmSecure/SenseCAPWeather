@@ -57,6 +57,7 @@ sys.path.insert(0, _SRC_DIR)
 sys.path.insert(0, _INCLUDE_SRC_DIR)
 
 import config  # noqa: E402  (see sys.path setup above)
+import daily_rain_tracker  # noqa: E402
 import unit_conversion  # noqa: E402
 import wunderground_client  # noqa: E402
 import daemon_logging  # noqa: E402
@@ -207,6 +208,26 @@ def _state_path():
     return os.path.join(status_dir(), f"{DAEMON_NAME}.published.json")
 
 
+def _daily_rain_state_path():
+    """Returns the path this daemon's DailyRainTracker persists state to.
+
+    A sibling of :func:`_state_path`, in the same directory, following
+    the same naming convention (``<DAEMON_NAME>.<thing>.json``) — kept as
+    its own file rather than folded into ``_state_path()``'s file since
+    the two track unrelated things (which reading was last published, vs.
+    how much rain has fallen since local midnight) with independent
+    lifecycles. Persisting this (rather than keeping it only in memory) is
+    what lets a restart — a reboot, a crash, or a fresh ``install.sh`` run
+    re-syncing the code — resume today's rain total where it left off
+    instead of silently restarting it at zero mid-day; see
+    ``daily_rain_tracker.DailyRainTracker`` for the full accounting.
+
+    Returns:
+        str: ``<status_dir()>/<DAEMON_NAME>.dailyrain.json``.
+    """
+    return os.path.join(status_dir(), f"{DAEMON_NAME}.dailyrain.json")
+
+
 def _read_last_published_timestamp_ms():
     """Recovers the last-published reading's timestamp from disk.
 
@@ -260,7 +281,7 @@ def _write_last_published_timestamp_ms(timestamp_ms):
         pass
 
 
-def _run_one_check(cfg, logger, status_tracker, last_published_timestamp_ms):
+def _run_one_check(cfg, logger, status_tracker, last_published_timestamp_ms, rain_tracker):
     """Checks the data file once and publishes it if it's new.
 
     Args:
@@ -273,6 +294,11 @@ def _run_one_check(cfg, logger, status_tracker, last_published_timestamp_ms):
             already published as of the *previous* check, used to detect
             an unchanged reading (weather_underground/REQUIREMENTS.md
             point 3 — only publish "when the data has changed").
+        rain_tracker (daily_rain_tracker.DailyRainTracker): The one
+            instance owned by this process, threaded through to
+            ``unit_conversion.convert_readings_to_pws_fields`` so it can
+            derive ``dailyrainin`` from the raw Rain Accumulation
+            measurement — see that class's docstring.
 
     Returns:
         int | None: The timestamp to remember for the next call —
@@ -292,7 +318,9 @@ def _run_one_check(cfg, logger, status_tracker, last_published_timestamp_ms):
         )
         return last_published_timestamp_ms
 
-    pws_fields = unit_conversion.convert_readings_to_pws_fields(data)
+    pws_fields = unit_conversion.convert_readings_to_pws_fields(
+        data, timestamp_ms=timestamp_ms, daily_rain_tracker=rain_tracker
+    )
     try:
         response_text = wunderground_client.publish(
             cfg, logger, status_tracker, timestamp_ms, pws_fields
@@ -375,11 +403,12 @@ def main(argv=None):
 
     _install_signal_handlers()
     last_published_timestamp_ms = _read_last_published_timestamp_ms()
+    rain_tracker = daily_rain_tracker.DailyRainTracker(_daily_rain_state_path())
 
     try:
         while True:
             last_published_timestamp_ms = _run_one_check(
-                cfg, logger, status_tracker, last_published_timestamp_ms
+                cfg, logger, status_tracker, last_published_timestamp_ms, rain_tracker
             )
             if args.once:
                 break

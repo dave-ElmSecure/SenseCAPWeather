@@ -85,6 +85,7 @@ LOG_DIR_PATH="/var/log/sensecap-weather"
 DAEMON_SUBTREE="$INSTALL_DIR/daemons/publishers/weather_underground"
 STATUS_FILE="/var/tmp/sensecap-wu-publisher.status.json"
 STATE_FILE="/var/tmp/sensecap-wu-publisher.published.json"
+DAILY_RAIN_STATE_FILE="/var/tmp/sensecap-wu-publisher.dailyrain.json"
 
 # ---------------------------------------------------------------------------
 # Detect whether any other SenseCAP daemon is still installed (see the
@@ -120,7 +121,7 @@ if [[ -d "$DAEMON_SUBTREE" ]]; then
     echo "  - Delete $DAEMON_SUBTREE (this daemon's own code)"
 fi
 echo "  - Delete $CONFIG_FILE (your Weather Underground credentials)"
-echo "  - Delete $LOG_DIR_PATH/sensecap-wu-publisher*.log, $STATUS_FILE, and $STATE_FILE"
+echo "  - Delete $LOG_DIR_PATH/sensecap-wu-publisher*.log, $STATUS_FILE, $STATE_FILE, and $DAILY_RAIN_STATE_FILE"
 if [[ "$LAST_DAEMON" -eq 1 ]]; then
     echo "  - No other SenseCAP daemon appears to be installed, so also:"
     [[ "$INSTALL_DIR_EXISTS" -eq 1 ]] && echo "      - Delete the rest of $INSTALL_DIR (shared code, e.g. daemons/include)"
@@ -178,8 +179,8 @@ rm -f "$CONFIG_FILE"
 log "Removing $LOG_DIR_PATH/sensecap-wu-publisher*.log ..."
 rm -f "$LOG_DIR_PATH"/sensecap-wu-publisher.log "$LOG_DIR_PATH"/sensecap-wu-publisher-*.log
 
-log "Removing $STATUS_FILE and $STATE_FILE ..."
-rm -f "$STATUS_FILE" "$STATE_FILE"
+log "Removing $STATUS_FILE, $STATE_FILE, and $DAILY_RAIN_STATE_FILE ..."
+rm -f "$STATUS_FILE" "$STATE_FILE" "$DAILY_RAIN_STATE_FILE"
 
 # ---------------------------------------------------------------------------
 # Delete shared resources too, but only if this was the last SenseCAP

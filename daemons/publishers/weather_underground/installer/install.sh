@@ -28,7 +28,11 @@
 #      it, and starts it.
 #
 # Re-running is safe — it re-syncs code changes without touching an
-# already-configured wu_publisher.ini.
+# already-configured wu_publisher.ini, and without touching any of this
+# daemon's own runtime state under /var/tmp either (the last-published
+# marker, and the daily-rain running total daily_rain_tracker.py
+# persists) — only uninstall.sh deletes those, so a reinstall/upgrade
+# mid-day doesn't lose credit for rain that already fell today.
 #
 # If any step fails, everything this run created is undone (daemons/
 # REQUIREMENTS.md: "A failed install will undo any changes made up to the
