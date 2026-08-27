@@ -1,0 +1,189 @@
+# Windows implementation
+
+A native WPF app for Windows 10/11, ported from the macOS app in `macos/`
+(itself ported from `ios/`) — the same tile dashboard, 24h/7d/30d history
+chart, and NWS forecast as `apache/cgi-bin/current_weather.py`, plus a Local
+Forecast tab (sourced from this PC's own location via
+`Windows.Devices.Geolocation`, rather than the SenseCAP station's position)
+matching iOS/macOS's own — see [`ios/README.md`](../ios/README.md)'s "Local
+forecast". Like the other platform targets, it's its own **independent**
+client: it talks to the SenseCAP/NWS/Open-Meteo APIs directly, with no
+server in between (see the root [CLAUDE.md](../CLAUDE.md)'s "Architecture").
+
+No third-party dependencies — .NET 8's own base class libraries
+(`HttpClient`, `System.Text.Json`), WPF (part of the .NET Windows Desktop
+runtime), and `Windows.Devices.Geolocation` (the WinRT projection of the
+Windows SDK that ships with the .NET SDK itself) are all that's used. This
+matches the rest of this repo's no-third-party-packages approach, with the
+same one-exception shape the iOS app documents for `ESPProvision`: nothing
+here needed an equivalent exception, since Windows' own frameworks already
+covered everything (HTTP, JSON, geolocation, secret storage, a themeable
+UI toolkit).
+
+## Relationship to the macOS/iOS apps
+
+Nearly every file here is a line-for-line C# translation of its
+`macos/WeatherStation/` counterpart — same module boundaries
+(`Models/`/`Formatting/`/`Networking/`/`Views/`), same types, same
+conversion math, same measurement-ID tables, same request/response shapes.
+The differences are all forced by things that simply don't exist on
+Windows, or that WPF does differently from SwiftUI:
+
+- **Icons**: SF Symbols don't exist on Windows. Rather than guess at
+  Segoe Fluent Icons/MDL2 Assets' private-use-area codepoints (getting one
+  wrong renders a blank box, and this port has no reliable reference for
+  them), every icon is a standard Unicode emoji, rendered by Windows' own
+  bundled Segoe UI Emoji font — see `Models/MeasurementInfo.cs`'s doc
+  comment.
+- **Keychain → Credential Manager**: `Models/CredentialManagerStore.cs`
+  wraps the Win32 Credential Manager API (`advapi32.dll`'s
+  CredWrite/CredRead/CredDelete) via P/Invoke — the closest Windows
+  equivalent of Keychain Services, storing the API ID/key under the
+  current Windows user's own credential store.
+- **UserDefaults/`@AppStorage` → a small JSON settings file**:
+  `Models/AppSettings.cs` persists the device EUI, display theme, and unit
+  preferences to `%LOCALAPPDATA%\SenseCAPWeather\settings.json`, and raises
+  `INotifyPropertyChanged` on every change so every view bound to a
+  property stays live — the same "every `@AppStorage` reader for one key
+  stays in sync" behavior SwiftUI gives for free.
+- **Core Location → `Windows.Devices.Geolocation`**:
+  `Models/LocationProvider.cs` wraps `Geolocator`, requesting a single
+  location fix per call (same one-shot-not-streaming design as the
+  iOS/macOS `LocationProvider`). This is the one place this project's
+  `.csproj` needs a Windows-SDK-versioned target framework
+  (`net8.0-windows10.0.19041.0`) rather than a bare `net8.0-windows` — see
+  the `.csproj`'s own comment.
+- **SwiftUI Views → WPF Views**: each SwiftUI `View` struct became a WPF
+  `UserControl` (for in-window content) or `Window` (for a "sheet" —
+  History chart, Settings, a day's hourly breakdown — shown via
+  `ShowDialog()`), with the fetch/refresh logic living directly in
+  code-behind rather than a separate ViewModel layer — the same
+  "the view owns its own async work" shape the SwiftUI code already had
+  (`@State` + `.task`/`.refreshable` there; a plain `async`/`await` call
+  from a `Loaded` handler, tracked with a `CancellationTokenSource`, here).
+- **Swift Charts → a hand-drawn `Canvas`**: `Views/HistoryChartWindow.xaml.cs`
+  draws the line+area chart itself (axis gridlines/labels, a straight-segment
+  polyline and a translucent area fill, a mouse-move crosshair/tooltip)
+  rather than depending on a charting library — no third-party dependency,
+  matching this repo's framework-only approach everywhere else. The line
+  is straight-segment rather than Catmull-Rom-smoothed, a deliberate
+  simplification of Swift Charts' `.interpolationMethod(.catmullRom)`.
+- **`.preferredColorScheme` → `Support/ThemeManager.cs`**: WPF has no
+  built-in "follow this enum" theme abstraction. `ThemeManager` owns a
+  fixed light/dark color palette (in code, not XAML — see its doc comment
+  for why: WPF auto-freezes brushes loaded from a compiled XAML resource
+  dictionary the moment they're consumed through a Style Setter, which
+  broke an earlier version of this file that tried to mutate one shared
+  brush's `Color` in place) and replaces the relevant `Brush.*` entries in
+  `Application.Resources` on every theme change. Every `Window` sets its
+  own `Background`/`TextElement.Foreground` directly (as an attribute on
+  the `<Window>` tag) rather than through App.xaml's implicit
+  `TargetType="Window"` style — the latter was observed to never actually
+  repaint, even on first launch, for reasons that trace back to the same
+  underlying WPF Style/Setter behavior.
+- **Top tab strip, not a swipeable pager**: like macOS (see
+  [`macos/README.md`](../macos/README.md)'s own note on this), there's no
+  swipe-between-screens gesture on a desktop OS — `Views/HomeView.xaml`
+  uses a `TabControl` restyled to look like a native segmented header bar
+  (Dashboard/Forecast/Local Forecast), the same role macOS's plain
+  (non-`.page`) `TabView` plays there.
+
+Everything else — the data models, the SenseCAP/NWS/Open-Meteo networking
+layer, the unit conversions, the tile/badge/chart layout and behavior, the
+Air Quality tile and its location-sourcing story, the forecast grids — is
+described in detail in [`ios/README.md`](../ios/README.md) and
+[`macos/README.md`](../macos/README.md) and applies here unchanged. This
+file only covers what's different about running as a Windows app.
+
+## Setup
+
+1. Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+   (or newer — a newer SDK still targets `net8.0-windows10.0.19041.0` fine)
+   if you don't have it.
+2. Build and run:
+   ```
+   cd windows
+   dotnet run --project WeatherStation
+   ```
+   Or open `WeatherStation.sln` in Visual Studio and press F5 — no project
+   generation step needed (unlike the Xcode/XcodeGen platforms), since a
+   plain `.csproj` is already the source of truth.
+3. On first launch, the app prompts for your device's EUI, SenseCAP
+   Application ID, and API Key (same credentials as
+   `apache/config/config.ini`'s `[sensecap]` section, and the iOS/macOS
+   apps' onboarding — from the SenseCAP Portal: *Security → Access API
+   keys*). It verifies them with a live request before saving, then never
+   asks again.
+
+Compile-check from the command line:
+```
+dotnet build windows/WeatherStation/WeatherStation.csproj
+```
+
+## Where credentials live
+
+Same split as iOS/macOS: device EUI in a small JSON settings file (not a
+secret — see "Relationship to the macOS/iOS apps" above), Application
+ID/API Key in Windows Credential Manager. Open Credential Manager
+(`Control Panel → Credential Manager → Windows Credentials → Generic
+Credentials`) and look for entries starting with
+`WeatherStation.credentials:` to see them directly.
+
+Use the dashboard's "⋯" menu → Settings → "Change Device / Credentials" to
+clear saved credentials and go through onboarding again.
+
+## Window sizing
+
+`MainWindow.xaml` sets `MinWidth="760" MinHeight="600"` (and opens at
+1040×780) so the window can't be resized down to something the tile grid
+can't lay out sensibly in, but otherwise leaves it freely resizable — the
+tile grid is a `WrapPanel`, so it just wraps more tiles per row as the
+window grows, the same adaptive-column idea as iOS/macOS's `LazyVGrid`.
+Each dialog (History chart, Settings, a day's hourly breakdown) gets its
+own fixed-but-resizable size for the same reason iOS's
+`.presentationDetents` doesn't carry over to a desktop dialog.
+
+## Display theme
+
+`Support/ThemeManager.cs` resolves `AppTheme.System` against Windows' own
+"Choose your color" setting (read from the registry, the same value every
+theme-aware Win32 app reads) and re-applies automatically both when the
+user picks a different theme in Settings and when Windows' own system
+theme changes live. See "Relationship to the macOS/iOS apps" above for why
+this needed real engineering (rather than being a one-line port) — WPF's
+`DynamicResource`/Style/Freezable interactions around live theme-switching
+have more sharp edges than SwiftUI's `.preferredColorScheme`.
+
+## Unit preferences
+
+Same mechanism as iOS/macOS — see [`ios/README.md`](../ios/README.md)'s
+"Unit preferences" section for the full story.
+`Formatting/UnitConversion.cs`, `UnitPreferences.cs`, and
+`Networking/SenseCAPClient.cs` carry the same conversion math and request
+shapes as the iOS/macOS copies; `Views/SettingsWindow.xaml` holds the
+Temperature/Pressure/Wind Speed pickers, mirroring
+`ios/WeatherStation/Views/SettingsView.swift`'s own placement. No
+WatchConnectivity-equivalent here — Windows has no paired companion device
+for this app to push preferences to.
+
+## Unit tests
+
+`WeatherStationTests/` mirrors `ios/WeatherStationTests/`/
+`macos/WeatherStationTests/` closely — same layout, same
+mock-HTTP-handler-backed networking tests (`Support/MockHttpMessageHandler.cs`
+plays the role `MockURLProtocol.swift` does there). MSTest — the test
+framework the .NET SDK ships project templates for — mirrors those other
+platforms' own use of Apple's first-party XCTest, rather than a
+third-party test package. `CredentialsStoreTests`/
+`CredentialManagerStoreTests` exercise the *real* Windows Credential
+Manager and the real `%LOCALAPPDATA%\SenseCAPWeather\settings.json`,
+clearing them before and after each test, the same "against the real
+Keychain/UserDefaults" approach the iOS/macOS suites use — **running this
+suite will clear any real SenseCAP credentials saved on the machine it
+runs on**, same as running those platforms' suites against a real
+device/simulator would.
+
+Run the suite:
+```
+dotnet test windows/WeatherStationTests/WeatherStationTests.csproj
+```

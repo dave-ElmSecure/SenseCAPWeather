@@ -1,0 +1,153 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using WeatherStation.Formatting;
+
+namespace WeatherStation.Models;
+
+/// <summary>
+/// Persists the app's non-secret preferences (device EUI, display theme,
+/// unit choices) to a small JSON file under <c>%LOCALAPPDATA%</c> — this
+/// port's equivalent of the iOS/macOS apps' <c>UserDefaults</c>/
+/// <c>@AppStorage</c>. One process-wide singleton (<see cref="Instance"/>)
+/// raises <see cref="INotifyPropertyChanged"/> on every change and saves to
+/// disk immediately, so every view bound to a property here — the same
+/// "every <c>@AppStorage</c> reader for one key stays in sync" behavior
+/// SwiftUI gives for free — updates live and survives a relaunch. The
+/// device EUI isn't a secret, so it lives here rather than in
+/// <see cref="CredentialManagerStore"/>, matching Credentials.cs's own
+/// UserDefaults/Keychain split.
+/// </summary>
+public sealed class AppSettings : INotifyPropertyChanged
+{
+    // Declared before Instance below: C# runs static field/property
+    // initializers in textual declaration order, and Instance's own
+    // initializer (Load()) reads FilePath — if FilePath were declared
+    // after Instance, Load() would run against FilePath's default value
+    // (null) rather than the computed path, silently finding "no settings
+    // file" every launch.
+    private static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SenseCAPWeather", "settings.json");
+
+    /// <summary>The process-wide settings instance every view binds to.</summary>
+    public static AppSettings Instance { get; } = Load();
+
+    /// <inheritdoc/>
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private string? _deviceEUI;
+    private AppTheme _theme = AppTheme.System;
+    private TemperatureUnit _temperatureUnit = UnitPreferenceDefaults.Temperature;
+    private PressureUnit _pressureUnit = UnitPreferenceDefaults.Pressure;
+    private SpeedUnit _speedUnit = UnitPreferenceDefaults.Speed;
+
+    /// <summary>The SenseCAP device EUI, or null if onboarding hasn't completed yet.</summary>
+    public string? DeviceEUI
+    {
+        get => _deviceEUI;
+        set => SetProperty(ref _deviceEUI, value);
+    }
+
+    /// <summary>The user's chosen display theme.</summary>
+    public AppTheme Theme
+    {
+        get => _theme;
+        set => SetProperty(ref _theme, value);
+    }
+
+    /// <summary>The user's chosen temperature display unit.</summary>
+    public TemperatureUnit TemperatureUnit
+    {
+        get => _temperatureUnit;
+        set => SetProperty(ref _temperatureUnit, value);
+    }
+
+    /// <summary>The user's chosen pressure display unit.</summary>
+    public PressureUnit PressureUnit
+    {
+        get => _pressureUnit;
+        set => SetProperty(ref _pressureUnit, value);
+    }
+
+    /// <summary>The user's chosen wind-speed display unit.</summary>
+    public SpeedUnit SpeedUnit
+    {
+        get => _speedUnit;
+        set => SetProperty(ref _speedUnit, value);
+    }
+
+    /// <summary>The three unit choices bundled together, for <see cref="ReadingFormatter"/> call sites.</summary>
+    public UnitPreferences UnitPreferences => new(TemperatureUnit, PressureUnit, SpeedUnit);
+
+    private AppSettings()
+    {
+    }
+
+    /// <summary>Loads settings from disk, or returns defaults if the file doesn't exist yet / can't be parsed.</summary>
+    private static AppSettings Load()
+    {
+        var settings = new AppSettings();
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                var json = File.ReadAllText(FilePath);
+                var stored = JsonSerializer.Deserialize<StoredSettings>(json);
+                if (stored != null)
+                {
+                    settings._deviceEUI = stored.DeviceEUI;
+                    settings._theme = stored.Theme;
+                    settings._temperatureUnit = stored.TemperatureUnit;
+                    settings._pressureUnit = stored.PressureUnit;
+                    settings._speedUnit = stored.SpeedUnit;
+                }
+            }
+        }
+        catch
+        {
+            // A corrupt/unreadable settings file just falls back to
+            // defaults, same spirit as UserDefaults never throwing.
+        }
+        return settings;
+    }
+
+    /// <summary>Clears the device EUI (called alongside clearing the Credential Manager entries — see Credentials.cs's <c>CredentialsStore.Clear()</c>).</summary>
+    public void ClearDeviceEUI() => DeviceEUI = null;
+
+    private void SetProperty<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return;
+        }
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        Save();
+    }
+
+    private void Save()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(FilePath);
+            if (directory != null)
+            {
+                Directory.CreateDirectory(directory);
+            }
+            var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(stored));
+        }
+        catch
+        {
+            // Best-effort persistence — a failed write (e.g. a locked file)
+            // just means the in-memory value won't survive a relaunch;
+            // it's not worth crashing the app over.
+        }
+    }
+
+    /// <summary>The on-disk JSON shape.</summary>
+    private sealed record StoredSettings(
+        string? DeviceEUI, AppTheme Theme, TemperatureUnit TemperatureUnit, PressureUnit PressureUnit, SpeedUnit SpeedUnit);
+}
