@@ -6,12 +6,12 @@ A multi-platform application that pulls weather data from the [SenseCAP Portal](
 
 | Target | Status | Docs |
 |---|---|---|
-| Apache web server (macOS / Raspberry Pi) | In progress | [apache/README.md](apache/README.md) |
-| iOS app (iPhone / iPad) | In progress | [ios/README.md](ios/README.md) |
-| watchOS app (companion to the iOS app) | In progress | [watchos/README.md](watchos/README.md) |
-| Standalone macOS app | In progress | [macos/README.md](macos/README.md) |
-| Windows app | In progress | [windows/README.md](windows/README.md) |
-| SenseCAP Indicator firmware (companion touchscreen display) | In progress, verified on hardware | [indicator/README.md](indicator/README.md) |
+| Apache web server (macOS / Raspberry Pi) | Complete | [apache/README.md](apache/README.md) |
+| iOS app (iPhone / iPad) | Complete | [ios/README.md](ios/README.md) |
+| watchOS app (companion to the iOS app) | Complete | [watchos/README.md](watchos/README.md) |
+| Standalone macOS app | Complete | [macos/README.md](macos/README.md) |
+| Windows app | Complete | [windows/README.md](windows/README.md) |
+| SenseCAP Indicator firmware (companion touchscreen display) | Complete, verified on hardware | [indicator/README.md](indicator/README.md) |
 
 Each platform target above talks to SenseCAP directly (and, where it renders a forecast or air quality, to the National Weather Service / Open-Meteo directly too) — there's no shared server between them. watchOS and the SenseCAP Indicator are the exception: each is a companion rather than an independent target — watchOS built as an embedded target inside the iOS Xcode project and paired to it over WatchConnectivity, the Indicator a separate ESP32-S3 firmware paired to it over a local-network pairing flow the iOS app initiates.
 
