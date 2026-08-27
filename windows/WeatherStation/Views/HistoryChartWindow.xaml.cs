@@ -71,6 +71,13 @@ public partial class HistoryChartWindow : Window
 
     private async void Range_Checked(object sender, RoutedEventArgs e)
     {
+        // DayRange's IsChecked="True" fires this during InitializeComponent(),
+        // before the controls further down the XAML (LoadingSpinner et al.)
+        // exist. Skip it then — the Loaded handler does the initial load.
+        if (!IsInitialized)
+        {
+            return;
+        }
         _range = sender switch
         {
             _ when ReferenceEquals(sender, DayRange) => HistoryRange.Day,
