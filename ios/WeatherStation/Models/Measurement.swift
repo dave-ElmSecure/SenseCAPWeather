@@ -34,7 +34,12 @@ enum MeasurementInfo {
         "4191": Info(label: "Peak Wind Gust", unit: "m/s", systemImage: "wind"),
         "4202": Info(label: "Dew Point Temperature", unit: "°C", systemImage: "thermometer"),
         "4203": Info(label: "Temperature", unit: "°C", systemImage: "thermometer"),
-        "4213": Info(label: "Rain Accumulation", unit: "mm", systemImage: "cloud.rain.fill"),
+        // Displayed as a rolling 24-hour total (see RainAccumulation.swift),
+        // not SenseCAP's own raw value for this measurement_id — which is a
+        // running total since the station was last reset, not scoped to any
+        // particular window. Label reflects that so a viewer isn't misled
+        // into reading it as "since reset".
+        "4213": Info(label: "Rain (Last 24h)", unit: "mm", systemImage: "cloud.rain.fill"),
     ]
 
     /// Preferred tile order; anything unlisted sorts after these, by measurement_id.

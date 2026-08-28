@@ -27,7 +27,13 @@ MEASUREMENT_LABELS = {
     "4191": ("Peak Wind Gust", "m/s"),
     "4202": ("Dew Point Temperature", "°C"),
     "4203": ("Temperature", "°C"),
-    "4213": ("Rain Accumulation", "mm"),
+    # Displayed as a rolling 24-hour total (see _weather_readings.py's
+    # RAIN_ACCUMULATION_MEASUREMENT_ID/rolling_rain_total_mm()), not
+    # SenseCAP's own raw value for this measurement_id — which is a
+    # running total since the station was last reset, not scoped to any
+    # particular window. Label reflects that so a viewer isn't misled
+    # into reading it as "since reset".
+    "4213": ("Rain (Last 24h)", "mm"),
 }
 
 # Preferred display order for the common weather readings; anything not

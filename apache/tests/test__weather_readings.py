@@ -3,15 +3,20 @@
 Covers the raw unit converters and as_float()/format_value() coercion,
 the units-aware display-string formatter (format_reading()) and
 chart-value converter (convert_value()), fetch_current_readings()'s
-success/error/unknown-measurement paths, latest_time()'s max-time
-selection, and fetch_history()'s range validation, error propagation, and
-successful conversion/sorting of chart points.
+success/error/unknown-measurement paths (including its rolling-24h Rain
+Accumulation replacement), latest_time()'s max-time selection,
+fetch_history()'s range validation, error propagation, and successful
+conversion/sorting of chart points, rolling_rain_total_mm()'s delta-sum/
+reset-handling/never-negative behavior, and _rain_last_24h_mm()'s
+fetch-and-cache round trip.
 """
+import tempfile
 import unittest
 from unittest import mock
 
 import testutil  # noqa: F401
 
+import _cache as cache
 import _weather_readings as wr
 
 # Matches _unit_preferences.py's defaults (Fahrenheit/inHg/knots) — used
@@ -161,6 +166,14 @@ class ConvertValueTests(unittest.TestCase):
 class FetchCurrentReadingsTests(unittest.TestCase):
     """Unit tests for _weather_readings.fetch_current_readings()."""
 
+    def setUp(self):
+        """Redirect the on-disk rain-total cache to a fresh temporary directory for the duration of each test."""
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        patcher = mock.patch.object(cache, "CACHE_DIR", self._tmpdir.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _config(self):
         """Return a fresh copy of the shared fake config for use by each test."""
         return dict(testutil.FAKE_CONFIG)
@@ -210,6 +223,65 @@ class FetchCurrentReadingsTests(unittest.TestCase):
             readings, _, _ = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertEqual(readings[0]["label"], "Measurement 9999")
         self.assertEqual(readings[0]["unit"], "")
+
+    def _rain_history_body(self, values_ascending):
+        """Build a fake list_telemetry_data response body for measurement 4213 from a list of raw values, one minute apart, ascending."""
+        points = ",".join(
+            f'[{v}, "2024-01-01T00:{i:02d}:00Z"]' for i, v in enumerate(values_ascending)
+        )
+        return (
+            b'{"code": "0", "data": {"list": ['
+            b'[[0, "4213"]],'
+            + f'[[{points}]]'.encode("utf-8")
+            + b"]}}"
+        )
+
+    def test_rain_accumulation_is_replaced_with_rolling_24h_total(self):
+        """A 4213 reading in the latest-telemetry response must have its value/display replaced with the computed rolling 24h total, not SenseCAP's raw since-reset value."""
+        latest_body = (
+            b'{"code": "0", "data": ['
+            b'{"points": [{"measurement_id": 4213, "measurement_value": 999.0, "time": "2024-01-01T00:05:00Z"}]}'
+            b"]}"
+        )
+        history_body = self._rain_history_body([100.0, 102.5, 105.0])  # 5.0mm total across the window
+        with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, latest_body)), \
+                mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, history_body)):
+            readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
+        self.assertIsNone(error)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(readings), 1)
+        self.assertEqual(readings[0]["measurement_id"], "4213")
+        self.assertEqual(readings[0]["value"], 5.0)
+        self.assertEqual(readings[0]["display"], "5 mm")
+
+    def test_rain_accumulation_is_omitted_when_the_history_fetch_fails(self):
+        """If the extra list_telemetry_data fetch needed to compute the rolling total fails, the 4213 reading must be omitted entirely rather than showing the raw since-reset value."""
+        latest_body = (
+            b'{"code": "0", "data": ['
+            b'{"points": [{"measurement_id": 4213, "measurement_value": 999.0, "time": "2024-01-01T00:05:00Z"}]},'
+            b'{"points": [{"measurement_id": 4097, "measurement_value": 20, "time": "2024-01-01T00:05:00Z"}]}'
+            b"]}"
+        )
+        with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, latest_body)), \
+                mock.patch.object(wr.common, "fetch_sensecap", return_value=(502, b"{}")):
+            readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
+        self.assertIsNone(error)
+        self.assertEqual(status, 200)
+        # The 4097 reading survives; the 4213 one is dropped rather than
+        # shown with a misleading raw value.
+        self.assertEqual([r["measurement_id"] for r in readings], ["4097"])
+
+    def test_no_extra_fetch_when_rain_accumulation_is_absent(self):
+        """When this cycle's reading has no 4213 measurement at all, the extra history fetch must never happen."""
+        body = (
+            b'{"code": "0", "data": ['
+            b'{"points": [{"measurement_id": 4097, "measurement_value": 20, "time": "t"}]}'
+            b"]}"
+        )
+        with mock.patch.object(wr.common, "fetch_sensecap_cached", return_value=(200, body)), \
+                mock.patch.object(wr.common, "fetch_sensecap") as fetch_sensecap:
+            wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
+        fetch_sensecap.assert_not_called()
 
 
 class LatestTimeTests(unittest.TestCase):
@@ -290,6 +362,76 @@ class FetchHistoryTests(unittest.TestCase):
             result = wr.fetch_history(self._config(), "EUI", "9999", "7d", DEFAULT_UNITS)
         self.assertEqual(result["label"], "Measurement 9999")
         self.assertEqual(result["points"], [[wr.parse_iso_to_epoch_ms("2024-01-01T00:00:00Z"), 5.0]])
+
+
+class RollingRainTotalMmTests(unittest.TestCase):
+    """Unit tests for _weather_readings.rolling_rain_total_mm()."""
+
+    def test_sums_positive_deltas(self):
+        """The total must be the sum of each consecutive (non-negative) increase in the series."""
+        self.assertEqual(wr.rolling_rain_total_mm([100.0, 102.5, 105.0]), 5.0)
+
+    def test_unchanged_values_add_nothing(self):
+        """Consecutive equal values must contribute a zero delta."""
+        self.assertEqual(wr.rolling_rain_total_mm([50.0, 50.0, 50.0]), 0.0)
+
+    def test_a_drop_is_treated_as_a_station_reset_not_a_negative_delta(self):
+        """A value lower than the one before it (a station counter reset) must add the whole post-reset value, not subtract."""
+        # 20mm accumulated, then the counter resets and starts again at 3.
+        self.assertEqual(wr.rolling_rain_total_mm([100.0, 120.0, 3.0]), 23.0)
+
+    def test_fewer_than_two_points_returns_zero(self):
+        """With zero or one point, there's no delta to compute yet, so the total must be 0.0."""
+        self.assertEqual(wr.rolling_rain_total_mm([]), 0.0)
+        self.assertEqual(wr.rolling_rain_total_mm([42.0]), 0.0)
+
+    def test_result_is_never_negative(self):
+        """The total must never be negative, however the series behaves."""
+        self.assertGreaterEqual(wr.rolling_rain_total_mm([0.0, 0.0]), 0.0)
+
+
+class RainLast24hMmTests(unittest.TestCase):
+    """Unit tests for _weather_readings._rain_last_24h_mm()."""
+
+    def setUp(self):
+        """Redirect the on-disk cache to a fresh temporary directory for the duration of each test."""
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        patcher = mock.patch.object(cache, "CACHE_DIR", self._tmpdir.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _config(self):
+        """Return a fresh copy of the shared fake config for use by each test."""
+        return dict(testutil.FAKE_CONFIG)
+
+    def _history_body(self, values_ascending):
+        """Build a fake list_telemetry_data response body for measurement 4213 from a list of raw values, one minute apart, ascending."""
+        points = ",".join(
+            f'[{v}, "2024-01-01T00:{i:02d}:00Z"]' for i, v in enumerate(values_ascending)
+        )
+        return (
+            b'{"code": "0", "data": {"list": ['
+            b'[[0, "4213"]],'
+            + f'[[{points}]]'.encode("utf-8")
+            + b"]}}"
+        )
+
+    def test_computes_and_caches_the_total(self):
+        """The first call must fetch and compute the total; a second call must reuse the cached value without fetching again."""
+        body = self._history_body([10.0, 12.0, 15.0])
+        with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)) as fetch_sensecap:
+            first = wr._rain_last_24h_mm(self._config(), "EUI", DEFAULT_UNITS)
+            second = wr._rain_last_24h_mm(self._config(), "EUI", DEFAULT_UNITS)
+        self.assertEqual(first, 5.0)
+        self.assertEqual(second, 5.0)
+        fetch_sensecap.assert_called_once()
+
+    def test_propagates_fetch_history_failures(self):
+        """A SenseCAP failure must propagate as ApiError rather than being swallowed here — the caller (fetch_current_readings) decides how to degrade."""
+        with mock.patch.object(wr.common, "fetch_sensecap", return_value=(502, b"{}")):
+            with self.assertRaises(wr.common.ApiError):
+                wr._rain_last_24h_mm(self._config(), "EUI", DEFAULT_UNITS)
 
 
 if __name__ == "__main__":

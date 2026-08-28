@@ -63,9 +63,10 @@ that simply don't exist on macOS:
 
 Everything else — the data models, the networking layer, the unit
 conversions, the tile/badge/chart views, the theme picker, the Air Quality
-tile and its location-sourcing story, the forecast grids — is described in
-detail in [`ios/README.md`](../ios/README.md) and applies here unchanged.
-This file only covers what's different about running as a Mac app.
+tile and its location-sourcing story, the Rain Accumulation tile's rolling
+24-hour total, the forecast grids — is described in detail in
+[`ios/README.md`](../ios/README.md) and applies here unchanged. This file
+only covers what's different about running as a Mac app.
 
 ## Setup
 

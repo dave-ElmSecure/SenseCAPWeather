@@ -92,6 +92,71 @@ final class SenseCAPClientTests: XCTestCase {
         }
     }
 
+    /// A Rain Accumulation (4213) reading must have its raw since-reset
+    /// value replaced with the computed rolling 24-hour total, via one
+    /// extra internal list_telemetry_data fetch
+    /// (fetchRainAccumulationLast24hValues()) for that measurement.
+    func testFetchLatestReadingsReplacesRainAccumulationWithRollingTotal() async throws {
+        let latestBody = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 999, "measurement_id": "4213", "time": "2024-01-01T00:05:00.000Z"}]}
+        ]}
+        """.data(using: .utf8)!
+        let historyBody = """
+        {"code": "0", "data": {"list": [
+            [[0, "4213"]],
+            [[[100, "2024-01-01T00:00:00.000Z"], [102.5, "2024-01-01T00:01:00.000Z"], [105, "2024-01-01T00:02:00.000Z"]]]
+        ]}}
+        """.data(using: .utf8)!
+        MockURLProtocol.requestHandler = { request in
+            let isHistory = request.url?.absoluteString.contains("list_telemetry_data") ?? false
+            return (200, isHistory ? historyBody : latestBody, [:])
+        }
+
+        let readings = try await client.fetchLatestReadings()
+        XCTAssertEqual(readings.count, 1)
+        XCTAssertEqual(readings[0].measurementID, "4213")
+        XCTAssertEqual(readings[0].value, 5.0) // rolling total, not the raw 999
+    }
+
+    /// If the extra internal history fetch needed to compute the rolling
+    /// total fails, the Rain Accumulation reading must be omitted entirely
+    /// rather than showing the misleading raw since-reset value.
+    func testFetchLatestReadingsOmitsRainAccumulationWhenHistoryFetchFails() async throws {
+        let latestBody = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 999, "measurement_id": "4213", "time": "t"}]},
+            {"points": [{"measurement_value": 20, "measurement_id": "4097", "time": "t"}]}
+        ]}
+        """.data(using: .utf8)!
+        MockURLProtocol.requestHandler = { request in
+            let isHistory = request.url?.absoluteString.contains("list_telemetry_data") ?? false
+            return (isHistory ? 500 : 200, isHistory ? Data() : latestBody, [:])
+        }
+
+        let readings = try await client.fetchLatestReadings()
+        XCTAssertEqual(readings.map(\.measurementID), ["4097"])
+    }
+
+    /// When this cycle's reading has no Rain Accumulation measurement at
+    /// all, the extra internal history fetch must never happen.
+    func testFetchLatestReadingsSkipsHistoryFetchWhenNoRainAccumulationPresent() async throws {
+        let body = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 20, "measurement_id": "4097", "time": "t"}]}
+        ]}
+        """.data(using: .utf8)!
+        let callCount = Box<Int>()
+        callCount.value = 0
+        MockURLProtocol.requestHandler = { _ in
+            callCount.value = (callCount.value ?? 0) + 1
+            return (200, body, [:])
+        }
+
+        _ = try await client.fetchLatestReadings()
+        XCTAssertEqual(callCount.value, 1)
+    }
+
     // fetchDeviceInfo() itself is a thin wrapper around postFetch() (a POST
     // with an httpBody) + parseDeviceInfo() — see MockURLProtocol's doc
     // comment for why the POST leg specifically isn't mocked end-to-end on

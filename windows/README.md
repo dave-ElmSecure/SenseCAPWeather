@@ -90,7 +90,12 @@ Windows, or that WPF does differently from SwiftUI:
 
 Everything else — the data models, the SenseCAP/NWS/Open-Meteo networking
 layer, the unit conversions, the tile/badge/chart layout and behavior, the
-Air Quality tile and its location-sourcing story, the forecast grids — is
+Air Quality tile and its location-sourcing story, the Rain Accumulation
+tile's rolling 24-hour total (`SenseCAPClient.FetchLatestReadingsAsync()`
+replaces measurement `4213`'s raw since-last-reset value with one computed
+via `Models/RainAccumulation.cs`'s `RollingTotal()`, the same delta-summing
+approach as `ios`/`macos` — see [`ios/README.md`](../ios/README.md)'s
+"Rain Accumulation tile" for the full reasoning), the forecast grids — is
 described in detail in [`ios/README.md`](../ios/README.md) and
 [`macos/README.md`](../macos/README.md) and applies here unchanged. This
 file only covers what's different about running as a Windows app.

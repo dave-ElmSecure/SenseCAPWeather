@@ -214,12 +214,20 @@ chrome:
 
 - **No tap-for-history-chart.** `ios/`'s `HistoryChartView` (native Swift
   Charts, 24h/7d/30d range picker) doesn't have a good home on a 41mm/45mm
-  screen, and pulling `list_telemetry_data`/Open-Meteo history data down to
-  a watch on battery/cellular for a chart nobody can read closely isn't a
-  good trade. `Models/Reading.swift`/`AirQuality.swift` are trimmed of
-  `HistoryPoint`/`HistoryRange`/`AQIForecast` accordingly, and
-  `Networking/SenseCAPClient.swift`/`AirQualityClient.swift` are trimmed of
-  `fetchHistory()`/`fetchForecast()` — see each file's doc comment.
+  screen, and pulling a whole chart's worth of `list_telemetry_data`/
+  Open-Meteo history data down to a watch on battery/cellular for a chart
+  nobody can read closely isn't a good trade. `Models/Reading.swift`/
+  `AirQuality.swift` are trimmed of `HistoryPoint`/`HistoryRange`/
+  `AQIForecast` accordingly, and `Networking/SenseCAPClient.swift`/
+  `AirQualityClient.swift` are trimmed of the public `fetchHistory()`/
+  `fetchForecast()` chart-fetching APIs — see each file's doc comment. This
+  app does still make one narrow, internal-only `list_telemetry_data` call
+  — `SenseCAPClient.fetchRainAccumulationLast24hValues()`, used to derive
+  the Rain Accumulation row's rolling 24-hour total the same way `ios`/
+  `macos` do — a single small GET per refresh to produce one number, not
+  the "whole chart nobody can read closely" cost this bullet is actually
+  about; see [`ios/README.md`](../ios/README.md)'s "Rain Accumulation
+  tile" for the full reasoning behind the rolling total itself.
 - **No NWS forecast screen.** `ios/`'s `ForecastView` (hourly/daily grids)
   is a second pager page reached by swiping; this app has one screen, no
   pager. A future iteration could add it as a second watch page if it turns
@@ -234,7 +242,9 @@ chrome:
 
 Everything else — the tile-equivalent content, unit conversions, the
 UV/AQI risk badges, the Air Quality row's SenseCAP-position-not-phone-GPS
-sourcing — is unchanged from `ios/`; see
+sourcing, the Rain Accumulation row's rolling 24-hour total (see "No
+tap-for-history-chart" above for how this app computes it without a
+public `fetchHistory()`) — is unchanged from `ios/`; see
 [`ios/README.md`](../ios/README.md) for the full story. This file only
 covers pairing and what's missing.
 

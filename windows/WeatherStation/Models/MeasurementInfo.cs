@@ -36,7 +36,12 @@ public static class MeasurementInfo
         ["4191"] = new Info("Peak Wind Gust", "m/s", "💨"),
         ["4202"] = new Info("Dew Point Temperature", "°C", "🌡️"),
         ["4203"] = new Info("Temperature", "°C", "🌡️"),
-        ["4213"] = new Info("Rain Accumulation", "mm", "🌧️"),
+        // Displayed as a rolling 24-hour total (see RainAccumulation.cs),
+        // not SenseCAP's own raw value for this measurement_id — which is a
+        // running total since the station was last reset, not scoped to any
+        // particular window. Label reflects that so a viewer isn't misled
+        // into reading it as "since reset".
+        ["4213"] = new Info("Rain (Last 24h)", "mm", "🌧️"),
     };
 
     /// <summary>Preferred tile order; anything unlisted sorts after these, by measurement_id.</summary>

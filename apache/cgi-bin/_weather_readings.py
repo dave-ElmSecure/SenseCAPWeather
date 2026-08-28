@@ -13,6 +13,7 @@ import json
 import time
 from zoneinfo import ZoneInfo
 
+import _cache as cache
 import _common as common
 from _measurements import MEASUREMENT_LABELS, sort_key
 
@@ -304,6 +305,16 @@ MEASUREMENT_UNIT_CATEGORY = {
     "4191": ("speed", SPEED_CONVERTERS),  # Peak Wind Gust
 }
 
+# SenseCAP's Rain Accumulation measurement — a running total since the
+# station was last reset (weeks or months, potentially), not scoped to
+# any particular window. fetch_current_readings() below replaces its raw
+# value with a computed rolling 24-hour total (see
+# rolling_rain_total_mm()/_rain_last_24h_mm()) before it's ever displayed,
+# rather than showing SenseCAP's own since-reset figure — see
+# _measurements.MEASUREMENT_LABELS's "4213" entry for why the label
+# itself was also changed to say so.
+RAIN_ACCUMULATION_MEASUREMENT_ID = "4213"
+
 
 def _category_converter(measurement_id, units):
     """Looks up the (convert_fn, display_unit) for one measurement, per `units`.
@@ -432,6 +443,31 @@ def fetch_current_readings(config, device_eui, units):
                 }
             )
     readings.sort(key=lambda r: sort_key(r["measurement_id"]))
+
+    # Replace SenseCAP's raw since-last-reset Rain Accumulation value (if
+    # this reading has one) with a computed rolling 24-hour total — see
+    # RAIN_ACCUMULATION_MEASUREMENT_ID's comment above. Degrades by
+    # omitting the reading entirely (rather than showing the misleading
+    # raw value, or failing the whole page) if the extra history fetch
+    # this needs can't be completed this cycle — same
+    # degrade-by-omission approach `current_weather.py`'s
+    # `render_air_quality_tile()` uses for its own extra external fetch.
+    rain_index = next(
+        (i for i, r in enumerate(readings) if r["measurement_id"] == RAIN_ACCUMULATION_MEASUREMENT_ID), None
+    )
+    if rain_index is not None:
+        try:
+            total_mm = _rain_last_24h_mm(config, device_eui, units)
+        except Exception:
+            del readings[rain_index]
+        else:
+            rain_unit = readings[rain_index]["unit"]
+            readings[rain_index] = {
+                **readings[rain_index],
+                "value": total_mm,
+                "display": format_reading(RAIN_ACCUMULATION_MEASUREMENT_ID, total_mm, rain_unit, units),
+            }
+
     return readings, None, 200
 
 
@@ -533,3 +569,112 @@ def fetch_history(config, device_eui, measurement_id, range_key, units):
     points.sort(key=lambda p: p[0])
 
     return {"label": label, "unit": unit, "points": points}
+
+
+def rolling_rain_total_mm(values_ascending):
+    """Sums the rain that fell across an ascending series of raw Rain
+    Accumulation (measurement_id "4213") readings.
+
+    SenseCAP reports "4213" as a running total *since the station was
+    last reset* (see RAIN_ACCUMULATION_MEASUREMENT_ID's comment above),
+    not scoped to any particular window. This turns a series of those raw
+    readings — e.g. every point `fetch_history` returns for "4213" over
+    the last 24 hours — into an actual rain total for that window, by
+    summing only the (non-negative) increase between each consecutive
+    pair. If the raw counter is ever found to be *lower* than the
+    previous reading in the series, that means the station's own counter
+    was reset independently (a reboot or a manual reset) sometime between
+    those two readings — there's no way to know exactly how much rain
+    fell in the gap right around that reset, so the whole post-reset
+    reading is counted as new rain rather than lost (best-effort, same
+    spirit as the daemons' identical caveat — see e.g.
+    daemons/publishers/weather_underground/src/daily_rain_tracker.py's
+    module docstring). Stateless and computed fresh from whatever window
+    of history the caller supplies — unlike those daemons (long-running
+    background processes that see one new reading at a time and so need
+    to persist a running total across restarts), this is a plain
+    request/response CGI script with no state to persist between
+    invocations; SenseCAP's own history is the only "state" this needs,
+    re-fetched each time via `fetch_history`.
+
+    Args:
+        values_ascending: raw "4213" measurement values (floats), sorted
+            ascending by the time each was recorded — exactly what
+            `[v for _, v in fetch_history(...)["points"]]` already is.
+
+    Returns:
+        float: Total rain across the series, in the same unit the input
+        values were in (millimeters, when fed straight from
+        `fetch_history`'s unconverted "4213" points — see
+        `_rain_last_24h_mm` below). Always >= 0.0, including when
+        `values_ascending` has fewer than two points (nothing to compute
+        a delta from yet).
+    """
+    total = 0.0
+    previous = None
+    for value in values_ascending:
+        if previous is not None:
+            delta = value - previous if value >= previous else value
+            total += max(0.0, delta)
+        previous = value
+    return max(0.0, total)
+
+
+# How long a computed rain-last-24h total stays fresh in the on-disk
+# cache before the next request recomputes it — same cadence as
+# `common.LATEST_TELEMETRY_CACHE_MS`, since SenseCAP's own underlying
+# data only changes that often anyway, so a shorter cache would just
+# mean paying for an identical extra `list_telemetry_data` fetch (up to
+# HISTORY_RANGES["24h"]'s 600-point cap) for no new information.
+_RAIN_LAST_24H_CACHE_ENDPOINT = "rain_last_24h"
+_RAIN_LAST_24H_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
+
+
+def _rain_last_24h_mm(config, device_eui, units):
+    """Returns the rolling 24-hour rain total for `device_eui`, in mm.
+
+    Cached on disk for `_RAIN_LAST_24H_CACHE_MS` (via `_cache.py`, the
+    same mechanism `common.fetch_sensecap_cached` uses for "latest
+    telemetry") so that `fetch_current_readings` — called on every
+    `current_weather.py`/`current_weather_txt.py` page view — doesn't
+    fire a live `list_telemetry_data` request (up to 600 points) on every
+    single page load; unlike `fetch_sensecap_cached`, which derives its
+    cache-freshness timestamp from the reading's own SenseCAP time, this
+    just uses "now" at write time — simpler, and just as correct here
+    since what's cached is already a computed total for a 24-hour window
+    ending near "now", not a single reading with its own meaningful
+    observation time.
+
+    Args:
+        config: dict of settings loaded from config.ini, forwarded to
+            `fetch_history`.
+        device_eui: the SenseCAP device EUI to compute the total for.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`); forwarded to
+            `fetch_history` for consistency, though it has no actual
+            effect on this measurement's output (RAIN_ACCUMULATION_MEASUREMENT_ID
+            has no entry in MEASUREMENT_UNIT_CATEGORY, so `fetch_history`
+            never converts its values out of SenseCAP's raw mm).
+
+    Returns:
+        float: Rain accumulated over the trailing 24 hours, in
+        millimeters, always >= 0.0.
+
+    Raises:
+        common.ApiError: Whatever `fetch_history` itself raises on a
+            SenseCAP request/parse failure — left to propagate rather
+            than caught here, so the caller (`fetch_current_readings`)
+            can decide how to degrade.
+    """
+    query = {"device_eui": device_eui}
+    cached = cache.read(_RAIN_LAST_24H_CACHE_ENDPOINT, query)
+    if cached is not None:
+        _, body = cached
+        return json.loads(body)["total_mm"]
+
+    history = fetch_history(config, device_eui, RAIN_ACCUMULATION_MEASUREMENT_ID, "24h", units)
+    total_mm = rolling_rain_total_mm([value for _, value in history["points"]])
+
+    body = json.dumps({"total_mm": total_mm}).encode("utf-8")
+    cache.write(_RAIN_LAST_24H_CACHE_ENDPOINT, query, 200, body, round(time.time() * 1000), _RAIN_LAST_24H_CACHE_MS)
+    return total_mm

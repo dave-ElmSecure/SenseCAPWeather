@@ -106,6 +106,16 @@ multi-point time series with no single "the data" timestamp to judge
 staleness by (and the NWS weather forecast this sits next to on the page
 was never cached either, for the same reason).
 
+The Rain Accumulation tile's computed rolling-24h total (see below) is
+also cached, for up to 5 minutes — same duration as SenseCAP's own cache,
+since it's derived from SenseCAP data that only changes that often
+anyway, so a shorter cache would just mean paying for an identical extra
+`list_telemetry_data` fetch (up to 600 points) for no new information.
+Unlike the caches above, this one is keyed off fetch time rather than a
+reading's own timestamp — what's cached is already a total for a 24-hour
+window ending near "now," not a single reading with its own meaningful
+observation time (see `_rain_last_24h_mm()` in `_weather_readings.py`).
+
 The station's position (see below) is cached too, for up to 24 hours — it's
 static, manually-entered metadata with no natural "reading timestamp" the
 way telemetry has, so `_device_position.py` keys its cache entry off fetch
@@ -209,6 +219,33 @@ real 30-day AQI history available (unlike a newly-provisioned SenseCAP
 device), so the "1 Month" range on this tile is usually far richer than on
 the others. Same graceful-degradation behavior as the forecast: no position
 on file, or an unreachable API, just means no tile at all, not a broken page.
+
+## Rain Accumulation (current_weather.py / current_weather_txt.py)
+
+SenseCAP's Rain Accumulation measurement (`4213`) is a running total
+*since the station was last reset* — it can run for weeks or months
+between physical resets, so relaying it straight through (as this used to
+do) would make the figure grow more and more disconnected from "how much
+has it actually rained" the longer the station goes without a reset. Both
+human-readable pages show a computed **rolling 24-hour total** instead —
+`fetch_current_readings()` (`_weather_readings.py`) fetches `4213`'s
+history for the trailing 24 hours (the same `list_telemetry_data` call
+`weather_history.py`'s "24 Hours" chart range uses) and sums only the
+(non-negative) increase between each consecutive pair of readings via
+`rolling_rain_total_mm()`. If the raw counter is ever found to be *lower*
+than the reading before it, that means the station's own counter was
+reset independently sometime in between — the whole post-reset reading is
+counted as new rain rather than lost, so the total can never go negative.
+The tile's label is "Rain (Last 24h)", not "Rain Accumulation", so it
+reads correctly on its own without needing this explanation (see
+`_measurements.py`'s `MEASUREMENT_LABELS`). If the extra history fetch
+this needs fails, the tile is simply omitted that cycle rather than
+falling back to SenseCAP's misleading raw value — same graceful
+degradation as the Air Quality tile above. `view_latest_telemetry_data.py`
+and `list_telemetry_data.py` are unaffected by any of this — they remain
+byte-for-byte SenseCAP passthroughs, exactly like every other raw-JSON
+endpoint; this computed figure only ever appears on the two human-readable
+pages.
 
 ## Testing without Apache
 

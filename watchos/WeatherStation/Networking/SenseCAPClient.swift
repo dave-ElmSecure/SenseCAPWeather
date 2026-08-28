@@ -34,9 +34,17 @@ enum SenseCAPError: LocalizedError {
 
 /// Talks to the SenseCAP Device Data API directly (no server, and no
 /// dependency on the iPhone app being reachable, in between) — mirrors
-/// ios/'s SenseCAPClient. Trimmed of fetchHistory(): this app has no
-/// history-chart screen, so list_telemetry_data is never called here (see
-/// watchos/README.md for why).
+/// ios/'s SenseCAPClient. Trimmed of the public fetchHistory(measurementID:range:)
+/// API and its HistoryPoint/HistoryRange types: this app has no
+/// history-*chart* screen, so there's no general "fetch and plot any
+/// measurement's history" need here (see watchos/README.md for why). It
+/// does still call `list_telemetry_data` for one narrow, internal-only
+/// purpose — `fetchRainAccumulationLast24hValues()`, used by
+/// `fetchLatestReadings()` to derive the Rain Accumulation row's rolling
+/// 24-hour total (see `RainAccumulation.swift`) — one small GET per
+/// refresh, not the "chart nobody can read closely" cost the README's
+/// "No tap-for-history-chart" reasoning was about.
+
 actor SenseCAPClient {
     /// SenseCAP Open API base URL used by every request in this client.
     private let host = "https://sensecap.seeed.cc/openapi"
@@ -67,9 +75,20 @@ actor SenseCAPClient {
     /// Fetches the latest telemetry for the configured device, across every
     /// channel/measurement SenseCAP has for it.
     ///
+    /// If the result includes a Rain Accumulation reading (`4213`), its raw
+    /// SenseCAP value (a running total since the station was last reset) is
+    /// replaced with a computed rolling 24-hour total — see
+    /// `RainAccumulation.rollingTotal(from:)` — via one extra
+    /// `fetchRainAccumulationLast24hValues()` call. That reading is simply
+    /// omitted from the result (not the whole call failed) if that extra
+    /// fetch can't be completed.
+    ///
     /// - Returns: A list of `Reading`s, sorted into the app's preferred
     ///   display order (see `MeasurementInfo.sortKey`).
-    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure
+    ///   fetching the latest telemetry itself; `CancellationError` if the
+    ///   task was cancelled, including mid-flight during the extra
+    ///   Rain Accumulation history fetch.
     func fetchLatestReadings() async throws -> [Reading] {
         let data = try await fetch(endpoint: "view_latest_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
@@ -102,7 +121,105 @@ actor SenseCAPClient {
             }
         }
         readings.sort { MeasurementInfo.sortKey($0.measurementID) < MeasurementInfo.sortKey($1.measurementID) }
+
+        // Replace SenseCAP's raw since-last-reset Rain Accumulation value
+        // (if this reading has one) with a computed rolling 24-hour total —
+        // see RainAccumulation.swift. Degrades by omitting the reading
+        // entirely (rather than showing the misleading raw value, or
+        // failing the whole refresh) if the extra history fetch this needs
+        // can't be completed this cycle — same degrade-by-omission approach
+        // DashboardView already uses for a failed Air Quality fetch.
+        if let rainIndex = readings.firstIndex(where: { $0.measurementID == RainAccumulation.measurementID }) {
+            do {
+                let values = try await fetchRainAccumulationLast24hValues()
+                let original = readings[rainIndex]
+                readings[rainIndex] = Reading(
+                    measurementID: original.measurementID,
+                    label: original.label,
+                    unit: original.unit,
+                    value: RainAccumulation.rollingTotal(from: values),
+                    time: original.time
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                readings.remove(at: rainIndex)
+            }
+        }
+
         return readings
+    }
+
+    /// Length of the lookback window `fetchRainAccumulationLast24hValues()`
+    /// requests, in seconds, and the record-count safety cap that goes with
+    /// it — matches the "24h" entry of `HISTORY_RANGES` in
+    /// apache/cgi-bin/_weather_readings.py (and `ios`/`macos`'s
+    /// `HistoryRange.day`), so this app requests a comparable amount of
+    /// data even though it has no `HistoryRange` type of its own to name it with.
+    private static let rainLast24hSpanSeconds: TimeInterval = 24 * 3600
+    private static let rainLast24hLimit = 600
+
+    /// Fetches SenseCAP's raw Rain Accumulation (`4213`) values for the
+    /// last 24 hours, ascending by time — the one narrow, internal-only use
+    /// this app has for `list_telemetry_data` (see this type's doc comment
+    /// for why that's different from the history-*chart* feature the
+    /// README says was cut). Used only by `fetchLatestReadings()`, to feed
+    /// `RainAccumulation.rollingTotal(from:)`.
+    ///
+    /// - Returns: Raw "4213" values, in millimeters, sorted ascending by
+    ///   the time each was recorded.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
+    private func fetchRainAccumulationLast24hValues() async throws -> [Double] {
+        let now = Date()
+        let start = now.addingTimeInterval(-Self.rainLast24hSpanSeconds)
+        let data = try await fetch(endpoint: "list_telemetry_data", query: [
+            "device_eui": credentials.deviceEUI,
+            "measurement_id": RainAccumulation.measurementID,
+            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
+            "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
+            "limit": String(Self.rainLast24hLimit),
+        ])
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+
+        // Shape: data.list = [ [[channel_index, measurement_id], ...],
+        //                      [[[value, iso_time], ...], ...] ]
+        // — one values-array per metadata entry, aligned by index; see
+        // ios/macos's SenseCAPClient.fetchHistory() for the identical
+        // parsing this mirrors (this app just returns raw values, not a
+        // richer HistoryPoint list, since that's all RainAccumulation.rollingTotal
+        // needs).
+        guard
+            let dataDict = root["data"] as? [String: Any],
+            let list = dataDict["list"] as? [Any],
+            list.count > 1,
+            let seriesLists = list[1] as? [[Any]]
+        else {
+            return []
+        }
+
+        var points: [(date: Date, value: Double)] = []
+        for series in seriesLists {
+            for entry in series {
+                guard
+                    let pair = entry as? [Any], pair.count == 2,
+                    let rawValue = (pair[0] as? NSNumber)?.doubleValue,
+                    let isoTime = pair[1] as? String,
+                    let date = isoFormatter.date(from: isoTime)
+                else { continue }
+                points.append((date: date, value: rawValue))
+            }
+        }
+        points.sort { $0.date < $1.date }
+        return points.map(\.value)
     }
 
     /// The station's own registered position and display name — mirrors

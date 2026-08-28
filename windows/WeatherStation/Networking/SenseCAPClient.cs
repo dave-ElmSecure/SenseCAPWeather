@@ -90,8 +90,18 @@ public sealed class SenseCAPClient
     /// Fetches the latest telemetry for the configured device, across every
     /// channel/measurement SenseCAP has for it.
     /// </summary>
+    /// <remarks>
+    /// If the result includes a Rain Accumulation reading (<c>4213</c>), its
+    /// raw SenseCAP value (a running total since the station was last
+    /// reset) is replaced with a computed rolling 24-hour total — see
+    /// <see cref="RainAccumulation.RollingTotal"/> — via one extra
+    /// <see cref="FetchHistoryAsync"/> call. That reading is simply omitted
+    /// from the result (not the whole call failed) if that extra fetch
+    /// can't be completed.
+    /// </remarks>
     /// <returns>A list of <see cref="Reading"/>s, sorted into the app's preferred display order (see <see cref="MeasurementInfo.SortKey"/>).</returns>
-    /// <exception cref="SenseCAPException">On any request/decode/API-level failure.</exception>
+    /// <exception cref="SenseCAPException">On any request/decode/API-level failure fetching the latest telemetry itself.</exception>
+    /// <exception cref="OperationCanceledException">If <paramref name="cancellationToken"/> was cancelled, including mid-flight during the extra Rain Accumulation history fetch.</exception>
     public async Task<IReadOnlyList<Reading>> FetchLatestReadingsAsync(CancellationToken cancellationToken = default)
     {
         var data = await FetchAsync("view_latest_telemetry_data", new Dictionary<string, string>
@@ -132,6 +142,36 @@ public sealed class SenseCAPClient
             }
         }
         readings.Sort((a, b) => MeasurementInfo.SortKey(a.MeasurementID).CompareTo(MeasurementInfo.SortKey(b.MeasurementID)));
+
+        // Replace SenseCAP's raw since-last-reset Rain Accumulation value
+        // (if this reading has one) with a computed rolling 24-hour total —
+        // see RainAccumulation.cs. Degrades by omitting the reading
+        // entirely (rather than showing the misleading raw value, or
+        // failing the whole refresh) if the extra history fetch this needs
+        // can't be completed this cycle — same degrade-by-omission approach
+        // the dashboard's Air Quality tile uses for its own extra fetch.
+        // Catching SenseCAPException specifically (not a bare catch) lets
+        // an OperationCanceledException from a cancelled refresh propagate
+        // normally rather than being swallowed here.
+        var rainIndex = readings.FindIndex(r => r.MeasurementID == RainAccumulation.MeasurementID);
+        if (rainIndex >= 0)
+        {
+            try
+            {
+                var history = await FetchHistoryAsync(
+                    RainAccumulation.MeasurementID, HistoryRange.Day, cancellationToken).ConfigureAwait(false);
+                var original = readings[rainIndex];
+                readings[rainIndex] = original with
+                {
+                    Value = RainAccumulation.RollingTotal(history.Select(point => point.Value)),
+                };
+            }
+            catch (SenseCAPException)
+            {
+                readings.RemoveAt(rainIndex);
+            }
+        }
+
         return readings;
     }
 

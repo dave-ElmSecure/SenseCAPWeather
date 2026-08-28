@@ -67,9 +67,19 @@ actor SenseCAPClient {
     /// Fetches the latest telemetry for the configured device, across every
     /// channel/measurement SenseCAP has for it.
     ///
+    /// If the result includes a Rain Accumulation reading (`4213`), its raw
+    /// SenseCAP value (a running total since the station was last reset) is
+    /// replaced with a computed rolling 24-hour total — see
+    /// `RainAccumulation.rollingTotal(from:)` — via one extra `fetchHistory`
+    /// call. That reading is simply omitted from the result (not the whole
+    /// call failed) if that extra fetch can't be completed.
+    ///
     /// - Returns: A list of `Reading`s, sorted into the app's preferred
     ///   display order (see `MeasurementInfo.sortKey`).
-    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure
+    ///   fetching the latest telemetry itself; `CancellationError` if the
+    ///   task was cancelled, including mid-flight during the extra
+    ///   Rain Accumulation history fetch.
     func fetchLatestReadings() async throws -> [Reading] {
         let data = try await fetch(endpoint: "view_latest_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
@@ -102,6 +112,32 @@ actor SenseCAPClient {
             }
         }
         readings.sort { MeasurementInfo.sortKey($0.measurementID) < MeasurementInfo.sortKey($1.measurementID) }
+
+        // Replace SenseCAP's raw since-last-reset Rain Accumulation value
+        // (if this reading has one) with a computed rolling 24-hour total —
+        // see RainAccumulation.swift. Degrades by omitting the reading
+        // entirely (rather than showing the misleading raw value, or
+        // failing the whole refresh) if the extra history fetch this needs
+        // can't be completed this cycle — same degrade-by-omission approach
+        // `DashboardView.refreshAirQuality()` uses for its own extra fetch.
+        if let rainIndex = readings.firstIndex(where: { $0.measurementID == RainAccumulation.measurementID }) {
+            do {
+                let history = try await fetchHistory(measurementID: RainAccumulation.measurementID, range: .day)
+                let original = readings[rainIndex]
+                readings[rainIndex] = Reading(
+                    measurementID: original.measurementID,
+                    label: original.label,
+                    unit: original.unit,
+                    value: RainAccumulation.rollingTotal(from: history.map(\.value)),
+                    time: original.time
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                readings.remove(at: rainIndex)
+            }
+        }
+
         return readings
     }
 

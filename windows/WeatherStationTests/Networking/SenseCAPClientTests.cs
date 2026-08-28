@@ -108,6 +108,75 @@ public sealed class SenseCAPClientTests
         Assert.AreEqual(SenseCAPErrorKind.Decoding, ex.Kind);
     }
 
+    /// <summary>A Rain Accumulation (4213) reading must have its raw since-reset value replaced with the computed rolling 24-hour total, via one extra FetchHistoryAsync call for that measurement.</summary>
+    [TestMethod]
+    public async Task FetchLatestReadingsReplacesRainAccumulationWithRollingTotal()
+    {
+        const string latestBody = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 999, "measurement_id": "4213", "time": "2024-01-01T00:05:00.000Z"}]}
+        ]}
+        """;
+        const string historyBody = """
+        {"code": "0", "data": {"list": [
+            [[0, "4213"]],
+            [[[100, "2024-01-01T00:00:00.000Z"], [102.5, "2024-01-01T00:01:00.000Z"], [105, "2024-01-01T00:02:00.000Z"]]]
+        ]}}
+        """;
+        _handler.Handler = request =>
+        {
+            var isHistory = request.RequestUri?.ToString().Contains("list_telemetry_data") ?? false;
+            return JsonResponse(200, isHistory ? historyBody : latestBody);
+        };
+
+        var readings = await _client.FetchLatestReadingsAsync();
+        Assert.AreEqual(1, readings.Count);
+        Assert.AreEqual("4213", readings[0].MeasurementID);
+        Assert.AreEqual(5.0, readings[0].Value); // rolling total, not the raw 999
+    }
+
+    /// <summary>If the extra history fetch needed to compute the rolling total fails, the Rain Accumulation reading must be omitted entirely rather than showing the misleading raw since-reset value.</summary>
+    [TestMethod]
+    public async Task FetchLatestReadingsOmitsRainAccumulationWhenHistoryFetchFails()
+    {
+        const string latestBody = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 999, "measurement_id": "4213", "time": "t"}]},
+            {"points": [{"measurement_value": 20, "measurement_id": "4097", "time": "t"}]}
+        ]}
+        """;
+        _handler.Handler = request =>
+        {
+            var isHistory = request.RequestUri?.ToString().Contains("list_telemetry_data") ?? false;
+            return isHistory
+                ? new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("") }
+                : JsonResponse(200, latestBody);
+        };
+
+        var readings = await _client.FetchLatestReadingsAsync();
+        CollectionAssert.AreEqual(new[] { "4097" }, readings.Select(r => r.MeasurementID).ToArray());
+    }
+
+    /// <summary>When this cycle's reading has no Rain Accumulation measurement at all, the extra history fetch must never happen.</summary>
+    [TestMethod]
+    public async Task FetchLatestReadingsSkipsHistoryFetchWhenNoRainAccumulationPresent()
+    {
+        const string body = """
+        {"code": "0", "data": [
+            {"points": [{"measurement_value": 20, "measurement_id": "4097", "time": "t"}]}
+        ]}
+        """;
+        var callCount = 0;
+        _handler.Handler = _ =>
+        {
+            callCount++;
+            return JsonResponse(200, body);
+        };
+
+        await _client.FetchLatestReadingsAsync();
+        Assert.AreEqual(1, callCount);
+    }
+
     /// <summary>A complete view_devices record must parse into a DeviceInfo with matching position and name.</summary>
     [TestMethod]
     public async Task FetchDeviceInfoParsesPositionAndName()

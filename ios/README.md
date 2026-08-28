@@ -127,6 +127,24 @@ both degrade the same way as the web tile: the tile just doesn't appear,
 silently, rather than showing an error (`DashboardView.refreshAirQuality()`
 never surfaces one).
 
+## Rain Accumulation tile
+
+Mirrors `current_weather.py`'s equivalent tile (see apache/README.md's
+"Rain Accumulation" section for the full reasoning): SenseCAP's Rain
+Accumulation measurement (`4213`) is a running total *since the station
+was last reset*, not scoped to any window, so `SenseCAPClient.fetchLatestReadings()`
+replaces its raw value with a computed **rolling 24-hour total** before
+this app ever displays it — one extra `fetchHistory(measurementID: "4213", range: .day)`
+call, summed via `RainAccumulation.rollingTotal(from:)`
+(`Models/RainAccumulation.swift`), which sums only the non-negative
+increase between consecutive history points so a station reset mid-window
+can't read as negative rainfall. The tile's label is "Rain (Last 24h)",
+not "Rain Accumulation" (see `MeasurementInfo.all`'s `"4213"` entry), so
+it reads correctly on its own. If that extra history fetch fails, the
+reading is simply omitted from the result that refresh cycle — same
+degrade-by-omission approach as the Air Quality tile above — rather than
+falling back to SenseCAP's misleading raw value.
+
 ## Dashboard title
 
 The title bar shows "SenseCAP Weather" as the large title, with the
