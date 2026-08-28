@@ -8,15 +8,19 @@ namespace WeatherStation.Models;
 /// rest of this project's framework-only approach, and the closest Windows
 /// equivalent of macOS/iOS's Keychain Services (Models/KeychainStore.swift
 /// there). Stores simple UTF-16 string secrets under a fixed target-name
-/// prefix, scoped to the current Windows user (CRED_PERSIST_LOCAL_MACHINE
-/// would share across users on the same machine; this app wants per-user
-/// credentials instead, so CRED_PERSIST_ENTERPRISE/LOCAL_MACHINE aren't used
-/// — see <see cref="Persist"/>).
+/// prefix. Every entry is written with CRED_PERSIST_LOCAL_MACHINE, which
+/// despite its name does not share the credential across Windows users: the
+/// Credential Manager always scopes an entry to the credential set of the
+/// account that wrote it. The persist flag only chooses how long it survives
+/// (SESSION: until logoff; LOCAL_MACHINE: indefinitely on this machine, which
+/// is what a "stay signed in" credential wants; ENTERPRISE: the same but
+/// roaming with the user's profile). Roaming is the part this app declines
+/// — see <see cref="Persist"/>.
 /// </summary>
 public static class CredentialManagerStore
 {
-    /// <summary>The target-name prefix every credential this app stores uses, so they're grouped and distinguishable from any other app's Credential Manager entries.</summary>
-    private const string TargetPrefix = "WeatherStation.credentials:";
+    /// <summary>The target-name prefix every credential this app stores uses, so they're grouped and distinguishable from any other app's Credential Manager entries. Carries <see cref="StorageScope.Suffix"/> so a test run can be isolated from the real user's saved credentials; empty in every normal run, leaving the prefix exactly as it was.</summary>
+    private static readonly string TargetPrefix = $"WeatherStation.credentials{StorageScope.Suffix}:";
 
     private const int CredTypeGeneric = 1;
     private const int CredPersistLocalMachine = 2;

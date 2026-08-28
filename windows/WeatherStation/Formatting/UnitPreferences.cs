@@ -223,22 +223,21 @@ public static class ReadingFormatter
 
     /// <summary>
     /// Trims to a sane number of decimals without dropping meaningful
-    /// precision (mirrors Python's f"{value:g}" used throughout the web app).
+    /// precision, matching Python's <c>f"{value:g}"</c> used throughout the
+    /// web app exactly, so one reading renders identically in both places.
+    ///
+    /// .NET's "g6" and C/Python's <c>%g</c> specify the same thing — 6
+    /// significant digits, insignificant trailing zeros dropped, and the
+    /// switch to exponential notation at the same exponent thresholds
+    /// (&lt; -4, or &gt;= 6) — so this is the match rather than an
+    /// approximation of one. An earlier version hand-rolled "whole number,
+    /// else 2 decimal places" instead, which quietly disagreed with the web
+    /// dashboard in both directions: it truncated a 0.254 mm rainfall
+    /// reading to "0.25", and rendered 12345.678 as "12345.68" where the web
+    /// showed "12345.7". <see cref="CultureInfo.InvariantCulture"/> keeps the
+    /// separator a "." on a machine whose locale would otherwise use ",".
     /// </summary>
     /// <param name="value">The numeric value to format.</param>
-    /// <returns><paramref name="value"/> as a plain integer string if it's a whole number (and small enough to represent exactly), otherwise formatted to 2 decimal places with trailing zeros (and a trailing decimal point) trimmed.</returns>
-    public static string FormatValue(double value)
-    {
-        if (value == Math.Round(value) && Math.Abs(value) < 1e15)
-        {
-            return ((long)value).ToString(CultureInfo.InvariantCulture);
-        }
-        var text = value.ToString("F2", CultureInfo.InvariantCulture);
-        text = text.TrimEnd('0');
-        if (text.EndsWith('.'))
-        {
-            text = text[..^1];
-        }
-        return text;
-    }
+    /// <returns><paramref name="value"/> rendered to 6 significant digits, trailing zeros trimmed.</returns>
+    public static string FormatValue(double value) => value.ToString("g6", CultureInfo.InvariantCulture);
 }

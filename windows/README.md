@@ -176,12 +176,22 @@ framework the .NET SDK ships project templates for — mirrors those other
 platforms' own use of Apple's first-party XCTest, rather than a
 third-party test package. `CredentialsStoreTests`/
 `CredentialManagerStoreTests` exercise the *real* Windows Credential
-Manager and the real `%LOCALAPPDATA%\SenseCAPWeather\settings.json`,
-clearing them before and after each test, the same "against the real
-Keychain/UserDefaults" approach the iOS/macOS suites use — **running this
-suite will clear any real SenseCAP credentials saved on the machine it
-runs on**, same as running those platforms' suites against a real
-device/simulator would.
+Manager and a real on-disk settings file, clearing them before and after
+each test, the same "against the real Keychain/UserDefaults" approach the
+iOS/macOS suites use.
+
+Those stores are scoped away from the real ones first, so a test run can
+only ever destroy its own state. `Models/StorageScope.cs` reads a
+`SENSECAPWEATHER_STORAGE_SCOPE` environment variable and appends it to both
+storage locations; `WeatherStationTests/AssemblyStorageScope.cs` sets it to
+`tests` from an `[AssemblyInitialize]`, which runs before the first access
+to either store — necessary because both capture their location in a static
+initializer. So the suite reads and writes
+`%LOCALAPPDATA%\SenseCAPWeather.tests\settings.json` and a
+`WeatherStation.credentials.tests:` Credential Manager prefix, while the
+real `%LOCALAPPDATA%\SenseCAPWeather\settings.json` and
+`WeatherStation.credentials:` entries are left untouched. Unset (every real
+run of the app), the variable adds no suffix at all.
 
 Run the suite:
 ```

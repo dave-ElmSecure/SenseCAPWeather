@@ -207,6 +207,14 @@ def _write_data_file(payload, device_eui, timestamp_ms):
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".SenseCAP.data-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            # World-readable: other daemons on the host may run as
+            # different unprivileged accounts (poller/REQUIREMENTS.md
+            # point 4). Applied to the temp file's own descriptor
+            # *before* os.replace, rather than to DATA_FILE_PATH
+            # afterwards: mkstemp creates at 0600, so chmod-ing after
+            # the rename would leave a brief window where the freshly-
+            # published file is unreadable to exactly those accounts.
+            os.fchmod(handle.fileno(), 0o644)
             json.dump(envelope, handle, indent=2)
             handle.write("\n")
         os.replace(tmp_path, DATA_FILE_PATH)
@@ -216,9 +224,6 @@ def _write_data_file(payload, device_eui, timestamp_ms):
         except OSError:
             pass
         raise
-    # World-readable: other daemons on the host may run as different
-    # unprivileged accounts (poller/REQUIREMENTS.md point 4).
-    os.chmod(DATA_FILE_PATH, 0o644)
 
 
 def _run_one_poll(cfg, logger, status_tracker, last_timestamp_ms):

@@ -40,6 +40,7 @@ public partial class DashboardView : UserControl
     private async Task RefreshAllAsync()
     {
         _refreshCts?.Cancel();
+        _refreshCts?.Dispose();
         var cts = new CancellationTokenSource();
         _refreshCts = cts;
 
@@ -125,8 +126,17 @@ public partial class DashboardView : UserControl
         }
     }
 
+    /// <summary>
+    /// Rebuilds the SenseCAP tiles. The Air Quality tile is owned by
+    /// <see cref="RefreshAirQualityAsync"/>, which runs concurrently with the
+    /// fetch feeding this method (see <see cref="RefreshAllAsync"/>) — so it's
+    /// lifted out and re-appended rather than cleared away here. Clearing it
+    /// outright made the tile appear or vanish depending purely on which of the
+    /// two fetches happened to finish first.
+    /// </summary>
     private void RenderReadings(IReadOnlyList<Reading> readings)
     {
+        var airQualityTile = TilesPanel.Children.OfType<AirQualityTileControl>().FirstOrDefault();
         TilesPanel.Children.Clear();
         foreach (var reading in readings)
         {
@@ -134,6 +144,11 @@ public partial class DashboardView : UserControl
             tile.SetReading(reading);
             tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForSenseCAP(reading.MeasurementID), reading.Label);
             TilesPanel.Children.Add(tile);
+        }
+        if (airQualityTile != null)
+        {
+            // Re-appended last, matching where AddAirQualityTile puts it.
+            TilesPanel.Children.Add(airQualityTile);
         }
 
         if (readings.Count > 0)
@@ -157,7 +172,7 @@ public partial class DashboardView : UserControl
         {
             return;
         }
-        var tile = new AirQualityTileControl { Margin = new Thickness(6), Width = 170, Tag = "AirQuality" };
+        var tile = new AirQualityTileControl { Margin = new Thickness(6), Width = 170 };
         tile.SetReading(reading);
         tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForAirQuality(position), "Air Quality");
         TilesPanel.Children.Add(tile);

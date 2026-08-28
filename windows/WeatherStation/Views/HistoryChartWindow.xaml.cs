@@ -52,6 +52,9 @@ public partial class HistoryChartWindow : Window
     /// <summary>The plotted (converted) points behind the current drawing, kept around so mouse-move can find the nearest one without recomputing.</summary>
     private readonly List<(Point Screen, HistoryPoint Point)> _plotted = [];
 
+    /// <summary>Set for the duration of <c>InitializeComponent()</c>, so the control-initialization events it raises don't run handlers that expect a fully-built window — see <see cref="Range_Checked"/>.</summary>
+    private bool _initializing = true;
+
     public HistoryChartWindow(ChartSource source, string label)
     {
         InitializeComponent();
@@ -65,16 +68,19 @@ public partial class HistoryChartWindow : Window
             _loadCts?.Cancel();
         };
         Loaded += async (_, _) => await LoadAsync(_range);
+        _initializing = false;
     }
 
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Redraw();
 
     private async void Range_Checked(object sender, RoutedEventArgs e)
     {
-        // DayRange's IsChecked="True" fires this during InitializeComponent(),
-        // before the controls further down the XAML (LoadingSpinner et al.)
-        // exist. Skip it then — the Loaded handler does the initial load.
-        if (!IsInitialized)
+        // DayRange's IsChecked="True" fires this partway through
+        // InitializeComponent(), before the controls declared further down the
+        // XAML (LoadingSpinner et al.) have been created — so LoadAsync would
+        // dereference a null field. Skip it then; the Loaded handler below does
+        // the initial load. Same guard SettingsWindow uses for the same reason.
+        if (_initializing)
         {
             return;
         }
@@ -91,6 +97,7 @@ public partial class HistoryChartWindow : Window
     private async Task LoadAsync(HistoryRange range)
     {
         _loadCts?.Cancel();
+        _loadCts?.Dispose();
         var cts = new CancellationTokenSource();
         _loadCts = cts;
 

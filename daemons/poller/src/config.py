@@ -72,14 +72,22 @@ def load_config(path=None):
                 already validated to be >= :data:`MIN_POLL_INTERVAL_SECONDS`.
 
     Raises:
-        ConfigError: If the file is missing, missing a required section/
-            key, or specifies a polling interval below the allowed
+        ConfigError: If the file is missing or unparseable, is missing a
+            required section/key, has a required credential key present
+            but blank, or specifies a polling interval below the allowed
             minimum.
     """
     resolved_path = path or config_path()
 
     parser = configparser.ConfigParser()
-    if not parser.read(resolved_path):
+    try:
+        found = parser.read(resolved_path)
+    except configparser.Error as exc:
+        # A syntactically broken file is a config problem like any other:
+        # report it as ConfigError so main() logs it and exits 1, rather
+        # than letting configparser's own exception escape as a traceback.
+        raise ConfigError(f"{resolved_path} could not be parsed: {exc}") from exc
+    if not found:
         raise ConfigError(
             f"Missing config file at {resolved_path}. Run the installer "
             "(daemons/poller/installer/install.sh), or copy "
@@ -104,6 +112,15 @@ def load_config(path=None):
         }
     except KeyError as exc:
         raise ConfigError(f"{resolved_path} is missing required key: {exc}") from exc
+
+    # A present-but-blank value (``device_eui =`` with nothing after it)
+    # parses fine but would let the daemon start and then fail every
+    # single poll with an opaque upstream error. Treat it the same way as
+    # a missing key: refuse to start, and say which key is at fault.
+    for key in ("device_eui", "api_id", "api_key"):
+        if not result[key].strip():
+            raise ConfigError(f"{resolved_path}: {key} is present but empty")
+        result[key] = result[key].strip()
 
     try:
         interval_raw = poller["poll_interval_seconds"]

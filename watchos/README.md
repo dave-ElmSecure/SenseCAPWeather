@@ -139,7 +139,7 @@ already-onboarded iPhone app pushes its credentials to the watch over
 **WatchConnectivity**:
 
 - `ios/WeatherStation/Connectivity/WatchConnectivityManager.swift` (new,
-  iOS-only — not part of the "byte-for-byte identical" set of files shared
+  iOS-only — not part of the set of files shared essentially unchanged
   with `macos/`) activates a `WCSession` and calls
   `sync(credentials:)`/`updateApplicationContext` whenever `CredentialsStore`'s
   credentials change — wired up in `WeatherStationApp.swift` via

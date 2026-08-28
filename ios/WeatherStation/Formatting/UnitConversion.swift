@@ -196,20 +196,22 @@ enum ReadingFormatter {
     }
 
     /// Trims to a sane number of decimals without dropping meaningful
-    /// precision (mirrors Python's f"{value:g}" used throughout the web app).
+    /// precision, matching Python's `f"{value:g}"` used throughout the web
+    /// app exactly, so one reading renders identically in both places.
+    ///
+    /// `%g` is the same formatter Python's `:g` is specified in terms of, so
+    /// deferring to it is the match rather than an approximation of one. An
+    /// earlier version of this hand-rolled "whole number, else 2 decimal
+    /// places" instead, which quietly disagreed with the web dashboard in
+    /// both directions: it truncated a 0.254 mm rainfall reading to "0.25",
+    /// and rendered 12345.678 as "12345.68" where the web showed "12345.7".
     ///
     /// - Parameter value: The numeric value to format.
-    /// - Returns: `value` as a plain integer string if it's a whole number
-    ///   (and small enough to represent exactly), otherwise formatted to 2
-    ///   decimal places with trailing zeros (and a trailing decimal point)
-    ///   trimmed.
+    /// - Returns: `value` rendered to 6 significant digits, with
+    ///   insignificant trailing zeros (and a trailing decimal point) removed
+    ///   — switching to exponential notation at the same thresholds `%g`
+    ///   itself uses (exponent < -4, or >= 6).
     static func formatValue(_ value: Double) -> String {
-        if value == value.rounded() && abs(value) < 1e15 {
-            return String(Int(value))
-        }
-        var text = String(format: "%.2f", value)
-        while text.hasSuffix("0") { text.removeLast() }
-        if text.hasSuffix(".") { text.removeLast() }
-        return text
+        String(format: "%g", value)
     }
 }

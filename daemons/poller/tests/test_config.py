@@ -1,7 +1,7 @@
 """Tests for daemons/poller/src/config.py.
 
-Covers load_config()'s missing-file/missing-section/missing-key
-validation, the minimum poll-interval enforcement (below/at the
+Covers load_config()'s missing-file/unparseable-file/missing-section/
+missing-key/blank-key validation, the minimum poll-interval enforcement (below/at the
 boundary), the happy path's returned keys and host-default/
 trailing-slash handling, and config_path()'s environment-variable
 override.
@@ -51,6 +51,22 @@ class LoadConfigTests(unittest.TestCase):
         path = self._write_ini(
             "[sensecap]\napi_id = x\n[poller]\npoll_interval_seconds = 360\n"
         )
+        with self.assertRaises(config.ConfigError):
+            config.load_config(path)
+
+    def test_blank_required_sensecap_key_raises(self):
+        """A required credential key that is present but blank must raise ConfigError naming that key, rather than starting a daemon that fails every poll."""
+        path = self._write_ini(
+            "[sensecap]\napi_id = x\napi_key = y\ndevice_eui =\n"
+            "[poller]\npoll_interval_seconds = 360\n"
+        )
+        with self.assertRaises(config.ConfigError) as ctx:
+            config.load_config(path)
+        self.assertIn("device_eui", str(ctx.exception))
+
+    def test_unparseable_file_raises_config_error(self):
+        """A syntactically broken config file must surface as ConfigError, not configparser's own exception type."""
+        path = self._write_ini("this is not an ini file at all\n")
         with self.assertRaises(config.ConfigError):
             config.load_config(path)
 

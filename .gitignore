@@ -8,6 +8,7 @@ macos/.DS_Store
 watchos/.DS_Store
 windows/**/bin/
 windows/**/obj/
+windows/**/TestResults/
 windows/.vs/
 
 .fake

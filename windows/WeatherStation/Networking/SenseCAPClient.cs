@@ -400,8 +400,23 @@ public sealed class SenseCAPClient
     }
 }
 
-/// <summary>The default, process-wide <see cref="HttpClient"/> every real (non-test) networking client in this app uses.</summary>
+/// <summary>
+/// The default, process-wide <see cref="HttpClient"/> every real (non-test)
+/// networking client in this app uses.
+///
+/// Built over a <see cref="SocketsHttpHandler"/> with a bounded
+/// <see cref="SocketsHttpHandler.PooledConnectionLifetime"/> rather than the
+/// parameterless <c>new HttpClient()</c>: a single long-lived HttpClient keeps
+/// its pooled connections open indefinitely and so never re-resolves DNS. That
+/// is invisible in a short-lived process, but this is a desktop app a user can
+/// leave running for days — long enough for one of the hosts it talks to
+/// (SenseCAP, api.weather.gov, Open-Meteo) to move behind a new address while
+/// the app keeps dialing the old one.
+/// </summary>
 internal static class SharedHttpClient
 {
-    public static readonly HttpClient Instance = new();
+    public static readonly HttpClient Instance = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    });
 }

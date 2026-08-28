@@ -4,8 +4,10 @@ Covers the on-disk cache's read/write round trip, staleness expiry, the
 freshness_ms=None "don't cache" case, cache-key isolation between different
 query params, None-valued params being excluded from the cache key, and
 graceful degradation on a corrupt cache file or an unwritable cache
-directory.
+directory, plus _sweep()'s disk-space ceiling (aged-out entries and
+orphaned temp files removed, entries within the ceiling kept).
 """
+import os
 import tempfile
 import time
 import unittest
@@ -26,6 +28,39 @@ class CacheTests(unittest.TestCase):
         patcher = mock.patch.object(cache, "CACHE_DIR", self._tmpdir.name)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def test_sweep_removes_files_older_than_the_ceiling(self):
+        """A cache file whose mtime is past SWEEP_MAX_AGE_SECONDS must be deleted, so the directory can't grow without bound."""
+        cache.write("ep", {"a": "1"}, 200, b"body", freshness_ms=round(time.time() * 1000), max_age_ms=60000)
+        stale = os.path.join(cache.CACHE_DIR, "deadbeef.json")
+        with open(stale, "w", encoding="utf-8") as f:
+            f.write("{}")
+        old = time.time() - cache.SWEEP_MAX_AGE_SECONDS - 60
+        os.utime(stale, (old, old))
+
+        cache.write("ep", {"a": "2"}, 200, b"body", freshness_ms=round(time.time() * 1000), max_age_ms=60000)
+        self.assertFalse(os.path.exists(stale))
+
+    def test_sweep_keeps_files_within_the_ceiling(self):
+        """A recently-written entry must survive a sweep triggered by a later write, even once its own max_age_ms has expired."""
+        cache.write("ep", {"a": "1"}, 200, b"body", freshness_ms=round(time.time() * 1000), max_age_ms=1)
+        kept = cache._cache_path("ep", {"a": "1"})
+        self.assertTrue(os.path.exists(kept))
+
+        cache.write("ep", {"a": "2"}, 200, b"body", freshness_ms=round(time.time() * 1000), max_age_ms=60000)
+        self.assertTrue(os.path.exists(kept))
+
+    def test_sweep_removes_orphaned_temp_files(self):
+        """A "*.tmp" file left behind by a CGI process that died mid-write must be cleaned up once it ages past the ceiling."""
+        orphan = os.path.join(cache.CACHE_DIR, "abc123.json.999.tmp")
+        os.makedirs(cache.CACHE_DIR, exist_ok=True)
+        with open(orphan, "w", encoding="utf-8") as f:
+            f.write("partial")
+        old = time.time() - cache.SWEEP_MAX_AGE_SECONDS - 60
+        os.utime(orphan, (old, old))
+
+        cache.write("ep", {"a": "1"}, 200, b"body", freshness_ms=round(time.time() * 1000), max_age_ms=60000)
+        self.assertFalse(os.path.exists(orphan))
 
     def test_miss_when_nothing_written(self):
         """Reading a key that was never written must return None."""

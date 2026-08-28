@@ -97,7 +97,8 @@ final class UnitPreferenceTests: XCTestCase {
 
 /// Tests for ReadingFormatter (Formatting/UnitConversion.swift):
 /// displayString()'s per-measurement formatting, chartValue()'s
-/// converted-value-plus-unit output, and formatValue()'s decimal trimming.
+/// converted-value-plus-unit output, and formatValue()'s agreement with
+/// the web dashboard's own Python "%g" formatting.
 /// All parameterized by the caller's UnitPreferences (Settings menu).
 final class ReadingFormatterTests: XCTestCase {
     /// Air Temperature must render in whichever TemperatureUnit is selected.
@@ -179,5 +180,33 @@ final class ReadingFormatterTests: XCTestCase {
     /// formatValue() must handle negative whole numbers correctly (-5.0 -> "-5").
     func testFormatValueHandlesNegativeNumbers() {
         XCTAssertEqual(ReadingFormatter.formatValue(-5.0), "-5")
+    }
+
+    /// formatValue() must agree with Python's f"{value:g}" — the web
+    /// dashboard's formatter (_weather_readings.py's format_value) — so one
+    /// reading renders identically in both places. Every expectation below is
+    /// the literal output of the corresponding Python f-string; the first two
+    /// are cases an earlier "2 decimal places" implementation got wrong in
+    /// opposite directions.
+    func testFormatValueMatchesPythonGeneralFormat() {
+        XCTAssertEqual(ReadingFormatter.formatValue(0.254), "0.254")
+        XCTAssertEqual(ReadingFormatter.formatValue(12345.678), "12345.7")
+        XCTAssertEqual(ReadingFormatter.formatValue(0.123456789), "0.123457")
+        XCTAssertEqual(ReadingFormatter.formatValue(1013.25), "1013.25")
+        XCTAssertEqual(ReadingFormatter.formatValue(120000.0), "120000")
+        XCTAssertEqual(ReadingFormatter.formatValue(0.0), "0")
+    }
+
+    /// formatValue() must switch to exponential notation at the same
+    /// thresholds %g does (exponent < -4, or >= 6), including the carry case
+    /// where rounding to 6 significant digits pushes a value up into the next
+    /// exponent.
+    func testFormatValueUsesExponentialNotationAtTheSameThresholdsAsPython() {
+        XCTAssertEqual(ReadingFormatter.formatValue(1_000_000.0), "1e+06")
+        XCTAssertEqual(ReadingFormatter.formatValue(1_234_567.0), "1.23457e+06")
+        XCTAssertEqual(ReadingFormatter.formatValue(999_999.4), "999999")
+        XCTAssertEqual(ReadingFormatter.formatValue(999_999.6), "1e+06")
+        XCTAssertEqual(ReadingFormatter.formatValue(0.0001), "0.0001")
+        XCTAssertEqual(ReadingFormatter.formatValue(0.00001), "1e-05")
     }
 }

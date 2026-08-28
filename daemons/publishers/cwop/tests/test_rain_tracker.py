@@ -7,9 +7,12 @@ totals, the trailing-24-hour window actually sliding (old increments
 drop out, the since-midnight reset doesn't affect it), and that state
 (including the log backing the 24-hour window) persists across separate
 RainAccumulationTracker instances pointed at the same state file
-(simulating a daemon restart).
+(simulating a daemon restart), and that re-folding an already-seen
+reading timestamp (what a failed publish's retry does) is a no-op both
+within one process and across a restart.
 """
 import datetime
+import json
 import os
 import tempfile
 import unittest
@@ -48,6 +51,30 @@ class RainAccumulationTrackerTests(unittest.TestCase):
         """With no prior state, the very first update() must return (0.0, 0.0) rather than the raw counter value."""
         tracker = self._tracker()
         self.assertEqual(tracker.update(143.2, _DAY1_MS), (0.0, 0.0))
+
+    def test_repeated_reading_timestamp_is_idempotent(self):
+        """Re-folding the same reading (what a failed publish's retry does) must return identical totals and not grow the increment log."""
+        tracker = self._tracker()
+        tracker.update(100.0, _DAY1_MS)
+        first = tracker.update(102.5, _DAY1_MS + 1000)
+
+        for _ in range(3):
+            self.assertEqual(tracker.update(102.5, _DAY1_MS + 1000), first)
+
+        with open(self._state_path, encoding="utf-8") as handle:
+            state = json.load(handle)
+        # One entry for the seeding reading's own zero delta, one for the
+        # 2.5mm increment — the three replays above must add nothing.
+        self.assertEqual(len(state["recent_deltas_mm"]), 1)
+
+    def test_repeated_reading_is_idempotent_across_restarts(self):
+        """A replay after a daemon restart must be recognized too, since the last-folded timestamp is persisted alongside the totals."""
+        first_tracker = self._tracker()
+        first_tracker.update(100.0, _DAY1_MS)
+        expected = first_tracker.update(102.5, _DAY1_MS + 1000)
+
+        reloaded = self._tracker()
+        self.assertEqual(reloaded.update(102.5, _DAY1_MS + 1000), expected)
 
     def test_same_day_accumulation_sums_deltas_for_both_totals(self):
         """Successive same-day readings must sum only the (non-negative) increments between them, for both totals."""

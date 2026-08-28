@@ -93,10 +93,15 @@ def _format_latitude(latitude):
         str: Exactly 8 characters, e.g. ``4903.50N`` for 49.0583...°N.
     """
     hemisphere = "N" if latitude >= 0 else "S"
-    degrees_total = abs(latitude)
-    degrees = int(degrees_total)
-    minutes = (degrees_total - degrees) * 60
-    return f"{degrees:02d}{minutes:05.2f}{hemisphere}"
+    # Round to whole hundredths of a minute *first*, then split into
+    # degrees/minutes — splitting first and rounding the minutes
+    # afterwards lets a value just under a whole degree (49.9999833, say)
+    # round its minutes up to "60.00" and emit "4960.00N", which is not a
+    # valid APRS coordinate (minutes must be < 60). divmod carries that
+    # rounded-up minute into the degrees field instead.
+    total_minutes = round(abs(latitude) * 60, 2)
+    degrees, minutes = divmod(total_minutes, 60)
+    return f"{int(degrees):02d}{minutes:05.2f}{hemisphere}"
 
 
 def _format_longitude(longitude):
@@ -110,10 +115,12 @@ def _format_longitude(longitude):
         str: Exactly 9 characters, e.g. ``07201.75W`` for -72.029...°.
     """
     hemisphere = "E" if longitude >= 0 else "W"
-    degrees_total = abs(longitude)
-    degrees = int(degrees_total)
-    minutes = (degrees_total - degrees) * 60
-    return f"{degrees:03d}{minutes:05.2f}{hemisphere}"
+    # Rounded to hundredths of a minute before the degrees/minutes split,
+    # for the same "minutes must never format as 60.00" reason spelled out
+    # in _format_latitude() above.
+    total_minutes = round(abs(longitude) * 60, 2)
+    degrees, minutes = divmod(total_minutes, 60)
+    return f"{int(degrees):03d}{minutes:05.2f}{hemisphere}"
 
 
 def _format_unsigned(value, width):

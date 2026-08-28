@@ -39,7 +39,10 @@ def format_time(iso_time, tz_name):
         local_dt = dt.astimezone(ZoneInfo(tz_name))
     except Exception:  # unknown tz name; fall back to UTC rather than failing the page
         local_dt = dt.astimezone(datetime.timezone.utc)
-    return local_dt.strftime("%b %-d, %Y %H:%M:%S %Z")
+    # %-d (no-pad day) is a glibc/BSD strftime extension the Windows CRT
+    # rejects outright with "Invalid format string"; interpolating the day
+    # ourselves keeps the output byte-identical on every platform.
+    return local_dt.strftime(f"%b {local_dt.day}, %Y %H:%M:%S %Z")
 
 
 def parse_iso_to_epoch_ms(iso_time):

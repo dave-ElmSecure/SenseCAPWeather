@@ -17,6 +17,54 @@ import time
 # rather than hardcoded, so it works regardless of the CGI process's cwd.
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cache")
 
+# How long an entry file is kept on disk before _sweep() deletes it,
+# regardless of its own max_age_ms. This is a disk-space ceiling, not a
+# correctness mechanism — read() already refuses to serve anything past
+# its own freshness window, so an entry lingering here between expiring
+# and being swept is never served. Deliberately far longer than the
+# longest max_age_ms any caller passes (24h, for the device position/name
+# lookup), so a still-useful entry is never swept out from under a live
+# request. Uses file mtime rather than re-parsing every entry's JSON, so
+# the sweep stays a cheap stat() per file.
+SWEEP_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+
+
+def _sweep(now):
+    """Delete cache files that have aged past `SWEEP_MAX_AGE_SECONDS`.
+
+    Without this, every distinct (endpoint, query) combination ever
+    requested would leave a file behind forever — each new unit-preference
+    combination on the dashboard, each device EUI ever queried — since
+    entries are only ever overwritten in place, never removed. Also clears
+    orphaned "*.tmp" files, which write() leaves behind if a CGI process
+    dies between creating one and renaming it into place.
+
+    Args:
+        now: current epoch time in seconds, passed in rather than read
+            here so the caller's single time.time() call covers both the
+            entry it's writing and this sweep.
+
+    Returns:
+        None. Best-effort, like write() itself: any failure to list the
+        directory or unlink a file is ignored rather than propagated, so a
+        sweep problem can never fail the request that triggered it.
+    """
+    try:
+        names = os.listdir(CACHE_DIR)
+    except OSError:
+        return
+    for name in names:
+        if not (name.endswith(".json") or name.endswith(".tmp")):
+            continue
+        path = os.path.join(CACHE_DIR, name)
+        try:
+            if now - os.path.getmtime(path) > SWEEP_MAX_AGE_SECONDS:
+                os.remove(path)
+        except OSError:
+            # Already gone (a concurrent CGI process swept it first), or
+            # not ours to remove — either way, nothing to do.
+            continue
+
 
 def _cache_path(endpoint, query):
     """Compute the on-disk file path for one (endpoint, query) cache entry.
@@ -106,6 +154,11 @@ def write(endpoint, query, status, body_bytes, freshness_ms, max_age_ms):
         return
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
+        # Piggyback the sweep on writes rather than reads: writes are the
+        # only thing that can grow the directory, and they are already the
+        # slower, less frequent path (a read that hits stays a single
+        # open()).
+        _sweep(time.time())
         path = _cache_path(endpoint, query)
         entry = {
             "status": status,

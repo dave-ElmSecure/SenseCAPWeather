@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WeatherStation.Formatting;
 
@@ -140,7 +141,8 @@ public sealed class UnitPreferenceTests
 /// <summary>
 /// Tests for ReadingFormatter (Formatting/UnitPreferences.cs):
 /// DisplayString()'s per-measurement formatting, ChartValue()'s
-/// converted-value-plus-unit output, and FormatValue()'s decimal trimming.
+/// converted-value-plus-unit output, and FormatValue()'s agreement with the
+/// web dashboard's own Python "%g" formatting.
 /// All parameterized by the caller's UnitPreferences (Settings screen).
 /// </summary>
 [TestClass]
@@ -241,5 +243,57 @@ public sealed class ReadingFormatterTests
     public void FormatValueHandlesNegativeNumbers()
     {
         Assert.AreEqual("-5", ReadingFormatter.FormatValue(-5.0));
+    }
+
+    /// <summary>
+    /// FormatValue() must agree with Python's f"{value:g}" — the web
+    /// dashboard's formatter (_weather_readings.py's format_value) — so one
+    /// reading renders identically in both places. Every expectation below is
+    /// the literal output of the corresponding Python f-string; the first two
+    /// are cases an earlier "2 decimal places" implementation got wrong in
+    /// opposite directions.
+    /// </summary>
+    [TestMethod]
+    public void FormatValueMatchesPythonGeneralFormat()
+    {
+        Assert.AreEqual("0.254", ReadingFormatter.FormatValue(0.254));
+        Assert.AreEqual("12345.7", ReadingFormatter.FormatValue(12345.678));
+        Assert.AreEqual("0.123457", ReadingFormatter.FormatValue(0.123456789));
+        Assert.AreEqual("1013.25", ReadingFormatter.FormatValue(1013.25));
+        Assert.AreEqual("120000", ReadingFormatter.FormatValue(120000.0));
+        Assert.AreEqual("0", ReadingFormatter.FormatValue(0.0));
+    }
+
+    /// <summary>
+    /// FormatValue() must switch to exponential notation at the same
+    /// thresholds %g does (exponent &lt; -4, or &gt;= 6), including the carry
+    /// case where rounding to 6 significant digits pushes a value up into the
+    /// next exponent.
+    /// </summary>
+    [TestMethod]
+    public void FormatValueUsesExponentialNotationAtTheSameThresholdsAsPython()
+    {
+        Assert.AreEqual("1e+06", ReadingFormatter.FormatValue(1000000.0));
+        Assert.AreEqual("1.23457e+06", ReadingFormatter.FormatValue(1234567.0));
+        Assert.AreEqual("999999", ReadingFormatter.FormatValue(999999.4));
+        Assert.AreEqual("1e+06", ReadingFormatter.FormatValue(999999.6));
+        Assert.AreEqual("0.0001", ReadingFormatter.FormatValue(0.0001));
+        Assert.AreEqual("1e-05", ReadingFormatter.FormatValue(0.00001));
+    }
+
+    /// <summary>FormatValue() must use "." as the decimal separator regardless of the machine's locale, matching the web dashboard's own invariant output.</summary>
+    [TestMethod]
+    public void FormatValueIsCultureInvariant()
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            Assert.AreEqual("1.23", ReadingFormatter.FormatValue(1.23));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

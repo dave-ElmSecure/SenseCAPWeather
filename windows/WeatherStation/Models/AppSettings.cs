@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using WeatherStation.Formatting;
 
 namespace WeatherStation.Models;
@@ -29,7 +30,20 @@ public sealed class AppSettings : INotifyPropertyChanged
     // file" every launch.
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SenseCAPWeather", "settings.json");
+        $"SenseCAPWeather{StorageScope.Suffix}", "settings.json");
+
+    /// <summary>
+    /// Enums are written as their names, not their underlying integers.
+    /// System.Text.Json's default is the integer, which would silently
+    /// reinterpret every saved preference the moment a case is inserted
+    /// anywhere but the end of <see cref="AppTheme"/>/<see cref="TemperatureUnit"/>/
+    /// <see cref="PressureUnit"/>/<see cref="SpeedUnit"/> — a user's "Knots"
+    /// quietly becoming "Mph" on upgrade. Names survive reordering.
+    /// </summary>
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     /// <summary>The process-wide settings instance every view binds to.</summary>
     public static AppSettings Instance { get; } = Load();
@@ -94,7 +108,7 @@ public sealed class AppSettings : INotifyPropertyChanged
             if (File.Exists(FilePath))
             {
                 var json = File.ReadAllText(FilePath);
-                var stored = JsonSerializer.Deserialize<StoredSettings>(json);
+                var stored = JsonSerializer.Deserialize<StoredSettings>(json, SerializerOptions);
                 if (stored != null)
                 {
                     settings._deviceEUI = stored.DeviceEUI;
@@ -137,7 +151,14 @@ public sealed class AppSettings : INotifyPropertyChanged
                 Directory.CreateDirectory(directory);
             }
             var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(stored));
+            // Written to a sibling temp file and moved into place, so an
+            // interrupted write (a crash, a power loss) leaves the previous
+            // settings intact rather than a truncated file that Load() would
+            // silently fall back to defaults on. Same atomic-write shape the
+            // poller/publishers and apache/cgi-bin/_cache.py already use.
+            var tempPath = FilePath + ".tmp";
+            File.WriteAllText(tempPath, JsonSerializer.Serialize(stored, SerializerOptions));
+            File.Move(tempPath, FilePath, overwrite: true);
         }
         catch
         {

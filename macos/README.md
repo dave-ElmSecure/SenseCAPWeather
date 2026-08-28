@@ -21,10 +21,15 @@ This isn't a from-scratch design — nearly every file here started as a copy
 of its `ios/WeatherStation/` counterpart, the same "duplicate rather than
 share" approach the iOS app itself took relative to the Apache/Python
 backend (see the root CLAUDE.md). `Models/`, `Networking/`, and
-`Formatting/` are **byte-for-byte identical** to iOS (Foundation-only, no
-UIKit/AppKit dependency, so nothing needed to change), and most of `Views/`
-is close to identical too. The handful of real differences, all forced by
-APIs that simply don't exist on macOS:
+`Formatting/` are **identical to iOS apart from three deliberate one-line
+differences** (Foundation-only, no UIKit/AppKit dependency, so almost
+nothing needed to change): `Networking/NWSClient.swift`'s `User-Agent`
+string identifies this app as `-macOS/1.0` rather than `-iOS/1.0`, and
+`Models/Credentials.swift`/`Models/Measurement.swift` each say "an Apple
+platform"/"Apple platforms" where iOS's copy says "iOS" in a doc comment.
+Nothing else in those three directories differs, and most of `Views/` is
+close to identical too. The handful of real differences, all forced by APIs
+that simply don't exist on macOS:
 
 - **`HomeView`**: iOS uses a swipeable `TabView(.page)` — `PageTabViewStyle`
   doesn't exist on macOS (there's no swipe-between-screens gesture on a
@@ -157,7 +162,8 @@ preferences" section for the full story. `Formatting/UnitPreferences.swift`,
 `UnitConversion.swift`, `Models/Reading.swift`, `Models/Forecast.swift`
 (including `ForecastUnitConversion`, used by the forecast cards too), and
 `Networking/SenseCAPClient.swift` are byte-for-byte identical with iOS's
-copies (same as every other file in those directories); `Views/SettingsView.swift`
+copies (as is every other file in those directories bar the three noted
+under "Relationship to the iOS app" above); `Views/SettingsView.swift`
 mirrors iOS's own (see "Settings screen" above) rather than
 `DashboardView.swift` carrying the pickers itself. No `WatchConnectivityManager`
 here to push preferences anywhere — macOS has no paired watch (see
@@ -169,7 +175,8 @@ doc comment).
 `WeatherStationTests/` mirrors `ios/WeatherStationTests/` almost exactly —
 same layout, same `MockURLProtocol`-backed networking tests — since the
 underlying `Models`/`Networking`/`Formatting` code it exercises is itself
-byte-for-byte identical to iOS's (see "Relationship to the iOS app" above).
+identical to iOS's bar three one-line differences (see "Relationship to the
+iOS app" above).
 There's no `WatchConnectivityManagerTests` here (macOS has no `Connectivity/`
 directory — see [ios/README.md](../ios/README.md)'s "Apple Watch companion").
 

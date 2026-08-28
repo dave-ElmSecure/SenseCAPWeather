@@ -33,6 +33,11 @@ class FormatLatitudeTests(unittest.TestCase):
         """The formatted latitude must always be exactly 8 characters, per APRS's fixed-width position format."""
         self.assertEqual(len(aprs_client._format_latitude(5.25)), 8)
 
+    def test_minutes_rounding_up_carries_into_degrees(self):
+        """A latitude just under a whole degree must carry into the degrees field, never format its minutes as an invalid "60.00"."""
+        self.assertEqual(aprs_client._format_latitude(33.999999), "3400.00N")
+        self.assertEqual(aprs_client._format_latitude(-49.9999999), "5000.00S")
+
 
 class FormatLongitudeTests(unittest.TestCase):
     """Unit tests for aprs_client._format_longitude()."""
@@ -48,6 +53,11 @@ class FormatLongitudeTests(unittest.TestCase):
     def test_result_is_exactly_9_characters(self):
         """The formatted longitude must always be exactly 9 characters, per APRS's fixed-width position format."""
         self.assertEqual(len(aprs_client._format_longitude(5.25)), 9)
+
+    def test_minutes_rounding_up_carries_into_degrees(self):
+        """A longitude just under a whole degree must carry into the degrees field, never format its minutes as an invalid "60.00"."""
+        self.assertEqual(aprs_client._format_longitude(-122.9999999), "12300.00W")
+        self.assertEqual(aprs_client._format_longitude(179.9999999), "18000.00E")
 
 
 class FormatUnsignedTests(unittest.TestCase):

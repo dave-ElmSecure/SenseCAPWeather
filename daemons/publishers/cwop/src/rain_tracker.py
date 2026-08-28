@@ -53,6 +53,17 @@ it at once:
       own docstring companion, ``unit_conversion.py``, for why).
     * Both totals are always clamped to be non-negative before they are
       returned.
+    * Calling :meth:`~RainAccumulationTracker.update` twice for the *same*
+      reading timestamp is a no-op the second time: it returns the totals
+      already on file without folding anything in again. ``publisher.py``
+      needs both totals in order to *build* the packet it is about to
+      send, so it has to call this before the APRS-IS send rather than
+      after a confirmed one — and it deliberately leaves its
+      last-published marker untouched when that send fails, so a failed
+      publish replays the identical reading through here on the next
+      check. Recognizing the repeat keeps a run of failed publishes from
+      appending an unbounded run of zero-valued entries to the increment
+      log.
 
 Historical note: this daemon used to map ``4213`` straight to ``P`` with
 no day-scoping at all, and never emitted ``p`` in the first place (there
@@ -61,7 +72,8 @@ window on its own). Deriving both from the same tracked increment log
 fixes the former and enables the latter.
 
 State (today's running total and which local day it belongs to, the last
-raw counter value seen, and the pruned log of recent increments) is
+raw counter value seen, the timestamp of the last reading folded in, and
+the pruned log of recent increments) is
 persisted to a small JSON file on every update and reloaded when a new
 :class:`RainAccumulationTracker` is constructed, so a daemon restart (a
 reboot, a crash, or simply ``systemctl restart``/a fresh ``install.sh``
@@ -144,7 +156,8 @@ class RainAccumulationTracker:
         Returns:
             dict | None: ``{"local_date": str, "daily_total_mm": float,
             "last_raw_mm": float, "recent_deltas_mm": list[tuple[int,
-            float]]}`` recovered from a valid state file, or ``None`` if
+            float]], "last_timestamp_ms": int | None}`` recovered from a
+            valid state file, or ``None`` if
             the file doesn't exist yet or can't be parsed as that shape —
             both cases are treated as "no prior state known" rather than
             an error (a first run, or a corrupted/foreign file, both just
@@ -163,6 +176,15 @@ class RainAccumulationTracker:
                 "daily_total_mm": float(state["daily_total_mm"]),
                 "last_raw_mm": float(state["last_raw_mm"]),
                 "recent_deltas_mm": recent_deltas,
+                # Absent from state files written before update() became
+                # idempotent; None just means "no reading processed yet
+                # that we can recognize a repeat of", which costs at most
+                # one redundant zero-delta entry after an upgrade.
+                "last_timestamp_ms": (
+                    int(state["last_timestamp_ms"])
+                    if state.get("last_timestamp_ms") is not None
+                    else None
+                ),
             }
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             return None
@@ -187,6 +209,7 @@ class RainAccumulationTracker:
             # JSON has no tuple type — round-trips as a list of 2-element
             # lists, reconstructed back into tuples by _load().
             "recent_deltas_mm": [list(entry) for entry in self._state["recent_deltas_mm"]],
+            "last_timestamp_ms": self._state["last_timestamp_ms"],
         }
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -216,7 +239,9 @@ class RainAccumulationTracker:
                 time (epoch milliseconds). Used to decide whether a
                 local-day rollover has happened since the last update, as
                 the reference point the trailing-24-hour window is
-                measured back from, and persisted alongside both totals.
+                measured back from, to recognize a reading that has
+                already been folded in (see the module docstring on
+                repeated calls), and persisted alongside both totals.
 
         Returns:
             tuple[float, float]: ``(since_midnight_mm, last_24h_mm)`` —
@@ -239,9 +264,26 @@ class RainAccumulationTracker:
                 "daily_total_mm": 0.0,
                 "last_raw_mm": raw_accumulation_mm,
                 "recent_deltas_mm": [],
+                "last_timestamp_ms": reading_timestamp_ms,
             }
             self._save()
             return 0.0, 0.0
+
+        if self._state["last_timestamp_ms"] == reading_timestamp_ms:
+            # This exact reading has already been folded in. publisher.py
+            # calls this before attempting the APRS-IS send, and leaves
+            # its last-published marker untouched when that send fails —
+            # so a failed publish means the very same reading comes back
+            # through here on the next check. Recompute both totals from
+            # the state already on file and return them unchanged, rather
+            # than appending another (zero-delta) entry to the increment
+            # log on every retry.
+            cutoff_ms = reading_timestamp_ms - _TWENTY_FOUR_HOURS_MS
+            replayed_24h_mm = max(
+                0.0,
+                sum(mm for ts, mm in self._state["recent_deltas_mm"] if ts > cutoff_ms),
+            )
+            return self._state["daily_total_mm"], replayed_24h_mm
 
         if self._state["local_date"] != reading_local_date:
             # Local midnight has passed since the last update: yesterday's
@@ -272,6 +314,7 @@ class RainAccumulationTracker:
         # that always holding as this function evolves.
         self._state["daily_total_mm"] = max(0.0, self._state["daily_total_mm"] + delta_mm)
         self._state["last_raw_mm"] = raw_accumulation_mm
+        self._state["last_timestamp_ms"] = reading_timestamp_ms
 
         # Record this increment for the trailing-24-hour total, then prune
         # anything that has aged out of the window as measured back from

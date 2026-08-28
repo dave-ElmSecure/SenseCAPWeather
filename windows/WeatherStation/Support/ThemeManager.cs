@@ -80,10 +80,17 @@ public static class ThemeManager
             };
             SystemEvents.UserPreferenceChanged += (_, e) =>
             {
-                if (e.Category == UserPreferenceCategory.General && AppSettings.Instance.Theme == AppTheme.System)
+                if (e.Category != UserPreferenceCategory.General || AppSettings.Instance.Theme != AppTheme.System)
                 {
-                    Apply();
+                    return;
                 }
+                // SystemEvents raises on its own dedicated thread, not the UI
+                // thread. Apply() writes Application.Current.Resources, which
+                // is not thread-safe and throws "The calling thread cannot
+                // access this object because a different thread owns it" when
+                // touched from anywhere else — so the hop to the dispatcher is
+                // required, not merely tidy.
+                Application.Current?.Dispatcher.Invoke(Apply);
             };
         }
     }
