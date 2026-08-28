@@ -16,6 +16,9 @@ indicator/managed_components/
 indicator/dependencies.lock
 indicator/sdkconfig
 indicator/sdkconfig.old
+daemons/poller/installer/poller.ini
+daemons/publishers/cwop/installer/cwop_publisher.ini
+daemons/publishers/weather_underground/installer/wu_publisher.ini
 daemons/poller/config.ini
 daemons/publishers/weather_underground/installer/config.ini
 daemons/publishers/weather_underground/config.ini
