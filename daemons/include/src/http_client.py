@@ -12,7 +12,62 @@ does all three in one call so individual daemons don't reimplement (or
 subtly diverge on) that plumbing.
 """
 import urllib.error
+import urllib.parse
 import urllib.request
+
+
+#: Query-parameter names whose values are secrets and must never reach a
+#: log file. Matched case-insensitively, so Weather Underground's
+#: ``PASSWORD`` and a lowercase ``password`` are both covered.
+_SECRET_QUERY_PARAMS = frozenset({"password", "passwd", "pass"})
+
+#: What a redacted value is replaced with in logged URLs — a fixed-width
+#: mask, deliberately not the secret's real length, so the log doesn't
+#: leak how long the credential is.
+_REDACTION = "*" * 8
+
+
+def redact_url(url):
+    """Returns `url` with any secret query-parameter values masked.
+
+    daemons/REQUIREMENTS.md requires that every URL request be logged,
+    but the Weather Underground PWS Upload Protocol carries the station
+    key in a ``PASSWORD`` query parameter (see
+    ``wunderground_client.build_request``), so logging the URL verbatim
+    writes that credential in cleartext into every log line and into the
+    rotated daily files. Masking it here — in the one place every daemon
+    funnels its request logging through — keeps the requirement
+    satisfied (the URL and its parameters are still logged) without the
+    log becoming a place credentials are stored.
+
+    Args:
+        url (str): The full request URL, as taken from
+            ``urllib.request.Request.full_url``.
+
+    Returns:
+        str: The same URL with the value of every query parameter named
+        in :data:`_SECRET_QUERY_PARAMS` replaced by :data:`_REDACTION`.
+        A URL with no query string, or none of those parameters, is
+        returned unchanged.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if not parts.query:
+        return url
+    # keep_blank_values so a valueless parameter survives the round-trip
+    # rather than being silently dropped from the logged URL.
+    pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    if not any(name.lower() in _SECRET_QUERY_PARAMS for name, _ in pairs):
+        return url
+    redacted = [
+        (name, _REDACTION if name.lower() in _SECRET_QUERY_PARAMS else value)
+        for name, value in pairs
+    ]
+    # safe="*" keeps the mask readable as literal asterisks in the log
+    # rather than percent-encoding it to "%2A%2A...". This URL is only
+    # ever logged, never sent, so the encoding only has to be legible.
+    return urllib.parse.urlunsplit(
+        parts._replace(query=urllib.parse.urlencode(redacted, safe="*"))
+    )
 
 
 class RequestFailed(Exception):
@@ -78,6 +133,9 @@ def logged_request(request, description, logger, status_tracker=None, timeout=15
             it gets logged.
     """
     url = request.full_url
+    # Everything below logs or status-tracks `logged_url`, never `url` —
+    # see redact_url() for why the raw URL must not reach a log file.
+    logged_url = redact_url(url)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             status = response.status
@@ -88,13 +146,13 @@ def logged_request(request, description, logger, status_tracker=None, timeout=15
         status = exc.code
         body = exc.read()
     except urllib.error.URLError as exc:
-        reason = f"Could not reach {url}: {exc.reason}"
+        reason = f"Could not reach {logged_url}: {exc.reason}"
         logger.failure(f"{description}: {reason}")
         if status_tracker is not None:
             status_tracker.record_request_result(False, error_detail=reason)
         raise RequestFailed(reason) from exc
     except TimeoutError as exc:
-        reason = f"Timed out waiting for {url}"
+        reason = f"Timed out waiting for {logged_url}"
         logger.failure(f"{description}: {reason}")
         if status_tracker is not None:
             status_tracker.record_request_result(False, error_detail=reason)
@@ -102,11 +160,11 @@ def logged_request(request, description, logger, status_tracker=None, timeout=15
 
     ok = 200 <= status < 300
     if ok:
-        logger.success(f"{description}: {request.get_method()} {url} -> HTTP {status}")
+        logger.success(f"{description}: {request.get_method()} {logged_url} -> HTTP {status}")
     else:
-        logger.failure(f"{description}: {request.get_method()} {url} -> HTTP {status}")
+        logger.failure(f"{description}: {request.get_method()} {logged_url} -> HTTP {status}")
     if status_tracker is not None:
-        detail = None if ok else f"HTTP {status} from {url}"
+        detail = None if ok else f"HTTP {status} from {logged_url}"
         status_tracker.record_request_result(ok, error_detail=detail)
 
     return status, body

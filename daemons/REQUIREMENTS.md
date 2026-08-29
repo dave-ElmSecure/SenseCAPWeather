@@ -20,7 +20,12 @@ Daemons shall:
 4.  Inactive logs shall be renamed to indicate the day they are for (e.g. `daemonName-20261231.log`).
 5.  No more than 10 days of logs will be retained.
 6.  All log entries will be timestamped.
-7.  All URL requests and their return status will be logged.
+7.  All URL requests and their return status will be logged, with any
+    credential carried in the URL's query string (e.g. the Weather
+    Underground PWS Upload Protocol's `PASSWORD` parameter) masked to
+    `********` first — the URL and all of its other parameters are still
+    logged verbatim. See `daemons/include/src/http_client.py`'s
+    `redact_url()`.
 8.  Successful log entries will be prefixed with "SUCCESS".
 9.  Failed entries will be prefixed with "FAILURE".
 10. System error entries will be prefixed with "ERROR".

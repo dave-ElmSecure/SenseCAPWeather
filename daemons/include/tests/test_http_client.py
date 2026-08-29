@@ -3,7 +3,9 @@
 Covers logged_request()'s success/non-2xx/HTTPError/URLError/timeout
 outcomes, confirming each is logged with the correct SUCCESS/FAILURE
 prefix, recorded on the status tracker, and returned or raised as
-documented — plus that the status_tracker argument is genuinely optional.
+documented — plus that the status_tracker argument is genuinely optional,
+and that redact_url() keeps credentials in a URL's query string out of
+every one of those log lines.
 """
 import tempfile
 import unittest
@@ -107,6 +109,141 @@ class HttpClientTests(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", return_value=response):
             status, body = http_client.logged_request(request, "test-op", self.logger, status_tracker=None)
         self.assertEqual(status, 200)
+
+
+class RedactUrlTests(unittest.TestCase):
+    """Unit tests for http_client.redact_url()."""
+
+    def test_password_value_is_replaced_with_eight_asterisks(self):
+        """A PASSWORD query parameter's value must be masked, and masked to a fixed eight characters rather than its real length."""
+        redacted = http_client.redact_url("http://example.test/upload?ID=KTEST1&PASSWORD=GjB2ZC5B&tempf=54.7")
+
+        self.assertNotIn("GjB2ZC5B", redacted)
+        self.assertIn("PASSWORD=********", redacted)
+
+    def test_masking_is_fixed_width_regardless_of_secret_length(self):
+        """A long and a short secret must both mask to the same eight characters, so the log never leaks the credential's length."""
+        short = http_client.redact_url("http://example.test/u?PASSWORD=ab")
+        long = http_client.redact_url("http://example.test/u?PASSWORD=" + "z" * 64)
+
+        self.assertEqual(short, long)
+
+    def test_non_secret_parameters_are_preserved(self):
+        """Every other query parameter, and the URL's scheme/host/path, must survive redaction unchanged."""
+        redacted = http_client.redact_url("http://example.test/upload?ID=KTEST1&PASSWORD=secret&tempf=54.7&action=updateraw")
+
+        self.assertIn("ID=KTEST1", redacted)
+        self.assertIn("tempf=54.7", redacted)
+        self.assertIn("action=updateraw", redacted)
+        self.assertTrue(redacted.startswith("http://example.test/upload?"))
+
+    def test_parameter_name_match_is_case_insensitive(self):
+        """Weather Underground's uppercase PASSWORD and a lowercase password must both be redacted."""
+        for name in ("PASSWORD", "password", "PassWord", "passwd", "pass"):
+            with self.subTest(name=name):
+                self.assertNotIn("secret", http_client.redact_url(f"http://example.test/u?{name}=secret"))
+
+    def test_url_without_query_string_is_returned_unchanged(self):
+        """A URL with no query string must be returned byte-for-byte unchanged, not round-tripped through the parser."""
+        url = "https://sensecap.seeed.cc/openapi/view_latest_telemetry_data"
+
+        self.assertEqual(http_client.redact_url(url), url)
+
+    def test_url_without_secret_parameters_is_returned_unchanged(self):
+        """A query string containing no secret parameter must be returned unchanged, so ordinary URLs aren't re-encoded in the log."""
+        url = "https://sensecap.seeed.cc/openapi/view_latest_telemetry_data?device_eui=2CF7F1C072300173"
+
+        self.assertEqual(http_client.redact_url(url), url)
+
+
+class RedactionInLoggedRequestTests(unittest.TestCase):
+    """Confirms every log line and status detail logged_request() can emit is redacted, not just the success path."""
+
+    SECRET_URL = "http://example.test/upload?ID=KTEST1&PASSWORD=GjB2ZC5B&tempf=54.7"
+
+    def setUp(self):
+        """Create a real DailyRotatingLogger and StatusTracker backed by a temp directory, so log/status output can be inspected directly."""
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.logger = daemon_logging.DailyRotatingLogger("testd", log_dir=self._tmpdir.name)
+        self.addCleanup(self.logger.close)
+        self.status_tracker = daemon_status.StatusTracker("testd", status_dir=self._tmpdir.name)
+
+    def _log_contents(self):
+        """Return the full text currently written to the active log file."""
+        with open(self.logger.active_path, encoding="utf-8") as f:
+            return f.read()
+
+    def _assert_secret_absent(self):
+        """Fail if the raw credential appears anywhere in the log file or the status tracker's recorded error detail."""
+        self.assertNotIn("GjB2ZC5B", self._log_contents())
+        self.assertNotIn("GjB2ZC5B", str(self.status_tracker.state))
+
+    def test_success_line_is_redacted(self):
+        """The SUCCESS line for a 2xx upload must not contain the station key."""
+        request = urllib.request.Request(self.SECRET_URL)
+        response = mock.MagicMock()
+        response.status = 200
+        response.read.return_value = b"success"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+
+        with mock.patch("urllib.request.urlopen", return_value=response):
+            http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
+
+        self.assertIn("SUCCESS: pws-upload", self._log_contents())
+        self._assert_secret_absent()
+
+    def test_non_2xx_failure_line_and_status_detail_are_redacted(self):
+        """A non-2xx response logs a FAILURE line and records an error detail — the credential must appear in neither."""
+        request = urllib.request.Request(self.SECRET_URL)
+        response = mock.MagicMock()
+        response.status = 401
+        response.read.return_value = b"denied"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+
+        with mock.patch("urllib.request.urlopen", return_value=response):
+            http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
+
+        self.assertIn("FAILURE: pws-upload", self._log_contents())
+        self._assert_secret_absent()
+
+    def test_url_error_reason_is_redacted(self):
+        """The DNS/connection failure path builds its own message from the URL — that message, the log line, and the raised reason must all be redacted."""
+        request = urllib.request.Request(self.SECRET_URL)
+
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("name resolution")):
+            with self.assertRaises(http_client.RequestFailed) as raised:
+                http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
+
+        self.assertNotIn("GjB2ZC5B", raised.exception.reason)
+        self._assert_secret_absent()
+
+    def test_timeout_reason_is_redacted(self):
+        """The timeout path also builds its message from the URL and must redact it too."""
+        request = urllib.request.Request(self.SECRET_URL)
+
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError()):
+            with self.assertRaises(http_client.RequestFailed) as raised:
+                http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
+
+        self.assertNotIn("GjB2ZC5B", raised.exception.reason)
+        self._assert_secret_absent()
+
+    def test_request_itself_is_sent_with_the_real_password(self):
+        """Redaction must apply only to what is logged — the request actually sent must still carry the real credential, or the upload would fail."""
+        request = urllib.request.Request(self.SECRET_URL)
+        response = mock.MagicMock()
+        response.status = 200
+        response.read.return_value = b"success"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+
+        with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
+
+        self.assertIn("PASSWORD=GjB2ZC5B", urlopen.call_args.args[0].full_url)
 
 
 if __name__ == "__main__":
