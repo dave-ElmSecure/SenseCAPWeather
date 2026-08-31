@@ -390,11 +390,10 @@ private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
 //
 // `ESPDeviceConnectionDelegate` predates Swift concurrency and isn't
 // `@MainActor`/`Sendable`-annotated, so this conformance also needs
-// `@preconcurrency` to tell the compiler to trust that its non-`Sendable`
 // closure parameters are used safely — same reasoning as the old
 // `NetServiceBrowserDelegate`/`NetServiceDelegate` conformances this file
 // used to have.
-extension IndicatorProvisioningClient: @preconcurrency ESPDeviceConnectionDelegate {
+extension IndicatorProvisioningClient: ESPDeviceConnectionDelegate {
     nonisolated func getProofOfPossesion(forDevice: ESPDevice, completionHandler: @escaping (String) -> Void) {
         completionHandler(Self.proofOfPossession)
     }
