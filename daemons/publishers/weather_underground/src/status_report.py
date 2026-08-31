@@ -18,8 +18,34 @@ _INCLUDE_SRC_DIR = os.path.normpath(os.path.join(_SRC_DIR, "..", "..", "..", "in
 sys.path.insert(0, _SRC_DIR)
 sys.path.insert(0, _INCLUDE_SRC_DIR)
 
+import config  # noqa: E402  (for config_path())
+import daemon_logging  # noqa: E402  (for active_log_path())
 import daemon_status  # noqa: E402
-import publisher  # noqa: E402  (for DAEMON_NAME and status_dir())
+import publisher  # noqa: E402  (for DAEMON_NAME, log_dir() and status_dir())
+
+
+def daemon_paths():
+    """Returns the daemon's on-disk locations, for the status report.
+
+    Every path is resolved the same way the daemon itself resolves it at
+    run time — via ``config.config_path()`` and ``publisher.log_dir()``,
+    both of which honour this daemon's environment-variable overrides —
+    so a report run against a non-default config or log directory names
+    the files actually in use, not the installed defaults.
+
+    Returns:
+        dict[str, str]: Ordered label-to-path mapping of the executable,
+        the active log file, and the .ini config file, ready to hand to
+        ``daemon_status.format_report(..., paths=...)``. Paths are
+        reported whether or not the files currently exist — a daemon that
+        has never run still has a well-defined log path, and a missing
+        .ini is itself worth seeing named in the report.
+    """
+    return {
+        "Executable": os.path.abspath(publisher.__file__),
+        "Log file": daemon_logging.active_log_path(publisher.DAEMON_NAME, publisher.log_dir()),
+        "Config file": config.config_path(),
+    }
 
 
 def main():
@@ -31,7 +57,7 @@ def main():
     """
     status_path = os.path.join(publisher.status_dir(), f"{publisher.DAEMON_NAME}.status.json")
     state = daemon_status.load_status(status_path)
-    print(daemon_status.format_report(publisher.DAEMON_NAME, state))
+    print(daemon_status.format_report(publisher.DAEMON_NAME, state, paths=daemon_paths()))
     return 0 if state is not None else 1
 
 

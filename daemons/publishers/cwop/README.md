@@ -103,7 +103,7 @@ Command-line arguments:
 Once installed, `daemons/publishers/cwop/scripts/`'s four control scripts wrap the systemd service, identically to the poller's and WU publisher's own scripts:
 
 - `cwop-publisher-start.sh` / `cwop-publisher-stop.sh` / `cwop-publisher-restart.sh` — thin `systemctl start|stop|restart sensecap-cwop-publisher` wrappers. Stopping sends `SIGTERM`, which `publisher.py` catches to shut down promptly rather than waiting out the rest of the current check interval.
-- `cwop-publisher-status.sh` — prints both `systemctl status` and the daemon's own recorded metrics (last started, last error + detail, request counts, time since the last successful/failed publish attempt), the latter via `status_report.py` reading `/var/tmp/sensecap-cwop-publisher.status.json` directly.
+- `cwop-publisher-status.sh` — prints both `systemctl status` and the daemon's own recorded metrics (last started, last error + detail, request counts, time since the last successful/failed publish attempt, and the full paths to the daemon executable, its active log file and its `.ini` config file), the latter via `status_report.py` reading `/var/tmp/sensecap-cwop-publisher.status.json` directly.
 
 ## What it watches
 

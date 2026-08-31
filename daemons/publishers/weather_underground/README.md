@@ -83,7 +83,7 @@ Command-line arguments:
 Once installed, `daemons/publishers/weather_underground/scripts/`'s four control scripts wrap the systemd service, identically to the poller's own scripts:
 
 - `wu-publisher-start.sh` / `wu-publisher-stop.sh` / `wu-publisher-restart.sh` — thin `systemctl start|stop|restart sensecap-wu-publisher` wrappers. Stopping sends `SIGTERM`, which `publisher.py` catches to shut down promptly rather than waiting out the rest of the current check interval.
-- `wu-publisher-status.sh` — prints both `systemctl status` and the daemon's own recorded metrics (last started, last error + detail, HTTP request counts, time since the last successful/failed publish attempt), the latter via `status_report.py` reading `/var/tmp/sensecap-wu-publisher.status.json` directly.
+- `wu-publisher-status.sh` — prints both `systemctl status` and the daemon's own recorded metrics (last started, last error + detail, HTTP request counts, time since the last successful/failed publish attempt, and the full paths to the daemon executable, its active log file and its `.ini` config file), the latter via `status_report.py` reading `/var/tmp/sensecap-wu-publisher.status.json` directly.
 
 ## What it watches
 

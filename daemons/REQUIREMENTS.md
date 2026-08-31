@@ -52,6 +52,14 @@ Each daemon shall implement a means of:
    5. Number of HTTP requests failed
    6. Time since last successful HTTP request
    7. Time since last failed request
+   8. Full path to the daemon executable
+   9. Full path to the daemon's active log file
+   10. Full path to the daemon's `.ini` config file
+
+   Paths 8-10 shall be reported whether or not the files exist, and shall
+   reflect any `*_CONFIG`/`*_LOG_DIR` environment override in effect, so
+   the report names the files actually in use rather than the installed
+   defaults.
 5. The scripts needed to effect these functions will be coded in a `scripts` directory.
 
 Scripts will be provided to carry out each of these functions.

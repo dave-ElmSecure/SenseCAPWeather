@@ -7,6 +7,7 @@ file and starting a fresh one), and _purge_old_logs()'s retention-window
 deletion (including that it never touches another daemon's log files).
 """
 import datetime
+import os
 import tempfile
 import unittest
 
@@ -150,6 +151,39 @@ class DailyRotatingLoggerTests(unittest.TestCase):
 
         logger._purge_old_logs()
         self.assertTrue(os.path.exists(foreign_path))
+
+
+class ActiveLogPathTests(unittest.TestCase):
+    """Unit tests for the module-level active_log_path() helper."""
+
+    def test_builds_the_conventional_log_filename(self):
+        """The path must be <log_dir>/<daemon_name>.log."""
+        self.assertEqual(
+            daemon_logging.active_log_path("sensecap-poller", os.path.join(os.sep, "var", "log", "sensecap-weather")),
+            os.path.join(os.sep, "var", "log", "sensecap-weather", "sensecap-poller.log"),
+        )
+
+    def test_matches_the_path_the_logger_opens(self):
+        """The helper exists so callers can name the log file without opening it — it must agree with the logger itself."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            logger = daemon_logging.DailyRotatingLogger("testd", log_dir=tmpdir)
+            try:
+                actual = logger.active_path
+            finally:
+                # Close before the TemporaryDirectory is torn down —
+                # Windows refuses to unlink a file that is still open.
+                logger.close()
+
+            self.assertEqual(daemon_logging.active_log_path("testd", tmpdir), actual)
+
+    def test_does_not_require_the_file_or_directory_to_exist(self):
+        """A daemon that has never run still has a well-defined log path, which a status report must be able to print."""
+        missing = os.path.join(os.sep, "nonexistent", "dir")
+
+        self.assertEqual(
+            daemon_logging.active_log_path("testd", missing),
+            os.path.join(missing, "testd.log"),
+        )
 
 
 if __name__ == "__main__":

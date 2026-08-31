@@ -80,7 +80,7 @@ Command-line arguments:
 Once installed, `daemons/poller/scripts/`'s four control scripts wrap the systemd service:
 
 - `poller-start.sh` / `poller-stop.sh` / `poller-restart.sh` — thin `systemctl start|stop|restart sensecap-poller` wrappers. Stopping sends `SIGTERM`, which `poller.py` catches to shut down promptly rather than waiting out the rest of the current poll interval.
-- `poller-status.sh` — prints both `systemctl status` (is the process running right now) and the daemon's own recorded metrics (last started, last error + detail, HTTP request counts, time since the last successful/failed request), the latter via `status_report.py` reading `/var/tmp/sensecap-poller.status.json` directly — so it still reports something useful even if the service isn't currently running.
+- `poller-status.sh` — prints both `systemctl status` (is the process running right now) and the daemon's own recorded metrics (last started, last error + detail, HTTP request counts, time since the last successful/failed request, and the full paths to the daemon executable, its active log file and its `.ini` config file), the latter via `status_report.py` reading `/var/tmp/sensecap-poller.status.json` directly — so it still reports something useful even if the service isn't currently running.
 
 You can also use `systemctl`/`journalctl` directly (`systemctl status sensecap-poller`, `journalctl -u sensecap-poller -f`) — the control scripts don't replace that, they just also surface the metrics `daemons/REQUIREMENTS.md` asks for that systemd itself has no notion of.
 

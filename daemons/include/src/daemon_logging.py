@@ -43,6 +43,32 @@ import re
 import threading
 
 
+def active_log_path(daemon_name, log_dir):
+    """Returns the path of the active (non-rotated) log file for a daemon.
+
+    Exposed as a module-level function, separate from
+    :class:`DailyRotatingLogger`, so that callers who need to *name* a
+    daemon's log file without opening it — notably each daemon's
+    ``status_report.py``, which reports the path as part of the status
+    report — get it from the same place the logger itself does. Building
+    the same ``<log_dir>/<daemon_name>.log`` join by hand at those call
+    sites would let a reported path silently drift from the file actually
+    being written.
+
+    Args:
+        daemon_name (str): The daemon's name, as passed to
+            :class:`DailyRotatingLogger`.
+        log_dir (str): Directory the daemon logs into.
+
+    Returns:
+        str: Full path to the active log file. The file is not required
+        to exist — a daemon that has never run yet still has a
+        well-defined log path, which is exactly the case a status report
+        needs to be able to print.
+    """
+    return os.path.join(log_dir, f"{daemon_name}.log")
+
+
 class DailyRotatingLogger:
     """A tiny, dependency-free daily-rotating logger for one daemon.
 
@@ -107,7 +133,7 @@ class DailyRotatingLogger:
         self.daemon_name = daemon_name
         self.log_dir = log_dir
         self.retention_days = retention_days
-        self.active_path = os.path.join(log_dir, f"{daemon_name}.log")
+        self.active_path = active_log_path(daemon_name, log_dir)
 
         self._rotated_name_re = re.compile(
             self._ROTATED_NAME_RE_TEMPLATE.format(name=re.escape(daemon_name))

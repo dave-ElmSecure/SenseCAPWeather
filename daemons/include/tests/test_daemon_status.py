@@ -128,5 +128,46 @@ class FormatReportTests(unittest.TestCase):
         self.assertIn("ago", report)
 
 
+class FormatReportPathsTests(unittest.TestCase):
+    """Unit tests for format_report()'s optional paths block."""
+
+    PATHS = {
+        "Executable": "/opt/sensecap-weather/poller/src/poller.py",
+        "Log file": "/var/log/sensecap-weather/sensecap-poller.log",
+        "Config file": "/etc/sensecap-weather/poller.ini",
+    }
+
+    def test_paths_are_appended_to_a_normal_report(self):
+        """All three paths must appear under a Paths heading, after the existing metrics."""
+        report = daemon_status.format_report("testd", daemon_status.StatusTracker._default_state(), paths=self.PATHS)
+
+        self.assertIn("  Paths:", report)
+        for value in self.PATHS.values():
+            self.assertIn(value, report)
+        self.assertGreater(report.index("Paths:"), report.index("Time since last failure"))
+
+    def test_paths_are_included_when_no_status_was_recorded(self):
+        """The never-run branch returns early, so it needs its own paths handling — the block must appear there too."""
+        report = daemon_status.format_report("testd", None, paths=self.PATHS)
+
+        self.assertIn("no status recorded yet", report)
+        self.assertIn(self.PATHS["Config file"], report)
+
+    def test_omitting_paths_leaves_the_report_unchanged(self):
+        """paths is optional: existing callers that pass nothing must get byte-identical output to before."""
+        state = daemon_status.StatusTracker._default_state()
+
+        self.assertNotIn("Paths:", daemon_status.format_report("testd", state))
+        self.assertNotIn("Paths:", daemon_status.format_report("testd", None))
+
+    def test_labels_are_aligned_to_a_common_width(self):
+        """The paths must line up in a terminal, so every label is padded to the longest one."""
+        report = daemon_status.format_report("testd", None, paths=self.PATHS)
+        columns = [line.index("/") for line in report.splitlines() if line.startswith("    ") and "/" in line]
+
+        self.assertEqual(len(columns), 3)
+        self.assertEqual(len(set(columns)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

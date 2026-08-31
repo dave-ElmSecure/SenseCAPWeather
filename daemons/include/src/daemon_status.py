@@ -242,7 +242,25 @@ def _format_timedelta(delta):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
-def format_report(daemon_name, state):
+def _format_paths(paths):
+    """Renders the "Paths:" block of a status report.
+
+    Args:
+        paths (dict[str, str]): Ordered label-to-path mapping, as passed
+            to :func:`format_report`.
+
+    Returns:
+        str: A multi-line block indented to match the rest of the report,
+        with labels padded to a common width so the paths line up in a
+        terminal. An empty mapping produces just the "Paths:" header.
+    """
+    width = max((len(label) for label in paths), default=0)
+    lines = ["  Paths:"]
+    lines.extend(f"    {label + ':':<{width + 1}} {path}" for label, path in paths.items())
+    return "\n".join(lines)
+
+
+def format_report(daemon_name, state, paths=None):
     """Renders a persisted status dict as a human-readable report string.
 
     Args:
@@ -253,16 +271,32 @@ def format_report(daemon_name, state):
             :func:`load_status`. ``None`` (e.g. the daemon has never run)
             is handled explicitly and produces a "no status recorded yet"
             message rather than raising.
+        paths (dict[str, str] | None): Ordered label-to-path mapping of
+            the daemon's on-disk locations — its executable, log file and
+            .ini config file — as built by each daemon's
+            ``status_report.py``. Rendered as a trailing "Paths:" block.
+            These come from the caller rather than being derived here
+            because every daemon resolves them differently (each has its
+            own ``*_CONFIG``/``*_LOG_DIR`` environment overrides), and
+            because this module deliberately knows nothing about any
+            individual daemon. ``None`` omits the block entirely, so
+            existing callers keep their current output.
 
     Returns:
         str: A multi-line report, suitable for printing directly to a
         terminal by a ``*-status`` control script.
     """
     if state is None:
-        return (
+        no_status = (
             f"{daemon_name}: no status recorded yet "
             "(the daemon has not run since this file's location was last cleared)."
         )
+        # The paths are still worth printing here — arguably more so than
+        # in the healthy case, since "which .ini was it even reading?" is
+        # the first question when a daemon has never successfully run.
+        if paths is None:
+            return no_status
+        return no_status + "\n" + _format_paths(paths)
 
     now = datetime.datetime.now().astimezone()
 
@@ -286,4 +320,6 @@ def format_report(daemon_name, state):
         f"  Time since last success: {since('last_success_time')}",
         f"  Time since last failure: {since('last_failure_time')}",
     ]
+    if paths is not None:
+        lines.append(_format_paths(paths))
     return "\n".join(lines)
