@@ -2,9 +2,10 @@ import Foundation
 import WatchConnectivity
 
 /// Pushes SenseCAP credentials and unit preferences to the paired Apple
-/// Watch app (see watchos/WeatherStation/Connectivity/WatchConnectivityManager.swift,
+/// Watch app (see `WeatherStation Watch App/Connectivity/WatchConnectivityManager.swift`,
 /// the receiving half of this pair) so the watch app never needs its own
-/// onboarding UI or unit picker — see watchos/README.md. Uses
+/// onboarding UI or unit picker — see the watch app's README
+/// (`WeatherStation Watch App/README.md`). Uses
 /// `updateApplicationContext` rather than `sendMessage`/`transferUserInfo`:
 /// it only ever needs to deliver the *latest* state, and unlike
 /// sendMessage it doesn't require the watch to be reachable right now —

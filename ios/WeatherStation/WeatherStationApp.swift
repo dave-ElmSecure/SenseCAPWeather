@@ -41,13 +41,13 @@ struct WeatherStationApp: App {
             // this app's own — fires on save() (onboarding) and clear()
             // (reset), and once more at launch in case the watch app
             // requests a resync (see WatchConnectivityManager). The watch
-            // app has no onboarding UI of its own; see watchos/README.md.
+            // app has no onboarding UI of its own; see the watch app's README (`WeatherStation Watch App/README.md`).
             .onChange(of: credentialsStore.credentials) { _, newValue in
                 watchConnectivity.sync(credentials: newValue)
             }
             // Keeps the watch app's unit preferences in sync with this
             // app's own, the same way the credentials .onChange above does
-            // — it has no unit picker of its own; see watchos/README.md.
+            // — it has no unit picker of its own; see the watch app's README (`WeatherStation Watch App/README.md`).
             .onChange(of: unitPreferences) { _, newValue in
                 watchConnectivity.sync(units: newValue)
             }

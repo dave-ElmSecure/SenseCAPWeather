@@ -11,7 +11,7 @@ struct ReadingRowView: View {
     let reading: Reading
 
     /// The unit preferences pushed from the paired iPhone app (it has the
-    /// picker; this app just receives — see watchos/README.md and
+    /// picker; this app just receives — see README.md and
     /// WatchConnectivityManager.swift). Same `@AppStorage`-same-key
     /// pattern as ios/'s TileView, so this row's formatted value updates
     /// immediately as soon as the phone pushes a new preference.

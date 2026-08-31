@@ -3,7 +3,7 @@ import Foundation
 /// A single "latest telemetry" reading, ready to display on a row. Mirrors
 /// ios/'s Reading — trimmed of HistoryPoint/HistoryRange, since this app has
 /// no history-chart screen (a 41mm/45mm face has no good place to put one;
-/// see watchos/README.md).
+/// see README.md).
 struct Reading: Identifiable {
     /// Uses the measurement ID itself as the stable identity for `ForEach`,
     /// since a device reports at most one current value per measurement.

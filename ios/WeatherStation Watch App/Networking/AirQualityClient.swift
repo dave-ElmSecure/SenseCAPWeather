@@ -25,7 +25,7 @@ enum AirQualityError: LocalizedError {
 /// — free, no API key, global coverage. Mirrors ios/'s AirQualityClient,
 /// trimmed to fetchCurrent() only: this app has no history-chart or
 /// forecast screen, so fetchHistory()/fetchForecast() have no caller here
-/// (see watchos/README.md).
+/// (see README.md).
 actor AirQualityClient {
     /// Open-Meteo air-quality API base URL used by every request in this client.
     private let host = "https://air-quality-api.open-meteo.com/v1/air-quality"

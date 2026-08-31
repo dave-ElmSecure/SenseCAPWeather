@@ -37,7 +37,7 @@ enum SenseCAPError: LocalizedError {
 /// ios/'s SenseCAPClient. Trimmed of the public fetchHistory(measurementID:range:)
 /// API and its HistoryPoint/HistoryRange types: this app has no
 /// history-*chart* screen, so there's no general "fetch and plot any
-/// measurement's history" need here (see watchos/README.md for why). It
+/// measurement's history" need here (see README.md for why). It
 /// does still call `list_telemetry_data` for one narrow, internal-only
 /// purpose — `fetchRainAccumulationLast24hValues()`, used by
 /// `fetchLatestReadings()` to derive the Rain Accumulation row's rolling

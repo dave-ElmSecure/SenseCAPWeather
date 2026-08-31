@@ -105,9 +105,9 @@ targets:
     platform: watchOS
     deploymentTarget: "10.0"
     sources:
-      - path: ../watchos/WeatherStation
+      - path: WeatherStation Watch App
     info:
-      path: ../watchos/WeatherStation/Info.plist
+      path: WeatherStation Watch App/Info.plist
       properties:
         CFBundleDisplayName: SenseCAP Weather
         WKApplication: true
@@ -136,7 +136,7 @@ targets:
     platform: watchOS
     deploymentTarget: "10.0"
     sources:
-      - path: ../watchos/WeatherStationTests
+      - path: WeatherStation Watch AppTests
     dependencies:
       - target: WeatherStation Watch App
     settings:

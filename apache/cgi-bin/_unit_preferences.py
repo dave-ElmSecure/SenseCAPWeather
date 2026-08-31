@@ -3,7 +3,7 @@
 Speed) from browser cookies set by current_weather.py's client-side unit
 picker (see its "Unit picker" section) — a per-browser preference, since
 this CGI app has no accounts/sessions of its own to store a per-user
-setting server-side. Mirrors ios/macos/watchos's UnitPreferences.swift:
+setting server-side. Mirrors ios/macos/the watch app's UnitPreferences.swift:
 same three categories, same option sets, same defaults (Fahrenheit/inHg/
 knots), so a fresh visitor sees the same units a fresh app install would.
 """
