@@ -1,0 +1,9 @@
+<UserControl x:Class="SenseCAP_Weather.Views.SeverityBadge"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             HorizontalAlignment="Left">
+    <!-- Small colored pill — mirrors the `.badge` CSS class on current_weather.py's tiles (UV Index risk tier, Air Quality risk tier), and Views/SeverityBadge.swift on iOS/macOS. -->
+    <Border x:Name="Pill" CornerRadius="100" Padding="9,2">
+        <TextBlock x:Name="BadgeText" FontSize="10" FontWeight="SemiBold" />
+    </Border>
+</UserControl>

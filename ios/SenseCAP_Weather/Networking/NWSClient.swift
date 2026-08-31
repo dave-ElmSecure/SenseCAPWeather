@@ -39,7 +39,7 @@ actor NWSClient {
     private let host = "https://api.weather.gov"
     // NWS asks API consumers to identify themselves; mirrors _forecast.py's USER_AGENT.
     /// Identifies this app to NWS in every request's User-Agent header.
-    private let userAgent = "WeatherStationApp-iOS/1.0 (self-hosted personal weather dashboard)"
+    private let userAgent = "SenseCAP_WeatherApp-iOS/1.0 (self-hosted personal weather dashboard)"
     /// The URLSession used to perform requests — real callers use `.shared`;
     /// tests inject a session backed by a stub `URLProtocol`.
     private let urlSession: URLSession

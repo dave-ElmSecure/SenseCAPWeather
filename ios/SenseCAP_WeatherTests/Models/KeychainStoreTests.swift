@@ -7,7 +7,7 @@ import XCTest
 /// deleting a key that was never set.
 final class KeychainStoreTests: XCTestCase {
     /// The dedicated Keychain account name used by every test in this class.
-    private let key = "com.weatherstation.tests.keychain-key"
+    private let key = "com.sensecap-weather.tests.keychain-key"
 
     /// Deletes the test key so no test leaves state behind for the next run.
     override func tearDown() {
@@ -43,6 +43,6 @@ final class KeychainStoreTests: XCTestCase {
 
     /// Deleting a key that was never set must not throw or crash.
     func testDeletingNonexistentKeyDoesNotThrowOrCrash() {
-        KeychainStore.delete(forKey: "com.weatherstation.tests.never-set")
+        KeychainStore.delete(forKey: "com.sensecap-weather.tests.never-set")
     }
 }

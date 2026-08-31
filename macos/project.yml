@@ -1,18 +1,18 @@
-name: WeatherStation
+name: SenseCAP_Weather
 options:
   bundleIdPrefix: org.davemercer
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
 targets:
-  WeatherStation:
+  SenseCAP_Weather:
     type: application
     platform: macOS
     deploymentTarget: "26.0"
     sources:
-      - path: WeatherStation
+      - path: SenseCAP_Weather
     info:
-      path: WeatherStation/Info.plist
+      path: SenseCAP_Weather/Info.plist
       properties:
         CFBundleDisplayName: SenseCAP Weather
         NSLocationWhenInUseUsageDescription: >-
@@ -25,8 +25,8 @@ targets:
         NSPrincipalClass: NSApplication
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather
-        PRODUCT_NAME: WeatherStation
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather
+        PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -37,19 +37,19 @@ targets:
         ENABLE_PREVIEWS: true
     scheme:
       testTargets:
-        - WeatherStationTests
+        - SenseCAP_WeatherTests
 
-  WeatherStationTests:
+  SenseCAP_WeatherTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "26.0"
     sources:
-      - path: WeatherStationTests
+      - path: SenseCAP_WeatherTests
     dependencies:
-      - target: WeatherStation
+      - target: SenseCAP_Weather
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.tests
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.tests
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 439DFSB44F

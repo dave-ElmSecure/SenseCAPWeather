@@ -76,10 +76,10 @@ only covers what's different about running as a Mac app.
    ```
    cd macos && xcodegen generate
    ```
-   `WeatherStation.xcodeproj` is checked in too, so you can also just open it
+   `SenseCAP_Weather.xcodeproj` is checked in too, so you can also just open it
    directly in Xcode without installing XcodeGen, as long as you aren't
    changing project structure/settings.
-2. Open `WeatherStation.xcodeproj` and run (⌘R) — no simulator/device
+2. Open `SenseCAP_Weather.xcodeproj` and run (⌘R) — no simulator/device
    destination to pick, it just runs on your Mac.
 3. On first launch, the app prompts for your device's EUI, SenseCAP
    Application ID, and API Key (same credentials as
@@ -90,7 +90,7 @@ only covers what's different about running as a Mac app.
 Compile-check from the command line (no simulator destination needed, this
 runs on the host Mac's own architecture):
 ```
-xcodebuild -project macos/WeatherStation.xcodeproj -target WeatherStation -sdk macosx CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project macos/SenseCAP_Weather.xcodeproj -target SenseCAP_Weather -sdk macosx CODE_SIGNING_ALLOWED=NO build
 ```
 
 ## Where credentials live
@@ -122,7 +122,7 @@ separate credentials.
 
 ## Window sizing
 
-`WeatherStationApp.swift` gives the root view `.frame(minWidth: 640,
+`SenseCAP_WeatherApp.swift` gives the root view `.frame(minWidth: 640,
 minHeight: 560)` so the window can't be resized down to something the tile
 grid can't lay out sensibly in, but otherwise leaves it freely resizable —
 unlike a phone screen, there's no fixed viewport to design around, and the
@@ -168,12 +168,12 @@ under "Relationship to the iOS app" above); `Views/SettingsView.swift`
 mirrors iOS's own (see "Settings screen" above) rather than
 `DashboardView.swift` carrying the pickers itself. No `WatchConnectivityManager`
 here to push preferences anywhere — macOS has no paired watch (see
-[`WeatherStationApp.swift`](WeatherStation/WeatherStationApp.swift)'s own
+[`SenseCAP_WeatherApp.swift`](SenseCAP_Weather/SenseCAP_WeatherApp.swift)'s own
 doc comment).
 
 ## Unit tests
 
-`WeatherStationTests/` mirrors `ios/SenseCAP_WeatherTests/` almost exactly —
+`SenseCAP_WeatherTests/` mirrors `ios/SenseCAP_WeatherTests/` almost exactly —
 same layout, same `MockURLProtocol`-backed networking tests — since the
 underlying `Models`/`Networking`/`Formatting` code it exercises is itself
 identical to iOS's bar three one-line differences (see "Relationship to the
@@ -183,7 +183,7 @@ directory — see [ios/README.md](../ios/README.md)'s "Apple Watch companion").
 
 Run the suite:
 ```
-xcodebuild -project macos/WeatherStation.xcodeproj -scheme WeatherStation -sdk macosx test
+xcodebuild -project macos/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather -sdk macosx test
 ```
 Don't pass `CODE_SIGNING_ALLOWED=NO` here — same Keychain reasoning as iOS's
 equivalent command.

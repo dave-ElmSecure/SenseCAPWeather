@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 10.0.19041.0 (the first Windows 10 SDK with WinRT-projected
+         Windows.Devices.Geolocation) is the floor LocalForecastView needs —
+         see Models/LocationProvider.cs. No NuGet package involved: this is
+         .NET's own built-in CsWinRT projection of the Windows SDK, the same
+         "OS framework, not a third-party dependency" spirit as the iOS/macOS
+         apps depending on Apple's CoreLocation. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>SenseCAP_Weather</RootNamespace>
+    <AssemblyName>SenseCAP_Weather</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Unpackaged (no MSIX) — installs/runs as a plain .exe, matching this
+         repo's other platform targets (no store distribution machinery). -->
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+
+</Project>

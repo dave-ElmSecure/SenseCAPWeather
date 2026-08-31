@@ -1,0 +1,23 @@
+<UserControl x:Class="SenseCAP_Weather.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SenseCAP_Weather.Views">
+    <!--
+        The credentialed app's root — mirrors ios/macOS's HomeView.swift's
+        three screens (the tile dashboard, the station forecast, and the
+        local forecast), as a top tab strip (see App.xaml's TopTabControl
+        style) — the same "a few top-level panes in one window" role
+        macOS's plain (non-swipeable) TabView plays there.
+    -->
+    <TabControl Style="{StaticResource TopTabControl}">
+        <TabItem Header="📊  Dashboard">
+            <views:DashboardView />
+        </TabItem>
+        <TabItem Header="⛅  Forecast">
+            <views:ForecastView />
+        </TabItem>
+        <TabItem Header="📍  Local Forecast">
+            <views:LocalForecastView />
+        </TabItem>
+    </TabControl>
+</UserControl>

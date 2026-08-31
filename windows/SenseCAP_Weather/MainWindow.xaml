@@ -1,0 +1,14 @@
+<Window x:Class="SenseCAP_Weather.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SenseCAP Weather"
+        Width="1040" Height="780" MinWidth="760" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.WindowBackground}"
+        TextElement.Foreground="{DynamicResource Brush.TextPrimary}">
+    <!-- Root content is swapped in code-behind between OnboardingView and
+         HomeView, based on App.CredentialsStore.HasCredentials — the
+         Windows equivalent of SenseCAP_WeatherApp.swift's
+         `if credentialsStore.hasCredentials { HomeView() } else { OnboardingView() }`. -->
+    <ContentControl x:Name="RootContent" />
+</Window>

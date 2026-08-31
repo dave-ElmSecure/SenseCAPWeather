@@ -8,7 +8,7 @@ A multi-platform application that pulls weather data from the [SenseCAP Portal](
 |---|---|---|
 | Apache web server (macOS / Raspberry Pi) | Complete | [apache/README.md](apache/README.md) |
 | iOS app (iPhone / iPad) | Complete | [ios/README.md](ios/README.md) |
-| watchOS app (companion to the iOS app) | Complete | [ios/WeatherStation Watch App/README.md](ios/WeatherStation%20Watch%20App/README.md) |
+| watchOS app (companion to the iOS app) | Complete | [ios/SenseCAP_Weather Watch App/README.md](ios/SenseCAP_Weather%20Watch%20App/README.md) |
 | Standalone macOS app | Complete | [macos/README.md](macos/README.md) |
 | Windows app | Complete | [windows/README.md](windows/README.md) |
 | SenseCAP Indicator firmware (companion touchscreen display) | Complete, verified on hardware | [indicator/README.md](indicator/README.md) |
