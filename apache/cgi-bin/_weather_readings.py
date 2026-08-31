@@ -272,7 +272,8 @@ def mph_to_mps(value):
 # Per-category converters: unit choice -> (convert_fn, display_unit_suffix).
 # `convert_fn` takes the raw SenseCAP value and returns the value in that
 # unit, or None if it can't be converted. Mirrors
-# ios/macos/watchos/WeatherStation/Formatting/UnitPreferences.swift's
+# ios/macos/WeatherStation/Formatting/UnitPreferences.swift's (and its
+# ios/"WeatherStation Watch App" counterpart's)
 # TemperatureUnit/PressureUnit/SpeedUnit enums exactly (same option sets,
 # same conversion math) — `_unit_preferences.py` reads which one is
 # currently selected (from a browser cookie) into a dict of category ->

@@ -12,7 +12,7 @@ import WatchConnectivity
 /// declaration (ReadingRowView) picks them up and redraws automatically —
 /// no store class of its own needed. This app has no onboarding UI or unit
 /// picker of its own — see Models/Credentials.swift's doc comment and
-/// watchos/README.md for why.
+/// README.md for why.
 ///
 /// `@MainActor`-isolated, like CredentialsStore itself — but WCSessionDelegate
 /// is an Objective-C protocol WCSession calls back on arbitrary threads, so

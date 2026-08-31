@@ -2,13 +2,18 @@
 
 A native SwiftUI Apple Watch app (watchOS 10.0+ — see "Minimum OS" below;
 notably *not* the watchOS 26.0+ the rest of this repo's Swift targets
-require) that complements the iOS app in `ios/` — one glanceable screen
-showing the same latest-reading data as `ios/`'s tile dashboard, on the
-wrist. Like `macos/`, it isn't designed from scratch: most of `Models/`,
-`Networking/`, and `Formatting/` started as copies of their
-`ios/WeatherStation/` counterparts (the same "duplicate rather than share"
-approach `ios/` itself took relative to the Apache/Python backend — see the
-root [CLAUDE.md](../CLAUDE.md)). Unlike `macos/`, though, this isn't a full
+require) that complements the iOS app in the sibling `ios/WeatherStation/`
+directory — one glanceable screen showing the same latest-reading data as
+its tile dashboard, on the wrist. Its code lives here, inside `ios/`,
+alongside the iOS app's own — Apple's traditional layout for a watch companion target
+added via Xcode's own "Add Target → Watch App" (see "Embedded target"
+below for why this app followed suit rather than keeping its own
+top-level directory the way `macos/`/`windows/` do). Like `macos/`, it
+isn't designed from scratch: most of `Models/`, `Networking/`, and
+`Formatting/` started as copies of their `ios/WeatherStation/`
+counterparts (the same "duplicate rather than share" approach `ios/`
+itself took relative to the Apache/Python backend — see the root
+[CLAUDE.md](../../CLAUDE.md)). Unlike `macos/`, though, this isn't a full
 port — see "Scope" below for what's deliberately left out, and "Pairing"
 for the one real architectural difference from `ios/`/`macos/`.
 
@@ -53,36 +58,40 @@ here) with real branding whenever that exists; the `Contents.json` shape
 doesn't need to change as long as the replacement is also a flat (no
 alpha), exactly 1024×1024 PNG.
 
-## Embedded target — no `watchos/project.yml`
+## Embedded target — one Xcode project, one source tree
 
-Every other platform target in this repo (`ios/`, `macos/`) has its own
-`project.yml`/`.xcodeproj`. This one doesn't: the code lives in
-`watchos/WeatherStation/`, but it's built as an **embedded target inside
-`ios/WeatherStation.xcodeproj`**, so that installing the iOS app on a device
-installs the paired watch app automatically — Apple's normal "one purchase
-installs both" behavior, and the same result you'd get from Xcode's own
-"Add Target → Watch App for existing iOS App" wizard.
+Every other platform target in this repo (`ios/`, `macos/`, `windows/`)
+has its own project file and its own top-level directory. This one has
+neither: it's built as an **embedded target inside
+`ios/WeatherStation.xcodeproj`**, so that installing the iOS app on a
+device installs the paired watch app automatically — Apple's normal "one
+purchase installs both" behavior, and the same result you'd get from
+Xcode's own "Add Target → Watch App for existing iOS App" wizard — and,
+following that same wizard's convention, its *code* lives right here,
+inside `ios/`, rather than in a sibling top-level directory of its own.
 
 `ios/project.yml` defines two targets:
 
-- `WeatherStation` (the iOS app, `platform: iOS`) — unchanged, except it now
+- `WeatherStation` (the iOS app, `platform: iOS`) — unchanged, except it
   declares a `dependencies: [{ target: WeatherStation Watch App, embed: true }]`
   entry, which is what makes XcodeGen add the standard "Embed Watch Content"
   build phase.
 - `WeatherStation Watch App` (`platform: watchOS`) — sources point at
-  `../watchos/WeatherStation` (a relative path out of `ios/`, into this
-  directory), and its `info.path` points at this directory's `Info.plist`
-  too. So the *code* still lives here, in its own directory, same as every
-  other platform — only the target/project *definition* lives in `ios/`.
+  `WeatherStation Watch App` (this directory, a plain relative path — no
+  `../` out of `ios/` needed), and its `info.path` points at this
+  directory's `Info.plist` too.
 
 This is a deliberate change from an earlier version of this app, which had
-its own standalone `watchos/project.yml`/`.xcodeproj` (paired to the iOS app
-only via the `WKCompanionAppBundleIdentifier` Info.plist key — see
-"Pairing" below — with no auto-install relationship). That kept perfect
-symmetry with `ios/`/`macos/` each owning their own project, but meant
-installing the iOS app didn't install the watch app with it; embedding was
-worth the asymmetry for that install behavior. See git history for
-`watchos/project.yml` if the standalone arrangement is ever wanted back.
+its own standalone `watchos/project.yml`/`.xcodeproj` and its own
+`watchos/` top-level directory, paired to the iOS app only via the
+`WKCompanionAppBundleIdentifier` Info.plist key — see "Pairing" below —
+with no auto-install relationship. That kept perfect symmetry with
+`ios/`/`macos/`/`windows/` each owning their own project and directory,
+but meant installing the iOS app didn't install the watch app with it;
+embedding — target *and* source tree both — was worth the asymmetry for
+that install behavior. See git history for the old `watchos/` directory
+and `watchos/project.yml` if the fully-standalone arrangement is ever
+wanted back.
 
 **Command-line build gotcha**: because the iOS target now has a watchOS
 dependency, compiling *either* target from the command line needs
@@ -152,7 +161,7 @@ already-onboarded iPhone app pushes its credentials to the watch over
   below; `updateApplicationContext` replaces the whole dictionary on every
   call, so the two can't be pushed as separate calls without one clobbering
   the other.)
-- `watchos/WeatherStation/Connectivity/WatchConnectivityManager.swift`
+- This directory's own `Connectivity/WatchConnectivityManager.swift`
   receives that context (`didReceiveApplicationContext`, plus a check of
   `session.receivedApplicationContext` on activation in case the context
   arrived before the watch app was running) and saves it into its own
@@ -199,7 +208,7 @@ an otherwise-good context.
 `Formatting/UnitPreferences.swift`/`UnitConversion.swift`/`Models/Reading.swift`
 are the same trimmed-but-otherwise-identical mirrors of `ios/`'s copies
 this app already keeps for its other Formatting/Models files — see
-[`ios/README.md`](../ios/README.md)'s "Unit preferences" section for the
+[`ios/README.md`](../README.md)'s "Unit preferences" section for the
 conversion-math/`ReadingFormatter` side of the story, which is identical
 here down to the measurement IDs. `ForecastUnitConversion` (`Models/Forecast.swift`
 on iOS/macOS) doesn't carry over, though — this app has no forecast screen
@@ -226,7 +235,7 @@ chrome:
   the Rain Accumulation row's rolling 24-hour total the same way `ios`/
   `macos` do — a single small GET per refresh to produce one number, not
   the "whole chart nobody can read closely" cost this bullet is actually
-  about; see [`ios/README.md`](../ios/README.md)'s "Rain Accumulation
+  about; see [`ios/README.md`](../README.md)'s "Rain Accumulation
   tile" for the full reasoning behind the rolling total itself.
 - **No NWS forecast screen.** `ios/`'s `ForecastView` (hourly/daily grids)
   is a second pager page reached by swiping; this app has one screen, no
@@ -245,7 +254,7 @@ UV/AQI risk badges, the Air Quality row's SenseCAP-position-not-phone-GPS
 sourcing, the Rain Accumulation row's rolling 24-hour total (see "No
 tap-for-history-chart" above for how this app computes it without a
 public `fetchHistory()`) — is unchanged from `ios/`; see
-[`ios/README.md`](../ios/README.md) for the full story. This file only
+[`ios/README.md`](../README.md) for the full story. This file only
 covers pairing and what's missing.
 
 ## Setup
@@ -311,9 +320,10 @@ via embedding (see "Embedded target" above) rather than independence.
 
 ## Unit tests
 
-`WeatherStationTests/` (built as the `WeatherStation Watch AppTests` target,
-embedded in `ios/WeatherStation.xcodeproj` the same way the watch app itself
-is — see "Embedded target" above) mirrors this app's trimmed scope: no
+The sibling `../WeatherStation Watch AppTests/` directory (built as the
+`WeatherStation Watch AppTests` target, embedded in
+`ios/WeatherStation.xcodeproj` the same way the watch app itself is — see
+"Embedded target" above) mirrors this app's trimmed scope: no
 `Networking/NWSClientTests`/`OpenMeteoForecastClientTests`/
 `ForecastServiceTests` (this app has neither client), no
 `Models/ForecastTests`/`HistoryRangeTests` (no `Forecast.swift`/history
@@ -326,7 +336,7 @@ smoke-tested.
 `SenseCAPClient.fetchDeviceInfo()`'s one POST call (`view_devices`) is
 tested via its extracted, pure `parseDeviceInfo(from:deviceEUI:)` rather than
 end-to-end through `MockURLProtocol` — see
-`WeatherStationTests/Support/MockURLProtocol.swift`'s doc comment: the
+`../WeatherStation Watch AppTests/Support/MockURLProtocol.swift`'s doc comment: the
 watchOS Simulator's URL loading system doesn't route a POST request carrying
 an `httpBody` through a custom `URLProtocol` the way iOS/macOS do (confirmed
 empirically — GET requests are intercepted fine). The same `fetchDeviceInfo`

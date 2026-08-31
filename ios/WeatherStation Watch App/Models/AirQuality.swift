@@ -19,7 +19,7 @@ struct AirQualityReading {
 /// U.S. EPA Air Quality Index tiers — mirrors ios/'s AQIRisk (same
 /// breakpoints as _AQI_TIERS in apache/cgi-bin/_air_quality.py). Trimmed of
 /// AQIForecast, which iOS uses for its 7-day forecast screen — this app has
-/// no forecast screen (see watchos/README.md).
+/// no forecast screen (see README.md).
 enum AQIRisk: String {
     /// AQI 0-50.
     case good = "Good"

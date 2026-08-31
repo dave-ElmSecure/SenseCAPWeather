@@ -359,10 +359,11 @@ its formatted value from the raw one already in memory.
 
 Mirrors `apache/cgi-bin/_weather_readings.py`'s equivalent
 (`format_reading()`/`convert_value()`, parameterized by
-`_unit_preferences.py`'s cookie-backed `units` dict) and
-macos/watchos/WeatherStation/Formatting/UnitPreferences.swift (same option
+`_unit_preferences.py`'s cookie-backed `units` dict) and both
+`macos/WeatherStation/Formatting/UnitPreferences.swift` and
+`WeatherStation Watch App/Formatting/UnitPreferences.swift` (same option
 sets, same conversion math, same `@AppStorage` keys) — watchOS's copy has
-no picker UI of its own, though; see watchos/README.md's own "Unit
+no picker UI of its own, though; see the watch app's own README's "Unit
 preferences" section for how it gets its values instead.
 
 The same Temperature/Wind Speed preferences also apply to the NWS/
@@ -388,16 +389,18 @@ what's already selected, to avoid a pointless lossy round-trip.
 `project.yml` also defines a second target, `WeatherStation Watch App`
 (`platform: watchOS`), embedded in this app (`dependencies: [{ target:
 WeatherStation Watch App, embed: true }]`) so installing this app on a
-device installs the paired watch app with it. Its source lives in
-`watchos/WeatherStation/`, not here — see [watchos/README.md](../watchos/README.md)
-for its own architecture, and that file's "Embedded target" section for why
-the project/target definitions live in this app's `project.yml` even though
-the code doesn't. The one piece of this app that exists specifically for
-that companion: `Connectivity/WatchConnectivityManager.swift` (above) pushes
-this app's saved credentials to the watch over `WatchConnectivity` whenever
+device installs the paired watch app with it. Its source lives right next
+to this app's own, in the sibling `WeatherStation Watch App/` directory
+(Apple's traditional layout for a watch companion target) — see
+[its README](<WeatherStation Watch App/README.md>) for its own
+architecture, and that file's "Embedded target" section for why both apps'
+code lives here under `ios/` even though each has its own target. The one
+piece of this app that exists specifically for that companion:
+`Connectivity/WatchConnectivityManager.swift` (above) pushes this app's
+saved credentials to the watch over `WatchConnectivity` whenever
 `CredentialsStore`'s credentials change, since the watch app has no
-onboarding UI of its own — see `watchos/README.md`'s "Pairing" for the full
-mechanism.
+onboarding UI of its own — see the watch app's README's "Pairing" for the
+full mechanism.
 
 ## Unit tests
 

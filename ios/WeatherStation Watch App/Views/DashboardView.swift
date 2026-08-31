@@ -3,7 +3,7 @@ import SwiftUI
 /// The watch app's only screen — a single scrollable column of the same
 /// readings as ios/'s DashboardView tile grid, plus the Air Quality row.
 /// No history charts (tap-for-chart doesn't fit a watch screen well) and no
-/// forecast screen (see watchos/README.md) — this is deliberately just
+/// forecast screen (see README.md) — this is deliberately just
 /// "what does the station say right now."
 struct DashboardView: View {
     /// Supplies the credentials used to build a `SenseCAPClient`.
