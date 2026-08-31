@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for the Decodable models in Networking/SenseCAPModels.swift:
 /// full-response decoding, missing-optional-field handling, an

@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for Reading (Models/Reading.swift): its Identifiable conformance.
 final class ReadingTests: XCTestCase {

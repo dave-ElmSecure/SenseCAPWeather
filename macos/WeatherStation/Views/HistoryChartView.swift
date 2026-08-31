@@ -15,7 +15,7 @@ enum ChartSource {
 }
 
 /// Tap-a-tile history chart — mirrors the modal on current_weather.py and
-/// ios/WeatherStation/Views/HistoryChartView.swift's sheet almost exactly:
+/// ios/SenseCAP_Weather/Views/HistoryChartView.swift's sheet almost exactly:
 /// a 24h/7d/30d range picker and a smoothed line+area chart with a
 /// crosshair/tooltip via native Swift Charts (chartXSelection). Two iOS-only
 /// pieces don't carry over: `.navigationBarTitleDisplayMode` doesn't exist

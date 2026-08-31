@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for CredentialsStore (Models/Credentials.swift), exercised against
 /// the real Keychain/UserDefaults (cleared before and after each test):

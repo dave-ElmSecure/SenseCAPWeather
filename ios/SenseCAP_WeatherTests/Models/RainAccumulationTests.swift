@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for RainAccumulation.rollingTotal(from:) (Models/RainAccumulation.swift):
 /// delta-summing across a series of raw Rain Accumulation history points,

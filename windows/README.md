@@ -167,13 +167,13 @@ Same mechanism as iOS/macOS — see [`ios/README.md`](../ios/README.md)'s
 `Networking/SenseCAPClient.cs` carry the same conversion math and request
 shapes as the iOS/macOS copies; `Views/SettingsWindow.xaml` holds the
 Temperature/Pressure/Wind Speed pickers, mirroring
-`ios/WeatherStation/Views/SettingsView.swift`'s own placement. No
+`ios/SenseCAP_Weather/Views/SettingsView.swift`'s own placement. No
 WatchConnectivity-equivalent here — Windows has no paired companion device
 for this app to push preferences to.
 
 ## Unit tests
 
-`WeatherStationTests/` mirrors `ios/WeatherStationTests/`/
+`WeatherStationTests/` mirrors `ios/SenseCAP_WeatherTests/`/
 `macos/WeatherStationTests/` closely — same layout, same
 mock-HTTP-handler-backed networking tests (`Support/MockHttpMessageHandler.cs`
 plays the role `MockURLProtocol.swift` does there). MSTest — the test

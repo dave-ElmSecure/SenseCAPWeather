@@ -1,0 +1,1221 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00629ADA607EF7E0E53F17F2 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF177349EF36D20FCED9BC3 /* DashboardView.swift */; };
+		0099268D635C15375B58C3A5 /* RainAccumulationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23269540937A6D27EF09DA91 /* RainAccumulationTests.swift */; };
+		0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9BA64E7767E52474456942 /* AirQuality.swift */; };
+		06B8233179EAB1E74EA14336 /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */; };
+		08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */; };
+		097BEE2637C3060EEB7C1931 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58532B53BD5FF330DAB42506 /* ReadingTests.swift */; };
+		16E9D81FFC5B72812B400CBC /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0042280B43B2AB380158CABE /* MockURLProtocol.swift */; };
+		1B437038684AF39EE085D5FC /* SenseCAPClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4A729013C5C7EEBC6410AD /* SenseCAPClientTests.swift */; };
+		1BD083901CF7B36C1BB7F262 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0C60F287EE6B80ABE5B4B9 /* SenseCAPClient.swift */; };
+		1F4C2077623C0D64DB02C135 /* SenseCAPModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11B4D60D613CD953E3B70C7F /* SenseCAPModelsTests.swift */; };
+		215F9F830AD3CA038629D03C /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373871EAE1CCF4F42AF687B2 /* Severity.swift */; };
+		231FAC66933FC852332D6DFE /* UnitPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 637551BE58D137429A65CE48 /* UnitPreferences.swift */; };
+		2487BEC35BE81BEFAB058BAA /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542D2040FD5C7755E2A68746 /* WatchConnectivityManager.swift */; };
+		255F652C23A204F77981F155 /* Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C09C2C7386D590938EE259 /* Credentials.swift */; };
+		25D655AD054540E58230EAFB /* DevicePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09560D97C1748CFDE56E4EC /* DevicePosition.swift */; };
+		263950824990269397074097 /* OpenMeteoForecastClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69812BACBF1A57ACF56A3DD7 /* OpenMeteoForecastClientTests.swift */; };
+		26BE0B61A3C7A9E241D2C07C /* AirQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3305C5D04297523F402549 /* AirQualityTests.swift */; };
+		27CB266F69CA3E44979FD94B /* Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E05772FA8D47BDD46549C4B /* Measurement.swift */; };
+		302E25B0B51378282C12483D /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 50C418F198E462E710B429B8 /* SwiftProtobuf */; };
+		345357990FE298E5AB79FB88 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A2AF122BA7C575965FD9AB /* OnboardingView.swift */; };
+		37C408078D6FCE59865C4DA2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6396A88A93B5C31F1E186C5B /* Assets.xcassets */; };
+		38A6CFA38C6A30A75F4A9258 /* ForecastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4C2E4C09A9F13369A41F88 /* ForecastTests.swift */; };
+		394195B49C7D7B4DDF914526 /* AirQualityTileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AEED6FB9C8121A13BE94C3E /* AirQualityTileView.swift */; };
+		3B40D0E9E0776758EB17C658 /* RainAccumulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9FAC949BD871D555C4F43F /* RainAccumulation.swift */; };
+		4159D80DD10EFF860163A53E /* TileMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8B1FD32DBFCABB9E650357 /* TileMetrics.swift */; };
+		48AF458491279FC91387258E /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A1206360F7F8538B691E94 /* MockURLProtocol.swift */; };
+		4D57A8A3155AF5A4BB298A45 /* RainAccumulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B64BCD39D89EE5B86A5B1E0 /* RainAccumulation.swift */; };
+		4F010867919556354CDB01CB /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4FEFA52A30F542C396867AD /* KeychainStore.swift */; };
+		4F2B7675CC7913F919489F47 /* DevicePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D96D1AEF5D1B1871AFE4DAD6 /* DevicePosition.swift */; };
+		4F6E652F6A08F07E7F52F1D6 /* ESPProvision in Frameworks */ = {isa = PBXBuildFile; productRef = 9825CE73FF4FF7F5ED5A725F /* ESPProvision */; };
+		58BF0DEF2CA31C05E34EAA2F /* IndicatorProvisioningClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8B608C313DDB1D03DE2065 /* IndicatorProvisioningClient.swift */; };
+		5B81E9AAF3FA44A2C44A8AC3 /* WatchConnectivityManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0556CD2C36C50D0E1A8C7E5C /* WatchConnectivityManagerTests.swift */; };
+		60AE83324D62AB8587C5B95D /* LocalForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C23658C3036B46C387E1CC /* LocalForecastView.swift */; };
+		610C8CD7E13B94EAC1404799 /* ForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7197F6F679D50DA5C22643CA /* ForecastView.swift */; };
+		6281E4AF27DCA2409CA9A3F8 /* PairingPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62E78FF872FCCCAD42C30CB9 /* PairingPlaceholderView.swift */; };
+		6417B214DA466269FAACBBA5 /* NWSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14672A4AFB8A2CE7538D88AF /* NWSClient.swift */; };
+		65E3F8888013E1FF8917E4CB /* UnitConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACA667E7901D7A0521032725 /* UnitConversionTests.swift */; };
+		6811719BAE223BEFA93682B8 /* RainAccumulationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 882998F4922C251BBF2731DA /* RainAccumulationTests.swift */; };
+		683451FC0AD3CBFC385547C4 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AF11DCD8624574C9207363 /* AppTheme.swift */; };
+		69854AA0FC72C12FA33C4BEF /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C270E15421EB396C828B823 /* DashboardView.swift */; };
+		6B21242F98148A5D585F731E /* ForecastServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5A8749FBB255714942871C9 /* ForecastServiceTests.swift */; };
+		6D2AE66EA17B84E757586624 /* UnitConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B52B604B9D464792CBD814 /* UnitConversionTests.swift */; };
+		6F8326AF640BDF0088FA0CC1 /* HistoryChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6F933E061A7B7A65CC9408 /* HistoryChartView.swift */; };
+		70535BF1EC3EDD530C9C849E /* MeasurementInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFAACAB72369F7119569746F /* MeasurementInfoTests.swift */; };
+		70614D2DBACB853F377EB53A /* DevicePositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396805BE0B727629C29A2F86 /* DevicePositionTests.swift */; };
+		73504A9659B9D9C58EFB0F3C /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5515A478C2AF1732064D474A /* Reading.swift */; };
+		7667D790D5084C97539F551A /* AirQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D82BC3EE64812CE1A6EC7E /* AirQualityTests.swift */; };
+		7BB38FD186A6FEFEC099A581 /* WeatherStationApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 450B80BB09D16DC266D47732 /* WeatherStationApp.swift */; };
+		7BD89A0E44C1DFF39EDE7028 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF8C650ED07E373F344A26C /* KeychainStore.swift */; };
+		7BF0308387193BCAE75D839D /* AirQualityClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AAEE6C9BDEFFD3270154EAD /* AirQualityClientTests.swift */; };
+		7CC518A3C5AF5C2BB15CAECB /* UnitPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4353E2B9931F3DDAABF92029 /* UnitPreferences.swift */; };
+		7D5401C361A778BFE9E42EFE /* UnitConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBAE421244A2A273A52D4EC /* UnitConversion.swift */; };
+		82C21B7C5F9F0B252CFCC665 /* AddIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0869B81E81D908F9243E7FDF /* AddIndicatorView.swift */; };
+		8353EDB3F6D6D55A9B361124 /* CredentialsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A399DB111D34A1CCD2843F /* CredentialsTests.swift */; };
+		8420E964FB49823A97D1DA42 /* CredentialsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814F8E04CF6A4C42FD151AFE /* CredentialsTests.swift */; };
+		87332DB66F37ECF7D7EB4F71 /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAC354E47579C40D9158985 /* AirQuality.swift */; };
+		88AE3D7FE789484929FBDCE9 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = A070DDC03EA5C0C350E3D2AF /* README.md */; };
+		89A78C7344C658B10A64E938 /* TileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894566C3909F22C742826FBD /* TileView.swift */; };
+		89B377FA28F5A749235C7147 /* ReadingRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3763480C4A1200CAFFEAEB1 /* ReadingRowView.swift */; };
+		8EAF0BE0D1A7645390353805 /* MeasurementInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE6D37665FFC6FF7107BBA60 /* MeasurementInfoTests.swift */; };
+		9593DCBA50D61C975279DA77 /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D39A84683D48A27423BA293A /* AirQualityClient.swift */; };
+		962A53D004044E213DFAF9AB /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B8EB485C9D1846D4D7855A /* SeverityBadge.swift */; };
+		9776EA78CE8A208149581114 /* AirQualityClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5A0CD4A12F3DA5668F04DA /* AirQualityClientTests.swift */; };
+		9E9943312C9EB802502516DB /* SenseCAPModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0C4A89FD5F908BBEDB2149 /* SenseCAPModelsTests.swift */; };
+		A0F102DCEFBBC788B1C3CDD8 /* Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18918B25BA8E38CE9C9661EA /* Credentials.swift */; };
+		A25CF9D5071AC857C126A3F4 /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443D0BDDAC9128B054FAF227 /* AirQualityClient.swift */; };
+		A271BBEB5E5D1D76478FAF34 /* ForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F16C728733C4D87768C0E41 /* ForecastService.swift */; };
+		A6C7EB2E786F65E4DB80E318 /* WatchConnectivityManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0054BEEFFD0D0C6D699FE4 /* WatchConnectivityManagerTests.swift */; };
+		B696BCB68C8FAE47C2CB5705 /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14025465102612087FD665E6 /* Reading.swift */; };
+		BF4BC766CB6C97FA6BCB8F88 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754714227D7955BA7337E4FF /* AppTheme.swift */; };
+		C14D58FED6944BCE35206E8C /* AirQualityRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C63FFC449CC343E9A7DCFF /* AirQualityRowView.swift */; };
+		C6DA10995FE46279C97ABDE9 /* SenseCAPClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E0FD7DFA4D7C8E82E7F1B0 /* SenseCAPClientTests.swift */; };
+		CC8DBDEED3E240CC5CB9F7DF /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 691B3F30E41B27B93D565169 /* HomeView.swift */; };
+		CCC6750316B3654123994261 /* DevicePositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503E58AA1E0B09F5C9C7884E /* DevicePositionTests.swift */; };
+		CE24B5BB0E222569E8CEA188 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 985ECB54DC46914E779B8A65 /* WatchConnectivityManager.swift */; };
+		CF6B8E42B8EDAFB1C45EC7AC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C28DC2146B17E3E35ACD720 /* SettingsView.swift */; };
+		CFB37B56BB33B27684DFDF40 /* WeatherStation Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 33912CB1A22667C06FF7C6AA /* WeatherStation Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D0BE422FDEC47513F94BFBDD /* WeatherStationApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5755EA35CF8C7DA9DE8ACBB1 /* WeatherStationApp.swift */; };
+		D41F336932A0EA8CCBBF4413 /* SenseCAPModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977188432EF5E6FD758B9AB9 /* SenseCAPModels.swift */; };
+		D8CFF3CD70D761580CFFEA66 /* KeychainStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF70EB8A54B860F21E52B2FA /* KeychainStoreTests.swift */; };
+		DA9750BB01BA96C6FB5BE884 /* AppThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A85DBF33D31C87A67D07D9 /* AppThemeTests.swift */; };
+		DC00FEC6194FC97E5F578DFB /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB595542F9E7EE56B33B471 /* Severity.swift */; };
+		DF2AFC9A6EE24E0D8E3533B4 /* Forecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4454A4445ECCCD16437047F /* Forecast.swift */; };
+		E16F52AB9AD7C66FE596B438 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAE14CAE4140A45DF894B312 /* ReadingTests.swift */; };
+		E434580C755F3C3EBFC1CD12 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54C0BF5BB1ACAF6AC53F52A0 /* SenseCAPClient.swift */; };
+		E484B80B8D5DCECD4ABEE64C /* KeychainStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 603FACB507463E7AB6E51538 /* KeychainStoreTests.swift */; };
+		E6980673DCFB5C269366A1B2 /* SenseCAPModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5188ADEF140EAE1741116997 /* SenseCAPModels.swift */; };
+		E708F80A3862BBD1DF323C14 /* Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = D030587374A5E5936317A0A8 /* Measurement.swift */; };
+		ECB39A16F78E13A4517E85C9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 66A21DB4B7B54A44D93B45E6 /* Assets.xcassets */; };
+		F0444B313D23179D59EADDAF /* NWSClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */; };
+		F28B2EDCF7534200E553477F /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF44095B9EFBCEAA612F3BA9 /* LocationProvider.swift */; };
+		F39A03BEA0B93A0715579C9F /* AppThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BEFE45CEDF959F824CC9799 /* AppThemeTests.swift */; };
+		FDFFC33EDB49076CC5EBF5C2 /* ForecastCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8903C4555CF73C5BF8C9E9F /* ForecastCards.swift */; };
+		FFCEEBF07E5E699EBA1DEA46 /* UnitConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA974BD8F3E5BC6D75CB83B /* UnitConversion.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4DE51A8B795A28144FBCC1F9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0D71E94B3C75C8B9685D759C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 652ACE1F27AFEAF3A6554916;
+			remoteInfo = "WeatherStation Watch App";
+		};
+		7E2FA75BB6F06BCD81E09A23 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0D71E94B3C75C8B9685D759C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6726404F697C4D5AFE137502;
+			remoteInfo = SenseCAP_Weather;
+		};
+		8AEA1A420836A0F49995D2FE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0D71E94B3C75C8B9685D759C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 652ACE1F27AFEAF3A6554916;
+			remoteInfo = "WeatherStation Watch App";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		197F39C50F5D04D513A5D7B2 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				CFB37B56BB33B27684DFDF40 /* WeatherStation Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0042280B43B2AB380158CABE /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
+		0556CD2C36C50D0E1A8C7E5C /* WatchConnectivityManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManagerTests.swift; sourceTree = "<group>"; };
+		0869B81E81D908F9243E7FDF /* AddIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddIndicatorView.swift; sourceTree = "<group>"; };
+		11B4D60D613CD953E3B70C7F /* SenseCAPModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModelsTests.swift; sourceTree = "<group>"; };
+		14025465102612087FD665E6 /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
+		14672A4AFB8A2CE7538D88AF /* NWSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSClient.swift; sourceTree = "<group>"; };
+		17E0FD7DFA4D7C8E82E7F1B0 /* SenseCAPClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClientTests.swift; sourceTree = "<group>"; };
+		18918B25BA8E38CE9C9661EA /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
+		1AEED6FB9C8121A13BE94C3E /* AirQualityTileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityTileView.swift; sourceTree = "<group>"; };
+		1E0C4A89FD5F908BBEDB2149 /* SenseCAPModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModelsTests.swift; sourceTree = "<group>"; };
+		23269540937A6D27EF09DA91 /* RainAccumulationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RainAccumulationTests.swift; sourceTree = "<group>"; };
+		27A85DBF33D31C87A67D07D9 /* AppThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppThemeTests.swift; sourceTree = "<group>"; };
+		2A0C60F287EE6B80ABE5B4B9 /* SenseCAPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClient.swift; sourceTree = "<group>"; };
+		2AAEE6C9BDEFFD3270154EAD /* AirQualityClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClientTests.swift; sourceTree = "<group>"; };
+		2B9BA64E7767E52474456942 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
+		2BBAE421244A2A273A52D4EC /* UnitConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversion.swift; sourceTree = "<group>"; };
+		33912CB1A22667C06FF7C6AA /* WeatherStation Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "WeatherStation Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		373871EAE1CCF4F42AF687B2 /* Severity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Severity.swift; sourceTree = "<group>"; };
+		396805BE0B727629C29A2F86 /* DevicePositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePositionTests.swift; sourceTree = "<group>"; };
+		3C28DC2146B17E3E35ACD720 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		3D4A729013C5C7EEBC6410AD /* SenseCAPClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClientTests.swift; sourceTree = "<group>"; };
+		4353E2B9931F3DDAABF92029 /* UnitPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitPreferences.swift; sourceTree = "<group>"; };
+		443D0BDDAC9128B054FAF227 /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
+		450B80BB09D16DC266D47732 /* WeatherStationApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherStationApp.swift; sourceTree = "<group>"; };
+		47C09C2C7386D590938EE259 /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
+		4B64BCD39D89EE5B86A5B1E0 /* RainAccumulation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RainAccumulation.swift; sourceTree = "<group>"; };
+		503E58AA1E0B09F5C9C7884E /* DevicePositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePositionTests.swift; sourceTree = "<group>"; };
+		5188ADEF140EAE1741116997 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
+		52AF11DCD8624574C9207363 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		542D2040FD5C7755E2A68746 /* WatchConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManager.swift; sourceTree = "<group>"; };
+		54C0BF5BB1ACAF6AC53F52A0 /* SenseCAPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClient.swift; sourceTree = "<group>"; };
+		5515A478C2AF1732064D474A /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
+		5755EA35CF8C7DA9DE8ACBB1 /* WeatherStationApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherStationApp.swift; sourceTree = "<group>"; };
+		58532B53BD5FF330DAB42506 /* ReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTests.swift; sourceTree = "<group>"; };
+		5B0054BEEFFD0D0C6D699FE4 /* WatchConnectivityManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManagerTests.swift; sourceTree = "<group>"; };
+		5B3305C5D04297523F402549 /* AirQualityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityTests.swift; sourceTree = "<group>"; };
+		5C6F933E061A7B7A65CC9408 /* HistoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryChartView.swift; sourceTree = "<group>"; };
+		5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSClientTests.swift; sourceTree = "<group>"; };
+		5EAC354E47579C40D9158985 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
+		603FACB507463E7AB6E51538 /* KeychainStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStoreTests.swift; sourceTree = "<group>"; };
+		62E78FF872FCCCAD42C30CB9 /* PairingPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPlaceholderView.swift; sourceTree = "<group>"; };
+		637551BE58D137429A65CE48 /* UnitPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitPreferences.swift; sourceTree = "<group>"; };
+		6396A88A93B5C31F1E186C5B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeverityBadge.swift; sourceTree = "<group>"; };
+		66A21DB4B7B54A44D93B45E6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		691B3F30E41B27B93D565169 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		69812BACBF1A57ACF56A3DD7 /* OpenMeteoForecastClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMeteoForecastClientTests.swift; sourceTree = "<group>"; };
+		6B6235A3D37CD78431B1BF2F /* SenseCAP_WeatherTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SenseCAP_WeatherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		6D5A0CD4A12F3DA5668F04DA /* AirQualityClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClientTests.swift; sourceTree = "<group>"; };
+		6FF177349EF36D20FCED9BC3 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		7197F6F679D50DA5C22643CA /* ForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastView.swift; sourceTree = "<group>"; };
+		72A399DB111D34A1CCD2843F /* CredentialsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsTests.swift; sourceTree = "<group>"; };
+		754714227D7955BA7337E4FF /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		79ABEAF336ECCE6FDCF961D8 /* WeatherStation Watch AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "WeatherStation Watch AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7BA974BD8F3E5BC6D75CB83B /* UnitConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversion.swift; sourceTree = "<group>"; };
+		7BEFE45CEDF959F824CC9799 /* AppThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppThemeTests.swift; sourceTree = "<group>"; };
+		7F16C728733C4D87768C0E41 /* ForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastService.swift; sourceTree = "<group>"; };
+		814F8E04CF6A4C42FD151AFE /* CredentialsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsTests.swift; sourceTree = "<group>"; };
+		82A1206360F7F8538B691E94 /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
+		83C23658C3036B46C387E1CC /* LocalForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalForecastView.swift; sourceTree = "<group>"; };
+		882998F4922C251BBF2731DA /* RainAccumulationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RainAccumulationTests.swift; sourceTree = "<group>"; };
+		894566C3909F22C742826FBD /* TileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileView.swift; sourceTree = "<group>"; };
+		96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMeteoForecastClient.swift; sourceTree = "<group>"; };
+		977188432EF5E6FD758B9AB9 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
+		985ECB54DC46914E779B8A65 /* WatchConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManager.swift; sourceTree = "<group>"; };
+		9A9FAC949BD871D555C4F43F /* RainAccumulation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RainAccumulation.swift; sourceTree = "<group>"; };
+		9C270E15421EB396C828B823 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		9E05772FA8D47BDD46549C4B /* Measurement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measurement.swift; sourceTree = "<group>"; };
+		A070DDC03EA5C0C350E3D2AF /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		A9A2AF122BA7C575965FD9AB /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		ACA667E7901D7A0521032725 /* UnitConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversionTests.swift; sourceTree = "<group>"; };
+		AF44095B9EFBCEAA612F3BA9 /* LocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationProvider.swift; sourceTree = "<group>"; };
+		AFF8C650ED07E373F344A26C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		B1B8EB485C9D1846D4D7855A /* SeverityBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeverityBadge.swift; sourceTree = "<group>"; };
+		B4B6445BF2503DA1656D5C7D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		BAE14CAE4140A45DF894B312 /* ReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTests.swift; sourceTree = "<group>"; };
+		BE8B608C313DDB1D03DE2065 /* IndicatorProvisioningClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndicatorProvisioningClient.swift; sourceTree = "<group>"; };
+		BF70EB8A54B860F21E52B2FA /* KeychainStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStoreTests.swift; sourceTree = "<group>"; };
+		C4454A4445ECCCD16437047F /* Forecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Forecast.swift; sourceTree = "<group>"; };
+		CC8B1FD32DBFCABB9E650357 /* TileMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileMetrics.swift; sourceTree = "<group>"; };
+		D030587374A5E5936317A0A8 /* Measurement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measurement.swift; sourceTree = "<group>"; };
+		D09560D97C1748CFDE56E4EC /* DevicePosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePosition.swift; sourceTree = "<group>"; };
+		D1D82BC3EE64812CE1A6EC7E /* AirQualityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityTests.swift; sourceTree = "<group>"; };
+		D3763480C4A1200CAFFEAEB1 /* ReadingRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingRowView.swift; sourceTree = "<group>"; };
+		D39A84683D48A27423BA293A /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
+		D71ED04FAFA48681BE9CCA61 /* SenseCAP_Weather.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SenseCAP_Weather.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D96D1AEF5D1B1871AFE4DAD6 /* DevicePosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePosition.swift; sourceTree = "<group>"; };
+		DD4C2E4C09A9F13369A41F88 /* ForecastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastTests.swift; sourceTree = "<group>"; };
+		E1C63FFC449CC343E9A7DCFF /* AirQualityRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityRowView.swift; sourceTree = "<group>"; };
+		EC5491D98F7ED508F727662F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		EE6D37665FFC6FF7107BBA60 /* MeasurementInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementInfoTests.swift; sourceTree = "<group>"; };
+		F4FEFA52A30F542C396867AD /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		F5A8749FBB255714942871C9 /* ForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastServiceTests.swift; sourceTree = "<group>"; };
+		F6B52B604B9D464792CBD814 /* UnitConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversionTests.swift; sourceTree = "<group>"; };
+		F8903C4555CF73C5BF8C9E9F /* ForecastCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastCards.swift; sourceTree = "<group>"; };
+		FDB595542F9E7EE56B33B471 /* Severity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Severity.swift; sourceTree = "<group>"; };
+		FFAACAB72369F7119569746F /* MeasurementInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementInfoTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1E4EB0116F4DBB1BEF643341 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4F6E652F6A08F07E7F52F1D6 /* ESPProvision in Frameworks */,
+				302E25B0B51378282C12483D /* SwiftProtobuf in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0CC5EDC9FD659ECDF0C6A7CE /* Formatting */ = {
+			isa = PBXGroup;
+			children = (
+				7BA974BD8F3E5BC6D75CB83B /* UnitConversion.swift */,
+				4353E2B9931F3DDAABF92029 /* UnitPreferences.swift */,
+			);
+			path = Formatting;
+			sourceTree = "<group>";
+		};
+		0E0C3086FD058EBD87B5F8F3 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				0042280B43B2AB380158CABE /* MockURLProtocol.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		19871A5700F772108A4F8BF2 /* SenseCAP_WeatherTests */ = {
+			isa = PBXGroup;
+			children = (
+				7994357C7652A5F6AE068364 /* Formatting */,
+				F2CB72E3C3AF61501853536A /* Models */,
+				2D3EE0C1D909F11C2DFFA98D /* Networking */,
+				8E7E185DAAAF02E603C9029F /* Support */,
+			);
+			path = SenseCAP_WeatherTests;
+			sourceTree = "<group>";
+		};
+		20F3CA80DB23AA6AEE00A0EC /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				D39A84683D48A27423BA293A /* AirQualityClient.swift */,
+				54C0BF5BB1ACAF6AC53F52A0 /* SenseCAPClient.swift */,
+				5188ADEF140EAE1741116997 /* SenseCAPModels.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		2D3EE0C1D909F11C2DFFA98D /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				2AAEE6C9BDEFFD3270154EAD /* AirQualityClientTests.swift */,
+				F5A8749FBB255714942871C9 /* ForecastServiceTests.swift */,
+				5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */,
+				69812BACBF1A57ACF56A3DD7 /* OpenMeteoForecastClientTests.swift */,
+				17E0FD7DFA4D7C8E82E7F1B0 /* SenseCAPClientTests.swift */,
+				1E0C4A89FD5F908BBEDB2149 /* SenseCAPModelsTests.swift */,
+				0556CD2C36C50D0E1A8C7E5C /* WatchConnectivityManagerTests.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		38CF3879544E93B13FB0BF40 /* WeatherStation Watch App */ = {
+			isa = PBXGroup;
+			children = (
+				6396A88A93B5C31F1E186C5B /* Assets.xcassets */,
+				B4B6445BF2503DA1656D5C7D /* Info.plist */,
+				A070DDC03EA5C0C350E3D2AF /* README.md */,
+				5755EA35CF8C7DA9DE8ACBB1 /* WeatherStationApp.swift */,
+				693F1277C3160F5D25D623F2 /* Connectivity */,
+				0CC5EDC9FD659ECDF0C6A7CE /* Formatting */,
+				B8B3D1B223AE7FA898EC80C4 /* Models */,
+				20F3CA80DB23AA6AEE00A0EC /* Networking */,
+				89E65B97BAF96E556CAB33A5 /* Views */,
+			);
+			path = "WeatherStation Watch App";
+			sourceTree = "<group>";
+		};
+		489D6FA525A9CC97B0164CC7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D71ED04FAFA48681BE9CCA61 /* SenseCAP_Weather.app */,
+				6B6235A3D37CD78431B1BF2F /* SenseCAP_WeatherTests.xctest */,
+				33912CB1A22667C06FF7C6AA /* WeatherStation Watch App.app */,
+				79ABEAF336ECCE6FDCF961D8 /* WeatherStation Watch AppTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		6616AB3409E46E6912EA120B /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				443D0BDDAC9128B054FAF227 /* AirQualityClient.swift */,
+				7F16C728733C4D87768C0E41 /* ForecastService.swift */,
+				BE8B608C313DDB1D03DE2065 /* IndicatorProvisioningClient.swift */,
+				14672A4AFB8A2CE7538D88AF /* NWSClient.swift */,
+				96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */,
+				2A0C60F287EE6B80ABE5B4B9 /* SenseCAPClient.swift */,
+				977188432EF5E6FD758B9AB9 /* SenseCAPModels.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		693F1277C3160F5D25D623F2 /* Connectivity */ = {
+			isa = PBXGroup;
+			children = (
+				985ECB54DC46914E779B8A65 /* WatchConnectivityManager.swift */,
+			);
+			path = Connectivity;
+			sourceTree = "<group>";
+		};
+		6C742BCAA4BF4610D50949DB /* Formatting */ = {
+			isa = PBXGroup;
+			children = (
+				2BBAE421244A2A273A52D4EC /* UnitConversion.swift */,
+				637551BE58D137429A65CE48 /* UnitPreferences.swift */,
+			);
+			path = Formatting;
+			sourceTree = "<group>";
+		};
+		7125D8DAC4E1CF07BCEF91C3 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				6D5A0CD4A12F3DA5668F04DA /* AirQualityClientTests.swift */,
+				3D4A729013C5C7EEBC6410AD /* SenseCAPClientTests.swift */,
+				11B4D60D613CD953E3B70C7F /* SenseCAPModelsTests.swift */,
+				5B0054BEEFFD0D0C6D699FE4 /* WatchConnectivityManagerTests.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		7994357C7652A5F6AE068364 /* Formatting */ = {
+			isa = PBXGroup;
+			children = (
+				F6B52B604B9D464792CBD814 /* UnitConversionTests.swift */,
+			);
+			path = Formatting;
+			sourceTree = "<group>";
+		};
+		7BB5015F9276E6514354CA61 /* Connectivity */ = {
+			isa = PBXGroup;
+			children = (
+				542D2040FD5C7755E2A68746 /* WatchConnectivityManager.swift */,
+			);
+			path = Connectivity;
+			sourceTree = "<group>";
+		};
+		83C058A66133F1BE71BF94C6 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				0869B81E81D908F9243E7FDF /* AddIndicatorView.swift */,
+				1AEED6FB9C8121A13BE94C3E /* AirQualityTileView.swift */,
+				6FF177349EF36D20FCED9BC3 /* DashboardView.swift */,
+				F8903C4555CF73C5BF8C9E9F /* ForecastCards.swift */,
+				7197F6F679D50DA5C22643CA /* ForecastView.swift */,
+				5C6F933E061A7B7A65CC9408 /* HistoryChartView.swift */,
+				691B3F30E41B27B93D565169 /* HomeView.swift */,
+				83C23658C3036B46C387E1CC /* LocalForecastView.swift */,
+				A9A2AF122BA7C575965FD9AB /* OnboardingView.swift */,
+				3C28DC2146B17E3E35ACD720 /* SettingsView.swift */,
+				6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */,
+				CC8B1FD32DBFCABB9E650357 /* TileMetrics.swift */,
+				894566C3909F22C742826FBD /* TileView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		89E65B97BAF96E556CAB33A5 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				E1C63FFC449CC343E9A7DCFF /* AirQualityRowView.swift */,
+				9C270E15421EB396C828B823 /* DashboardView.swift */,
+				62E78FF872FCCCAD42C30CB9 /* PairingPlaceholderView.swift */,
+				D3763480C4A1200CAFFEAEB1 /* ReadingRowView.swift */,
+				B1B8EB485C9D1846D4D7855A /* SeverityBadge.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		8AFB05AA7361FE5B68C6C3CE /* SenseCAP_Weather */ = {
+			isa = PBXGroup;
+			children = (
+				66A21DB4B7B54A44D93B45E6 /* Assets.xcassets */,
+				EC5491D98F7ED508F727662F /* Info.plist */,
+				450B80BB09D16DC266D47732 /* WeatherStationApp.swift */,
+				7BB5015F9276E6514354CA61 /* Connectivity */,
+				6C742BCAA4BF4610D50949DB /* Formatting */,
+				C9E1E0F9AA6ECC9BFCD55161 /* Models */,
+				6616AB3409E46E6912EA120B /* Networking */,
+				83C058A66133F1BE71BF94C6 /* Views */,
+			);
+			path = SenseCAP_Weather;
+			sourceTree = "<group>";
+		};
+		8E7E185DAAAF02E603C9029F /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				82A1206360F7F8538B691E94 /* MockURLProtocol.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		B8B3D1B223AE7FA898EC80C4 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				5EAC354E47579C40D9158985 /* AirQuality.swift */,
+				754714227D7955BA7337E4FF /* AppTheme.swift */,
+				18918B25BA8E38CE9C9661EA /* Credentials.swift */,
+				D96D1AEF5D1B1871AFE4DAD6 /* DevicePosition.swift */,
+				F4FEFA52A30F542C396867AD /* KeychainStore.swift */,
+				D030587374A5E5936317A0A8 /* Measurement.swift */,
+				4B64BCD39D89EE5B86A5B1E0 /* RainAccumulation.swift */,
+				5515A478C2AF1732064D474A /* Reading.swift */,
+				FDB595542F9E7EE56B33B471 /* Severity.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		C9E1E0F9AA6ECC9BFCD55161 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				2B9BA64E7767E52474456942 /* AirQuality.swift */,
+				52AF11DCD8624574C9207363 /* AppTheme.swift */,
+				47C09C2C7386D590938EE259 /* Credentials.swift */,
+				D09560D97C1748CFDE56E4EC /* DevicePosition.swift */,
+				C4454A4445ECCCD16437047F /* Forecast.swift */,
+				AFF8C650ED07E373F344A26C /* KeychainStore.swift */,
+				AF44095B9EFBCEAA612F3BA9 /* LocationProvider.swift */,
+				9E05772FA8D47BDD46549C4B /* Measurement.swift */,
+				9A9FAC949BD871D555C4F43F /* RainAccumulation.swift */,
+				14025465102612087FD665E6 /* Reading.swift */,
+				373871EAE1CCF4F42AF687B2 /* Severity.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		CBC13A27600DA8CB0E176065 /* WeatherStation Watch AppTests */ = {
+			isa = PBXGroup;
+			children = (
+				E12CAAC2B4F8085DC9E54F1D /* Formatting */,
+				E6FC89683363472C2E97C135 /* Models */,
+				7125D8DAC4E1CF07BCEF91C3 /* Networking */,
+				0E0C3086FD058EBD87B5F8F3 /* Support */,
+			);
+			path = "WeatherStation Watch AppTests";
+			sourceTree = "<group>";
+		};
+		CD89590178E5D08F3E86D605 = {
+			isa = PBXGroup;
+			children = (
+				8AFB05AA7361FE5B68C6C3CE /* SenseCAP_Weather */,
+				19871A5700F772108A4F8BF2 /* SenseCAP_WeatherTests */,
+				38CF3879544E93B13FB0BF40 /* WeatherStation Watch App */,
+				CBC13A27600DA8CB0E176065 /* WeatherStation Watch AppTests */,
+				489D6FA525A9CC97B0164CC7 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E12CAAC2B4F8085DC9E54F1D /* Formatting */ = {
+			isa = PBXGroup;
+			children = (
+				ACA667E7901D7A0521032725 /* UnitConversionTests.swift */,
+			);
+			path = Formatting;
+			sourceTree = "<group>";
+		};
+		E6FC89683363472C2E97C135 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				5B3305C5D04297523F402549 /* AirQualityTests.swift */,
+				7BEFE45CEDF959F824CC9799 /* AppThemeTests.swift */,
+				814F8E04CF6A4C42FD151AFE /* CredentialsTests.swift */,
+				503E58AA1E0B09F5C9C7884E /* DevicePositionTests.swift */,
+				603FACB507463E7AB6E51538 /* KeychainStoreTests.swift */,
+				EE6D37665FFC6FF7107BBA60 /* MeasurementInfoTests.swift */,
+				882998F4922C251BBF2731DA /* RainAccumulationTests.swift */,
+				BAE14CAE4140A45DF894B312 /* ReadingTests.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		F2CB72E3C3AF61501853536A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				D1D82BC3EE64812CE1A6EC7E /* AirQualityTests.swift */,
+				27A85DBF33D31C87A67D07D9 /* AppThemeTests.swift */,
+				72A399DB111D34A1CCD2843F /* CredentialsTests.swift */,
+				396805BE0B727629C29A2F86 /* DevicePositionTests.swift */,
+				DD4C2E4C09A9F13369A41F88 /* ForecastTests.swift */,
+				BF70EB8A54B860F21E52B2FA /* KeychainStoreTests.swift */,
+				FFAACAB72369F7119569746F /* MeasurementInfoTests.swift */,
+				23269540937A6D27EF09DA91 /* RainAccumulationTests.swift */,
+				58532B53BD5FF330DAB42506 /* ReadingTests.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		35E1C3DA933E90BE1A825459 /* WeatherStation Watch AppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F0508ED6DCD2F80B21FEDFC /* Build configuration list for PBXNativeTarget "WeatherStation Watch AppTests" */;
+			buildPhases = (
+				FEEB0E4B544BD3AB3F05080D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				32A01B34ECA6C7501F69B6A0 /* PBXTargetDependency */,
+			);
+			name = "WeatherStation Watch AppTests";
+			packageProductDependencies = (
+			);
+			productName = "WeatherStation Watch AppTests";
+			productReference = 79ABEAF336ECCE6FDCF961D8 /* WeatherStation Watch AppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		652ACE1F27AFEAF3A6554916 /* WeatherStation Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 789DAA17CFF281E260ED08BB /* Build configuration list for PBXNativeTarget "WeatherStation Watch App" */;
+			buildPhases = (
+				2F0FABACCB1DA93D46757A2B /* Sources */,
+				3F1848B856B3BC6A2744DB85 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "WeatherStation Watch App";
+			packageProductDependencies = (
+			);
+			productName = "WeatherStation Watch App";
+			productReference = 33912CB1A22667C06FF7C6AA /* WeatherStation Watch App.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6726404F697C4D5AFE137502 /* SenseCAP_Weather */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 488914B73F436B2167008D5F /* Build configuration list for PBXNativeTarget "SenseCAP_Weather" */;
+			buildPhases = (
+				6D8601235F0443109CEF9B2C /* Sources */,
+				F2070B71C8721C446823257C /* Resources */,
+				1E4EB0116F4DBB1BEF643341 /* Frameworks */,
+				197F39C50F5D04D513A5D7B2 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E7F9DB84FC263031E95D6CB4 /* PBXTargetDependency */,
+			);
+			name = SenseCAP_Weather;
+			packageProductDependencies = (
+				9825CE73FF4FF7F5ED5A725F /* ESPProvision */,
+				50C418F198E462E710B429B8 /* SwiftProtobuf */,
+			);
+			productName = SenseCAP_Weather;
+			productReference = D71ED04FAFA48681BE9CCA61 /* SenseCAP_Weather.app */;
+			productType = "com.apple.product-type.application";
+		};
+		71C04037AE3D95F896C9345B /* SenseCAP_WeatherTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 268FB76B66C2C970E33E948B /* Build configuration list for PBXNativeTarget "SenseCAP_WeatherTests" */;
+			buildPhases = (
+				8034AB82E70B5590FB123ADD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A95DD6225020360667287A32 /* PBXTargetDependency */,
+			);
+			name = SenseCAP_WeatherTests;
+			packageProductDependencies = (
+			);
+			productName = SenseCAP_WeatherTests;
+			productReference = 6B6235A3D37CD78431B1BF2F /* SenseCAP_WeatherTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0D71E94B3C75C8B9685D759C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					35E1C3DA933E90BE1A825459 = {
+						DevelopmentTeam = 439DFSB44F;
+						ProvisioningStyle = Automatic;
+					};
+					652ACE1F27AFEAF3A6554916 = {
+						DevelopmentTeam = 439DFSB44F;
+						ProvisioningStyle = Automatic;
+					};
+					6726404F697C4D5AFE137502 = {
+						DevelopmentTeam = 439DFSB44F;
+						ProvisioningStyle = Automatic;
+					};
+					71C04037AE3D95F896C9345B = {
+						DevelopmentTeam = 439DFSB44F;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 77AC03DE7CE020C5F1D9A783 /* Build configuration list for PBXProject "SenseCAP_Weather" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = CD89590178E5D08F3E86D605;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				4F13E6277F8A74F476ADA172 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */,
+				22E9A4AA4C4A59AF9150762B /* XCRemoteSwiftPackageReference "swift-protobuf" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 489D6FA525A9CC97B0164CC7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6726404F697C4D5AFE137502 /* SenseCAP_Weather */,
+				71C04037AE3D95F896C9345B /* SenseCAP_WeatherTests */,
+				652ACE1F27AFEAF3A6554916 /* WeatherStation Watch App */,
+				35E1C3DA933E90BE1A825459 /* WeatherStation Watch AppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3F1848B856B3BC6A2744DB85 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37C408078D6FCE59865C4DA2 /* Assets.xcassets in Resources */,
+				88AE3D7FE789484929FBDCE9 /* README.md in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F2070B71C8721C446823257C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECB39A16F78E13A4517E85C9 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2F0FABACCB1DA93D46757A2B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				87332DB66F37ECF7D7EB4F71 /* AirQuality.swift in Sources */,
+				9593DCBA50D61C975279DA77 /* AirQualityClient.swift in Sources */,
+				C14D58FED6944BCE35206E8C /* AirQualityRowView.swift in Sources */,
+				BF4BC766CB6C97FA6BCB8F88 /* AppTheme.swift in Sources */,
+				A0F102DCEFBBC788B1C3CDD8 /* Credentials.swift in Sources */,
+				69854AA0FC72C12FA33C4BEF /* DashboardView.swift in Sources */,
+				4F2B7675CC7913F919489F47 /* DevicePosition.swift in Sources */,
+				4F010867919556354CDB01CB /* KeychainStore.swift in Sources */,
+				E708F80A3862BBD1DF323C14 /* Measurement.swift in Sources */,
+				6281E4AF27DCA2409CA9A3F8 /* PairingPlaceholderView.swift in Sources */,
+				4D57A8A3155AF5A4BB298A45 /* RainAccumulation.swift in Sources */,
+				73504A9659B9D9C58EFB0F3C /* Reading.swift in Sources */,
+				89B377FA28F5A749235C7147 /* ReadingRowView.swift in Sources */,
+				E434580C755F3C3EBFC1CD12 /* SenseCAPClient.swift in Sources */,
+				E6980673DCFB5C269366A1B2 /* SenseCAPModels.swift in Sources */,
+				DC00FEC6194FC97E5F578DFB /* Severity.swift in Sources */,
+				962A53D004044E213DFAF9AB /* SeverityBadge.swift in Sources */,
+				FFCEEBF07E5E699EBA1DEA46 /* UnitConversion.swift in Sources */,
+				7CC518A3C5AF5C2BB15CAECB /* UnitPreferences.swift in Sources */,
+				CE24B5BB0E222569E8CEA188 /* WatchConnectivityManager.swift in Sources */,
+				D0BE422FDEC47513F94BFBDD /* WeatherStationApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6D8601235F0443109CEF9B2C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				82C21B7C5F9F0B252CFCC665 /* AddIndicatorView.swift in Sources */,
+				0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */,
+				A25CF9D5071AC857C126A3F4 /* AirQualityClient.swift in Sources */,
+				394195B49C7D7B4DDF914526 /* AirQualityTileView.swift in Sources */,
+				683451FC0AD3CBFC385547C4 /* AppTheme.swift in Sources */,
+				255F652C23A204F77981F155 /* Credentials.swift in Sources */,
+				00629ADA607EF7E0E53F17F2 /* DashboardView.swift in Sources */,
+				25D655AD054540E58230EAFB /* DevicePosition.swift in Sources */,
+				DF2AFC9A6EE24E0D8E3533B4 /* Forecast.swift in Sources */,
+				FDFFC33EDB49076CC5EBF5C2 /* ForecastCards.swift in Sources */,
+				A271BBEB5E5D1D76478FAF34 /* ForecastService.swift in Sources */,
+				610C8CD7E13B94EAC1404799 /* ForecastView.swift in Sources */,
+				6F8326AF640BDF0088FA0CC1 /* HistoryChartView.swift in Sources */,
+				CC8DBDEED3E240CC5CB9F7DF /* HomeView.swift in Sources */,
+				58BF0DEF2CA31C05E34EAA2F /* IndicatorProvisioningClient.swift in Sources */,
+				7BD89A0E44C1DFF39EDE7028 /* KeychainStore.swift in Sources */,
+				60AE83324D62AB8587C5B95D /* LocalForecastView.swift in Sources */,
+				F28B2EDCF7534200E553477F /* LocationProvider.swift in Sources */,
+				27CB266F69CA3E44979FD94B /* Measurement.swift in Sources */,
+				6417B214DA466269FAACBBA5 /* NWSClient.swift in Sources */,
+				345357990FE298E5AB79FB88 /* OnboardingView.swift in Sources */,
+				06B8233179EAB1E74EA14336 /* OpenMeteoForecastClient.swift in Sources */,
+				3B40D0E9E0776758EB17C658 /* RainAccumulation.swift in Sources */,
+				B696BCB68C8FAE47C2CB5705 /* Reading.swift in Sources */,
+				1BD083901CF7B36C1BB7F262 /* SenseCAPClient.swift in Sources */,
+				D41F336932A0EA8CCBBF4413 /* SenseCAPModels.swift in Sources */,
+				CF6B8E42B8EDAFB1C45EC7AC /* SettingsView.swift in Sources */,
+				215F9F830AD3CA038629D03C /* Severity.swift in Sources */,
+				08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */,
+				4159D80DD10EFF860163A53E /* TileMetrics.swift in Sources */,
+				89A78C7344C658B10A64E938 /* TileView.swift in Sources */,
+				7D5401C361A778BFE9E42EFE /* UnitConversion.swift in Sources */,
+				231FAC66933FC852332D6DFE /* UnitPreferences.swift in Sources */,
+				2487BEC35BE81BEFAB058BAA /* WatchConnectivityManager.swift in Sources */,
+				7BB38FD186A6FEFEC099A581 /* WeatherStationApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8034AB82E70B5590FB123ADD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7BF0308387193BCAE75D839D /* AirQualityClientTests.swift in Sources */,
+				7667D790D5084C97539F551A /* AirQualityTests.swift in Sources */,
+				DA9750BB01BA96C6FB5BE884 /* AppThemeTests.swift in Sources */,
+				8353EDB3F6D6D55A9B361124 /* CredentialsTests.swift in Sources */,
+				70614D2DBACB853F377EB53A /* DevicePositionTests.swift in Sources */,
+				6B21242F98148A5D585F731E /* ForecastServiceTests.swift in Sources */,
+				38A6CFA38C6A30A75F4A9258 /* ForecastTests.swift in Sources */,
+				D8CFF3CD70D761580CFFEA66 /* KeychainStoreTests.swift in Sources */,
+				70535BF1EC3EDD530C9C849E /* MeasurementInfoTests.swift in Sources */,
+				48AF458491279FC91387258E /* MockURLProtocol.swift in Sources */,
+				F0444B313D23179D59EADDAF /* NWSClientTests.swift in Sources */,
+				263950824990269397074097 /* OpenMeteoForecastClientTests.swift in Sources */,
+				0099268D635C15375B58C3A5 /* RainAccumulationTests.swift in Sources */,
+				097BEE2637C3060EEB7C1931 /* ReadingTests.swift in Sources */,
+				C6DA10995FE46279C97ABDE9 /* SenseCAPClientTests.swift in Sources */,
+				9E9943312C9EB802502516DB /* SenseCAPModelsTests.swift in Sources */,
+				6D2AE66EA17B84E757586624 /* UnitConversionTests.swift in Sources */,
+				5B81E9AAF3FA44A2C44A8AC3 /* WatchConnectivityManagerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FEEB0E4B544BD3AB3F05080D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9776EA78CE8A208149581114 /* AirQualityClientTests.swift in Sources */,
+				26BE0B61A3C7A9E241D2C07C /* AirQualityTests.swift in Sources */,
+				F39A03BEA0B93A0715579C9F /* AppThemeTests.swift in Sources */,
+				8420E964FB49823A97D1DA42 /* CredentialsTests.swift in Sources */,
+				CCC6750316B3654123994261 /* DevicePositionTests.swift in Sources */,
+				E484B80B8D5DCECD4ABEE64C /* KeychainStoreTests.swift in Sources */,
+				8EAF0BE0D1A7645390353805 /* MeasurementInfoTests.swift in Sources */,
+				16E9D81FFC5B72812B400CBC /* MockURLProtocol.swift in Sources */,
+				6811719BAE223BEFA93682B8 /* RainAccumulationTests.swift in Sources */,
+				E16F52AB9AD7C66FE596B438 /* ReadingTests.swift in Sources */,
+				1B437038684AF39EE085D5FC /* SenseCAPClientTests.swift in Sources */,
+				1F4C2077623C0D64DB02C135 /* SenseCAPModelsTests.swift in Sources */,
+				65E3F8888013E1FF8917E4CB /* UnitConversionTests.swift in Sources */,
+				A6C7EB2E786F65E4DB80E318 /* WatchConnectivityManagerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		32A01B34ECA6C7501F69B6A0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 652ACE1F27AFEAF3A6554916 /* WeatherStation Watch App */;
+			targetProxy = 8AEA1A420836A0F49995D2FE /* PBXContainerItemProxy */;
+		};
+		A95DD6225020360667287A32 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6726404F697C4D5AFE137502 /* SenseCAP_Weather */;
+			targetProxy = 7E2FA75BB6F06BCD81E09A23 /* PBXContainerItemProxy */;
+		};
+		E7F9DB84FC263031E95D6CB4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 652ACE1F27AFEAF3A6554916 /* WeatherStation Watch App */;
+			targetProxy = 4DE51A8B795A28144FBCC1F9 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5127120C1E6B510B8E5076D2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SenseCAP_Weather/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather;
+				PRODUCT_NAME = SenseCAP_Weather;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		6D412243F0E01FE3E6962E79 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/SenseCAP_Weather";
+			};
+			name = Debug;
+		};
+		8BA31E24694E70A164F24E6B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.watchkitapp.tests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/SenseCAP_Weather";
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		9453D79ADE2A13C465A961AD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/SenseCAP_Weather";
+			};
+			name = Release;
+		};
+		9C3DCD8E65514BBE6F97E3B2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SenseCAP_Weather/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather;
+				PRODUCT_NAME = SenseCAP_Weather;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B02A8FD3CD9AD4AA2943D621 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				ENABLE_ON_DEMAND_RESOURCES = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WeatherStation Watch App/Info.plist";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.watchkitapp;
+				PRODUCT_NAME = SenseCAP_Weather;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		B5E8E7934F9D17C3CEC96E18 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		D2F6E05ED1DAA621926CCE3D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.watchkitapp.tests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/SenseCAP_Weather";
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		E7774373340BE19B1A0C3A51 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 439DFSB44F;
+				ENABLE_ON_DEMAND_RESOURCES = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WeatherStation Watch App/Info.plist";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.davemercer.sensecapweather.watchkitapp;
+				PRODUCT_NAME = SenseCAP_Weather;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FC01C3083A88CB29B604B2CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F0508ED6DCD2F80B21FEDFC /* Build configuration list for PBXNativeTarget "WeatherStation Watch AppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8BA31E24694E70A164F24E6B /* Debug */,
+				D2F6E05ED1DAA621926CCE3D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		268FB76B66C2C970E33E948B /* Build configuration list for PBXNativeTarget "SenseCAP_WeatherTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6D412243F0E01FE3E6962E79 /* Debug */,
+				9453D79ADE2A13C465A961AD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		488914B73F436B2167008D5F /* Build configuration list for PBXNativeTarget "SenseCAP_Weather" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5127120C1E6B510B8E5076D2 /* Debug */,
+				9C3DCD8E65514BBE6F97E3B2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		77AC03DE7CE020C5F1D9A783 /* Build configuration list for PBXProject "SenseCAP_Weather" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5E8E7934F9D17C3CEC96E18 /* Debug */,
+				FC01C3083A88CB29B604B2CB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		789DAA17CFF281E260ED08BB /* Build configuration list for PBXNativeTarget "WeatherStation Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E7774373340BE19B1A0C3A51 /* Debug */,
+				B02A8FD3CD9AD4AA2943D621 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		22E9A4AA4C4A59AF9150762B /* XCRemoteSwiftPackageReference "swift-protobuf" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-protobuf.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.20.3;
+			};
+		};
+		4F13E6277F8A74F476ADA172 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/espressif/esp-idf-provisioning-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.1.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		50C418F198E462E710B429B8 /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 22E9A4AA4C4A59AF9150762B /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
+		};
+		9825CE73FF4FF7F5ED5A725F /* ESPProvision */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4F13E6277F8A74F476ADA172 /* XCRemoteSwiftPackageReference "esp-idf-provisioning-ios" */;
+			productName = ESPProvision;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0D71E94B3C75C8B9685D759C /* Project object */;
+}

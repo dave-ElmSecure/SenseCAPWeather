@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for HistoryRange (Models/Reading.swift): its span/limit/label
 /// values per preset range, and Identifiable conformance.

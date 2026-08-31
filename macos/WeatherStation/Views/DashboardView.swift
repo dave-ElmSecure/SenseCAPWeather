@@ -23,7 +23,7 @@ private enum SelectedTile: Identifiable {
 
 /// The main screen — a grid of stat tiles for the latest reading, tap a
 /// tile for its history chart. Mirrors current_weather.py, and
-/// ios/WeatherStation/Views/DashboardView.swift almost exactly — the only
+/// ios/SenseCAP_Weather/Views/DashboardView.swift almost exactly — the only
 /// difference is the toolbar item placement (`.topBarTrailing` doesn't
 /// exist on macOS; `.primaryAction` is the cross-platform equivalent that
 /// lands it in the window toolbar's trailing area).

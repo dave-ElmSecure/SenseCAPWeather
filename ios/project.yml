@@ -1,4 +1,4 @@
-name: WeatherStation
+name: SenseCAP_Weather
 options:
   bundleIdPrefix: org.davemercer
   deploymentTarget:
@@ -31,19 +31,19 @@ packages:
     url: https://github.com/apple/swift-protobuf.git
     from: 1.20.3
 targets:
-  WeatherStation:
+  SenseCAP_Weather:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
     sources:
-      - path: WeatherStation
+      - path: SenseCAP_Weather
     dependencies:
       - target: WeatherStation Watch App
         embed: true
       - package: ESPProvision
       - package: SwiftProtobuf
     info:
-      path: WeatherStation/Info.plist
+      path: SenseCAP_Weather/Info.plist
       properties:
         CFBundleDisplayName: SenseCAP Weather
         NSLocationWhenInUseUsageDescription: >-
@@ -69,7 +69,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather
-        PRODUCT_NAME: WeatherStation
+        PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "1.0"
@@ -82,16 +82,16 @@ targets:
         ENABLE_PREVIEWS: true
     scheme:
       testTargets:
-        - WeatherStationTests
+        - SenseCAP_WeatherTests
 
-  WeatherStationTests:
+  SenseCAP_WeatherTests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "26.0"
     sources:
-      - path: WeatherStationTests
+      - path: SenseCAP_WeatherTests
     dependencies:
-      - target: WeatherStation
+      - target: SenseCAP_Weather
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.tests
@@ -116,7 +116,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecapweather.watchkitapp
-        PRODUCT_NAME: WeatherStation
+        PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -148,8 +148,8 @@ targets:
         GENERATE_INFOPLIST_FILE: true
         # xcodegen infers TEST_HOST from the host target's Xcode target name
         # ("WeatherStation Watch App"), but that target's own PRODUCT_NAME is
-        # overridden to "WeatherStation" (matching the iOS app's, per
+        # overridden to "SenseCAP_Weather" (matching the iOS app's, per
         # WKCompanionAppBundleIdentifier conventions) — so the inferred path
         # is wrong and must be set explicitly here to match the real product.
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WeatherStation.app/WeatherStation"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/SenseCAP_Weather"
         BUNDLE_LOADER: "$(TEST_HOST)"

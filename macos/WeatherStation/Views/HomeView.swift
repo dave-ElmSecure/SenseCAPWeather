@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The credentialed app's root. Mirrors ios/WeatherStation/Views/HomeView.swift's
+/// The credentialed app's root. Mirrors ios/SenseCAP_Weather/Views/HomeView.swift's
 /// three screens (the tile dashboard, the station forecast, and the local
 /// forecast) but as a plain `TabView` rather than a swipeable `.page`-style
 /// pager — `PageTabViewStyle` doesn't exist on macOS (there's no

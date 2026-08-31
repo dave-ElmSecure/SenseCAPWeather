@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for AppTheme (Models/AppTheme.swift): its colorScheme mapping,
 /// display labels, case completeness, and Identifiable conformance.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for OpenMeteoForecastClient (Networking/OpenMeteoForecastClient.swift),
 /// against a mocked URLSession: WMO-code parsing and hour-count truncation,

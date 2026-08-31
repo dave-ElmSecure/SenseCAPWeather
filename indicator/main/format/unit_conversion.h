@@ -1,6 +1,6 @@
 #pragma once
 
-// Mirrors ios/WeatherStation/Formatting/UnitConversion.swift's constants
+// Mirrors ios/SenseCAP_Weather/Formatting/UnitConversion.swift's constants
 // exactly, so a reading looks the same on the Indicator as everywhere
 // else. Pure conversion math only — no measurement_id or user-preference
 // awareness here; format/unit_preferences.h is what actually decides

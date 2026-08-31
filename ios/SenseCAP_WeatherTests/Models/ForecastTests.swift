@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for WeatherIconKey (Models/Forecast.swift): its NWS
 /// shortForecast-keyword matching (forCondition) and Open-Meteo WMO

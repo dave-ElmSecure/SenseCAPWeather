@@ -7,7 +7,7 @@
 
 // Open-Meteo Air Quality API (https://open-meteo.com/en/docs/air-quality-api)
 // — free, no API key, global coverage. Mirrors
-// ios/WeatherStation/Networking/AirQualityClient.swift /
+// ios/SenseCAP_Weather/Networking/AirQualityClient.swift /
 // apache/cgi-bin/_air_quality.py: SenseCAP has no air-quality sensor of
 // its own, so this talks to an external, location-based source directly,
 // using the station's own registered SenseCAP position (see

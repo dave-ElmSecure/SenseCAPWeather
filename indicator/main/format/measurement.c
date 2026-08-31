@@ -6,7 +6,7 @@
 #include "lvgl.h"
 
 // Every measurement_id this app knows a specific label/unit for — mirrors
-// MeasurementInfo.all in ios/WeatherStation/Models/Measurement.swift
+// MeasurementInfo.all in ios/SenseCAP_Weather/Models/Measurement.swift
 // exactly (same ids, labels, units) — keep these two tables in sync by
 // hand if either changes; there is deliberately no shared source between
 // the Swift and C copies, same as every other platform pair in this repo

@@ -511,7 +511,7 @@ credentials AND this app's own SenseCAP credentials
    and registers a custom protocomm endpoint (`"sensecap-creds"`) alongside
    the component's own built-in Wi-Fi-config endpoint. The iOS app's
    Settings screen has an "Add SenseCAP Indicator" row
-   (`ios/WeatherStation/Views/AddIndicatorView.swift`) that scans for
+   (`ios/SenseCAP_Weather/Views/AddIndicatorView.swift`) that scans for
    `PROV_`-prefixed BLE devices, connects (gated by a proof-of-possession
    string both sides hardcode — see `PROVISIONING_POP`/
    `IndicatorProvisioningClient.proofOfPossession`), sends this app's
@@ -522,7 +522,7 @@ credentials AND this app's own SenseCAP credentials
    since a successful Wi-Fi provision tears down the whole protocomm
    service (custom endpoint included) and reboots the device straight
    into the dashboard. Built on Espressif's own `ESPProvision` Swift
-   Package (`ios/WeatherStation/Networking/IndicatorProvisioningClient.swift`)
+   Package (`ios/SenseCAP_Weather/Networking/IndicatorProvisioningClient.swift`)
    rather than a hand-rolled protocomm/BLE client — a deliberate,
    documented exception to this repo's "Apple frameworks only" rule (see
    root [CLAUDE.md](../CLAUDE.md)'s iOS section) given how much of this
@@ -832,7 +832,7 @@ that had real data a moment ago.
 ## Display units (Temperature/Pressure/Wind Speed)
 
 On-device counterpart to iOS's Units settings page
-(`ios/WeatherStation/Views/SettingsView.swift`'s `UnitsSettingsView`) —
+(`ios/SenseCAP_Weather/Views/SettingsView.swift`'s `UnitsSettingsView`) —
 `format/unit_preferences.h`/`storage/unit_preferences_store.h` hold the
 user's chosen unit per category (Celsius/Fahrenheit;
 inHg/mmHg/hPa; m/s/knots/mph/km-h/Smoots-per-Fortnight), defaulting to
@@ -852,7 +852,7 @@ last-fetched readings without a new network fetch).
 ## Light/Dark appearance
 
 On-device counterpart to iOS's Appearance settings page
-(`ios/WeatherStation/Views/SettingsView.swift`'s
+(`ios/SenseCAP_Weather/Views/SettingsView.swift`'s
 `AppearanceSettingsView`/`AppTheme.swift`), minus its "System" option —
 this device has no OS-level appearance setting to defer to the way a
 phone does, so `storage/theme_store.h` only offers Light and Dark,

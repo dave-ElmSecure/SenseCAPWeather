@@ -296,7 +296,7 @@
     <div class="meta">
       <span><strong>Target</strong> ESP32&#8209;S3 · 480×480 capacitive touch · Wi&#8209;Fi + BLE · USB&#8209;C powered, no battery</span>
       <span><strong>Toolchain</strong> ESP&#8209;IDF v5.3.5 · LVGL 8.3</span>
-      <span><strong>Companion</strong> ios/WeatherStation (ESPProvision)</span>
+      <span><strong>Companion</strong> ios/SenseCAP_Weather (ESPProvision)</span>
     </div>
   </header>
 
@@ -317,7 +317,7 @@
 
       <section id="overview">
         <div class="prose">
-          <p>This document covers the SenseCAP Indicator firmware (<code>indicator/</code>) and the iOS&#8209;side pairing code it required (<code>ios/WeatherStation/Networking/IndicatorProvisioningClient.swift</code>, <code>Views/AddIndicatorView.swift</code>). It's written after the fact, once the design had already been carried through to a physical unit — so where a decision was tested against real hardware and found wanting, that's recorded as part of the decision, not hidden behind a clean narrative.</p>
+          <p>This document covers the SenseCAP Indicator firmware (<code>indicator/</code>) and the iOS&#8209;side pairing code it required (<code>ios/SenseCAP_Weather/Networking/IndicatorProvisioningClient.swift</code>, <code>Views/AddIndicatorView.swift</code>). It's written after the fact, once the design had already been carried through to a physical unit — so where a decision was tested against real hardware and found wanting, that's recorded as part of the decision, not hidden behind a clean narrative.</p>
           <p>Like every other platform in this repo, the Indicator talks to SenseCAP and Open&#8209;Meteo directly. There is no server in between and no shared code with the iOS/macOS/watchOS targets — the same logic (measurement labels, unit conversions, icon mapping) is deliberately re&#8209;implemented in C rather than shared, matching the pattern the rest of the repo already uses.</p>
         </div>
       </section>
@@ -714,7 +714,7 @@ I history_chart: chart: <span class="ok">96 point(s) plotted</span>, raw value r
       </section>
 
       <footer class="doc-foot">
-        <span>Sources: <code>indicator/README.md</code>, <code>indicator/main/app_main.c</code>, <code>ios/WeatherStation/Networking/IndicatorProvisioningClient.swift</code></span>
+        <span>Sources: <code>indicator/README.md</code>, <code>indicator/main/app_main.c</code>, <code>ios/SenseCAP_Weather/Networking/IndicatorProvisioningClient.swift</code></span>
         <span>SenseCAP Weather Station — indicator/</span>
       </footer>
 
