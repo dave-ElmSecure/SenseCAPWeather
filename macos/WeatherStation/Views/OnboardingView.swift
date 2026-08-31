@@ -2,7 +2,7 @@ import SwiftUI
 
 /// First-run credential prompt. Runs exactly once — CredentialsStore.save()
 /// persists to Keychain/UserDefaults, so WeatherStationApp switches straight
-/// to HomeView on every later launch. Mirrors ios/WeatherStation/Views/OnboardingView.swift
+/// to HomeView on every later launch. Mirrors ios/SenseCAP_Weather/Views/OnboardingView.swift
 /// — no `.textInputAutocapitalization()` here, since that modifier doesn't
 /// exist on macOS (typing with a physical keyboard has no equivalent
 /// on-screen-keyboard shift-state to control).

@@ -34,7 +34,7 @@ void unit_preferences_set(const unit_preferences_t *prefs)
 }
 
 // Short display symbol for a temperature unit — mirrors
-// TemperatureUnit.symbol in ios/WeatherStation/Formatting/UnitPreferences.swift.
+// TemperatureUnit.symbol in ios/SenseCAP_Weather/Formatting/UnitPreferences.swift.
 // unit: the unit to look up; any unit_temperature_t value. An
 // unrecognized value (shouldn't happen — every value of this enum is
 // handled) falls back to the Celsius symbol via the switch's default

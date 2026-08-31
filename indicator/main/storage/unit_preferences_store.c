@@ -24,7 +24,7 @@ static const char *KEY_SPEED = "speed";
 
 // This app's default display units — matches
 // UnitPreferenceKeys.defaultTemperature/defaultPressure/defaultSpeed in
-// ios/WeatherStation/Formatting/UnitPreferences.swift exactly, so a
+// ios/SenseCAP_Weather/Formatting/UnitPreferences.swift exactly, so a
 // freshly-flashed device (or one where NVS was erased) looks the same as
 // this app's original single-unit behavior (before this feature
 // existed). Fixed; only ever read, never modified.

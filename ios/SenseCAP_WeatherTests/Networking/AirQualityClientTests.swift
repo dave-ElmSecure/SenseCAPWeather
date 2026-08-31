@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for AirQualityClient (Networking/AirQualityClient.swift), against
 /// a mocked URLSession: fetchCurrent()'s success/malformed-response/HTTP-error

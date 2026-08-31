@@ -12,7 +12,7 @@
 
 // User-selectable display unit for Air Temperature (measurement_id
 // "4097") — mirrors TemperatureUnit in
-// ios/WeatherStation/Formatting/UnitPreferences.swift. SenseCAP's own
+// ios/SenseCAP_Weather/Formatting/UnitPreferences.swift. SenseCAP's own
 // raw unit is Celsius, so UNIT_TEMPERATURE_CELSIUS is a pass-through.
 // Stored in NVS as this enum's underlying int value (0 or 1).
 typedef enum {

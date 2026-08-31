@@ -28,10 +28,10 @@ provisioning").
    ```
    cd ios && xcodegen generate
    ```
-   `WeatherStation.xcodeproj` is checked in too, so you can also just open it
-   directly in Xcode without installing XcodeGen, as long as you aren't
+   `SenseCAP_Weather.xcodeproj` is checked in too, so you can also just open
+   it directly in Xcode without installing XcodeGen, as long as you aren't
    changing project structure/settings.
-2. Open `WeatherStation.xcodeproj` and run on a simulator or device running
+2. Open `SenseCAP_Weather.xcodeproj` and run on a simulator or device running
    iOS 26.0+.
 3. On first launch, the app prompts for your device's EUI, SenseCAP
    Application ID, and API Key (same credentials as
@@ -404,8 +404,8 @@ full mechanism.
 
 ## Unit tests
 
-`WeatherStationTests/` (XCTest, no third-party test packages) mirrors
-`WeatherStation/`'s layout and covers `Formatting/`, `Models/`, and
+`SenseCAP_WeatherTests/` (XCTest, no third-party test packages) mirrors
+`SenseCAP_Weather/`'s layout and covers `Formatting/`, `Models/`, and
 `Networking/` — `Views/` is intentionally not unit tested (no first-party way
 to unit test a SwiftUI view body without a snapshot/inspection library, which
 would violate the no-third-party-dependency rule). `SenseCAPClient`,
@@ -419,7 +419,7 @@ meaningful to assert without a real device pairing.
 
 Run the suite:
 ```
-xcodebuild -project ios/WeatherStation.xcodeproj -scheme WeatherStation -destination 'platform=iOS Simulator,name=iPhone 17' test
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 Don't pass `CODE_SIGNING_ALLOWED=NO` here (unlike the plain compile-check
 command above) — an unsigned test bundle can't read/write the Simulator's

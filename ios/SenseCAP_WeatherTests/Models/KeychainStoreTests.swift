@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for KeychainStore (Models/KeychainStore.swift), exercised against
 /// the real Keychain under a dedicated test key that's cleaned up after

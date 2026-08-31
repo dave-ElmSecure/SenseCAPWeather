@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for MeasurementInfo (Models/Measurement.swift): known/unknown
 /// measurement lookup, sort-key ordering, compass-label conversion

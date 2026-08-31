@@ -57,7 +57,7 @@ void unit_preferences_set(const unit_preferences_t *prefs);
 // Converts one reading's raw value into its currently-preferred display
 // unit — mirrors
 // ReadingFormatter.chartValue(measurementID:rawValue:fallbackUnit:preferences:)
-// in ios/WeatherStation/Formatting/UnitConversion.swift, using
+// in ios/SenseCAP_Weather/Formatting/UnitConversion.swift, using
 // unit_preferences_get()'s current value as `preferences`.
 //
 // measurement_id: SenseCAP measurement_id string (e.g. "4097" for Air

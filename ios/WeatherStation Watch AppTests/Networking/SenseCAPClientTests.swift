@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for SenseCAPClient (Networking/SenseCAPClient.swift), against a
 /// mocked URLSession: fetchLatestReadings()'s parsing/sorting/auth-header/

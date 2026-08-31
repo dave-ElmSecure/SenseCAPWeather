@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for NWSClient (Networking/NWSClient.swift), against a mocked
 /// URLSession: hourly period parsing/truncation (and its 2-request

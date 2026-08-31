@@ -30,7 +30,7 @@
 // provisioning protocol (protocomm: a security handshake plus a small
 // protobuf-based command set) — this project uses Espressif's own
 // ESPProvision SDK for that (see
-// ios/WeatherStation/Networking/IndicatorProvisioningClient.swift), a
+// ios/SenseCAP_Weather/Networking/IndicatorProvisioningClient.swift), a
 // deliberate, documented exception to this repo's usual "Apple
 // frameworks only, no third-party packages" rule for iOS/macOS (see root
 // CLAUDE.md) — hand-rolling protocomm's protobuf/security-handshake

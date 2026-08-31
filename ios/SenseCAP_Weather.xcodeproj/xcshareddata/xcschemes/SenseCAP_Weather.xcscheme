@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8058B518744C1E176DC309C9"
-               BuildableName = "WeatherStation.app"
-               BlueprintName = "WeatherStation"
-               ReferencedContainer = "container:WeatherStation.xcodeproj">
+               BlueprintIdentifier = "6726404F697C4D5AFE137502"
+               BuildableName = "SenseCAP_Weather.app"
+               BlueprintName = "SenseCAP_Weather"
+               ReferencedContainer = "container:SenseCAP_Weather.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8058B518744C1E176DC309C9"
-            BuildableName = "WeatherStation.app"
-            BlueprintName = "WeatherStation"
-            ReferencedContainer = "container:WeatherStation.xcodeproj">
+            BlueprintIdentifier = "6726404F697C4D5AFE137502"
+            BuildableName = "SenseCAP_Weather.app"
+            BlueprintName = "SenseCAP_Weather"
+            ReferencedContainer = "container:SenseCAP_Weather.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -44,10 +44,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "7082C165062DDFD357B917F4"
-               BuildableName = "WeatherStationTests.xctest"
-               BlueprintName = "WeatherStationTests"
-               ReferencedContainer = "container:WeatherStation.xcodeproj">
+               BlueprintIdentifier = "71C04037AE3D95F896C9345B"
+               BuildableName = "SenseCAP_WeatherTests.xctest"
+               BlueprintName = "SenseCAP_WeatherTests"
+               ReferencedContainer = "container:SenseCAP_Weather.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -68,10 +68,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8058B518744C1E176DC309C9"
-            BuildableName = "WeatherStation.app"
-            BlueprintName = "WeatherStation"
-            ReferencedContainer = "container:WeatherStation.xcodeproj">
+            BlueprintIdentifier = "6726404F697C4D5AFE137502"
+            BuildableName = "SenseCAP_Weather.app"
+            BlueprintName = "SenseCAP_Weather"
+            ReferencedContainer = "container:SenseCAP_Weather.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -87,10 +87,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8058B518744C1E176DC309C9"
-            BuildableName = "WeatherStation.app"
-            BlueprintName = "WeatherStation"
-            ReferencedContainer = "container:WeatherStation.xcodeproj">
+            BlueprintIdentifier = "6726404F697C4D5AFE137502"
+            BuildableName = "SenseCAP_Weather.app"
+            BlueprintName = "SenseCAP_Weather"
+            ReferencedContainer = "container:SenseCAP_Weather.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>

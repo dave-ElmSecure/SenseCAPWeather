@@ -3,7 +3,7 @@ import WatchConnectivity
 
 /// Receives SenseCAP credentials and unit preferences pushed from the
 /// paired iPhone app (see
-/// ios/WeatherStation/Connectivity/WatchConnectivityManager.swift, the
+/// ios/SenseCAP_Weather/Connectivity/WatchConnectivityManager.swift, the
 /// sending half of this pair). Credentials are saved into this app's own
 /// CredentialsStore, since Keychain access needs to go through it; unit
 /// preferences are non-secret and are written directly to

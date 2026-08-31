@@ -100,7 +100,7 @@ typedef struct {
 
 // Fetches the latest reading for every measurement the device reports —
 // mirrors SenseCAPClient.fetchLatestReadings() in
-// ios/WeatherStation/Networking/SenseCAPClient.swift. Readings land in
+// ios/SenseCAP_Weather/Networking/SenseCAPClient.swift. Readings land in
 // out_readings in whatever order SenseCAP returns them; ordering them by
 // measurement_priority_rank() (format/measurement.h) is the UI layer's
 // job, same division of labor as iOS's DashboardView vs. Measurement.swift.

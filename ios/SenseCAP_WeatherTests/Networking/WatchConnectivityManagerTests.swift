@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// `WatchConnectivityManager` has no logic separable from live `WCSession`
 /// state — `sync(credentials:)`/`sync(units:)` go straight to

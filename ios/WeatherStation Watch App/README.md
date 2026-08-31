@@ -2,7 +2,7 @@
 
 A native SwiftUI Apple Watch app (watchOS 10.0+ — see "Minimum OS" below;
 notably *not* the watchOS 26.0+ the rest of this repo's Swift targets
-require) that complements the iOS app in the sibling `ios/WeatherStation/`
+require) that complements the iOS app in the sibling `ios/SenseCAP_Weather/`
 directory — one glanceable screen showing the same latest-reading data as
 its tile dashboard, on the wrist. Its code lives here, inside `ios/`,
 alongside the iOS app's own — Apple's traditional layout for a watch companion target
@@ -10,7 +10,7 @@ added via Xcode's own "Add Target → Watch App" (see "Embedded target"
 below for why this app followed suit rather than keeping its own
 top-level directory the way `macos/`/`windows/` do). Like `macos/`, it
 isn't designed from scratch: most of `Models/`, `Networking/`, and
-`Formatting/` started as copies of their `ios/WeatherStation/`
+`Formatting/` started as copies of their `ios/SenseCAP_Weather/`
 counterparts (the same "duplicate rather than share" approach `ios/`
 itself took relative to the Apache/Python backend — see the root
 [CLAUDE.md](../../CLAUDE.md)). Unlike `macos/`, though, this isn't a full
@@ -63,7 +63,7 @@ alpha), exactly 1024×1024 PNG.
 Every other platform target in this repo (`ios/`, `macos/`, `windows/`)
 has its own project file and its own top-level directory. This one has
 neither: it's built as an **embedded target inside
-`ios/WeatherStation.xcodeproj`**, so that installing the iOS app on a
+`ios/SenseCAP_Weather.xcodeproj`**, so that installing the iOS app on a
 device installs the paired watch app automatically — Apple's normal "one
 purchase installs both" behavior, and the same result you'd get from
 Xcode's own "Add Target → Watch App for existing iOS App" wizard — and,
@@ -72,7 +72,7 @@ inside `ios/`, rather than in a sibling top-level directory of its own.
 
 `ios/project.yml` defines two targets:
 
-- `WeatherStation` (the iOS app, `platform: iOS`) — unchanged, except it
+- `SenseCAP_Weather` (the iOS app, `platform: iOS`) — unchanged, except it
   declares a `dependencies: [{ target: WeatherStation Watch App, embed: true }]`
   entry, which is what makes XcodeGen add the standard "Embed Watch Content"
   build phase.
@@ -97,13 +97,13 @@ wanted back.
 dependency, compiling *either* target from the command line needs
 `-destination`, not a plain `-sdk` override:
 ```
-xcodebuild -project ios/WeatherStation.xcodeproj -target WeatherStation -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project ios/WeatherStation.xcodeproj -target "WeatherStation Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -target SenseCAP_Weather -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -target "WeatherStation Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build
 ```
 A bare `-sdk iphoneos26.5` (or similar) forces *every* target in the
 dependency graph — including the embedded watchOS one — to resolve into the
 same platform's build directory, which fails with `error: Multiple
-commands produce '.../WeatherStation.app'`. `-destination` lets each target
+commands produce '.../SenseCAP_Weather.app'`. `-destination` lets each target
 resolve its own platform's SDK independently, the way Xcode itself does
 when you pick a scheme and a destination in the UI — and, as a bonus, sidesteps
 an unrelated `-sdk`-specific quirk where the watch target's asset catalog
@@ -147,7 +147,7 @@ that this app doesn't have an onboarding screen at all — instead, the
 already-onboarded iPhone app pushes its credentials to the watch over
 **WatchConnectivity**:
 
-- `ios/WeatherStation/Connectivity/WatchConnectivityManager.swift` (new,
+- `ios/SenseCAP_Weather/Connectivity/WatchConnectivityManager.swift` (new,
   iOS-only — not part of the set of files shared essentially unchanged
   with `macos/`) activates a `WCSession` and calls
   `sync(credentials:)`/`updateApplicationContext` whenever `CredentialsStore`'s
@@ -267,15 +267,15 @@ covers pairing and what's missing.
    ```
    cd ios && xcodegen generate
    ```
-   `ios/WeatherStation.xcodeproj` is checked in too, so you can also just
+   `ios/SenseCAP_Weather.xcodeproj` is checked in too, so you can also just
    open it directly in Xcode without installing XcodeGen, as long as you
    aren't changing project structure/settings.
 2. Make sure `ios/`'s onboarding has been completed on the iPhone that's
    paired to your watch (or simulator pair) — this app has no onboarding
    screen of its own (see "Pairing" above).
-3. Open `ios/WeatherStation.xcodeproj`, select the **WeatherStation Watch
+3. Open `ios/SenseCAP_Weather.xcodeproj`, select the **WeatherStation Watch
    App** scheme, and run on a paired Watch simulator/device running
-   watchOS 10.0+ (or just run the **WeatherStation** iOS scheme on a paired
+   watchOS 10.0+ (or just run the **SenseCAP_Weather** iOS scheme on a paired
    iPhone+Watch simulator pair — embedding means the watch app installs
    alongside it). On first launch it shows "Open SenseCAP Weather on your
    iPhone to connect this watch" until credentials arrive; once the iOS app
@@ -322,7 +322,7 @@ via embedding (see "Embedded target" above) rather than independence.
 
 The sibling `../WeatherStation Watch AppTests/` directory (built as the
 `WeatherStation Watch AppTests` target, embedded in
-`ios/WeatherStation.xcodeproj` the same way the watch app itself is — see
+`ios/SenseCAP_Weather.xcodeproj` the same way the watch app itself is — see
 "Embedded target" above) mirrors this app's trimmed scope: no
 `Networking/NWSClientTests`/`OpenMeteoForecastClientTests`/
 `ForecastServiceTests` (this app has neither client), no
@@ -345,5 +345,5 @@ code is exercised end-to-end by iOS's and macOS's own test suites instead.
 Run the suite (swap the device/OS for whatever watchOS Simulator you have
 installed, as long as it satisfies the 10.0 deployment target):
 ```
-xcodebuild -project ios/WeatherStation.xcodeproj -scheme "WeatherStation Watch App" -destination 'platform=watchOS Simulator,name=Apple Watch Series 9 (45mm),OS=10.5' test
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme "WeatherStation Watch App" -destination 'platform=watchOS Simulator,name=Apple Watch Series 9 (45mm),OS=10.5' test
 ```

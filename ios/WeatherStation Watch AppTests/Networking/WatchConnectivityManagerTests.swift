@@ -1,6 +1,6 @@
 import WatchConnectivity
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Unlike ios/'s WatchConnectivityManager (see its own WeatherStationTests
 /// counterpart's doc comment), this side's `applyContext(_:)` logic — pulled

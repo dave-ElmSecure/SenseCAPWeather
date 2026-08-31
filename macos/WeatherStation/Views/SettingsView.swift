@@ -5,7 +5,7 @@ import SwiftUI
 /// plus the destructive "Change Device / Credentials" action, replacing
 /// the old flat overflow Menu that crammed all four pickers plus that
 /// action into a single crowded dropdown. Mirrors
-/// ios/WeatherStation/Views/SettingsView.swift almost exactly — the only
+/// ios/SenseCAP_Weather/Views/SettingsView.swift almost exactly — the only
 /// differences are the same ones HistoryChartView.swift's doc comment
 /// gives: no `.navigationBarTitleDisplayMode` on macOS, and an explicit
 /// `.frame` in place of iOS's `.presentationDetents` (a macOS sheet has no

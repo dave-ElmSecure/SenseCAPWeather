@@ -1,7 +1,7 @@
 #pragma once
 
 // Label/unit metadata for SenseCAP measurement_ids — mirrors
-// ios/WeatherStation/Models/Measurement.swift's MeasurementInfo /
+// ios/SenseCAP_Weather/Models/Measurement.swift's MeasurementInfo /
 // apache/cgi-bin/_measurements.py. Uses LVGL built-in symbols
 // (LV_SYMBOL_*) where a reasonable match exists instead of iOS's SF
 // Symbols; measurements with no good built-in match fall back to

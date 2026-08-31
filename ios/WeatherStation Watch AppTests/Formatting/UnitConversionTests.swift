@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for UnitConversion (Formatting/UnitConversion.swift): the raw
 /// Celsius/pascal/m-per-s converters and their rounding (1 decimal place,

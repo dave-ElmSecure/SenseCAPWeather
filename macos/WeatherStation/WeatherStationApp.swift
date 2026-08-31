@@ -25,7 +25,7 @@ struct WeatherStationApp: App {
             .frame(minWidth: 640, minHeight: 560)
             .environment(credentialsStore)
             .preferredColorScheme(theme.colorScheme)
-            // Mirrors ios/WeatherStation/WeatherStationApp.swift's .id(theme)
+            // Mirrors ios/SenseCAP_Weather/WeatherStationApp.swift's .id(theme)
             // fix — a theme change while already running needs the whole
             // hierarchy rebuilt fresh for every AppKit-bridged piece of
             // chrome to reliably pick it up, the same clean-slate path a

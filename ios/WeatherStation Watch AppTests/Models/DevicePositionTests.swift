@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for DevicePosition/DeviceInfo (Models/DevicePosition.swift):
 /// simple field storage plus DeviceInfo's optional-name handling.

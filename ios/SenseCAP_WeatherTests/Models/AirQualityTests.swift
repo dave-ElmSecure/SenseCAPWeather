@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for AQIRisk (Models/AirQuality.swift): EPA tier boundary
 /// classification and severity mapping.

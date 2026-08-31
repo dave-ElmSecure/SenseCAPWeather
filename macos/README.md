@@ -18,7 +18,7 @@ approach.
 ## Relationship to the iOS app
 
 This isn't a from-scratch design — nearly every file here started as a copy
-of its `ios/WeatherStation/` counterpart, the same "duplicate rather than
+of its `ios/SenseCAP_Weather/` counterpart, the same "duplicate rather than
 share" approach the iOS app itself took relative to the Apache/Python
 backend (see the root CLAUDE.md). `Models/`, `Networking/`, and
 `Formatting/` are **identical to iOS apart from three deliberate one-line
@@ -173,7 +173,7 @@ doc comment).
 
 ## Unit tests
 
-`WeatherStationTests/` mirrors `ios/WeatherStationTests/` almost exactly —
+`WeatherStationTests/` mirrors `ios/SenseCAP_WeatherTests/` almost exactly —
 same layout, same `MockURLProtocol`-backed networking tests — since the
 underlying `Models`/`Networking`/`Formatting` code it exercises is itself
 identical to iOS's bar three one-line differences (see "Relationship to the

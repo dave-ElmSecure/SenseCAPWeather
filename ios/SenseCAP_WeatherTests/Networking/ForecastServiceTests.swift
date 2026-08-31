@@ -1,5 +1,5 @@
 import XCTest
-@testable import WeatherStation
+@testable import SenseCAP_Weather
 
 /// Tests for ForecastService (Networking/ForecastService.swift): using NWS
 /// when it succeeds, and falling back to Open-Meteo (for both hourly and
