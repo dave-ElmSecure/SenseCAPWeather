@@ -8,7 +8,7 @@ enum KeychainStore {
     /// The `kSecAttrService` value every query in this type uses, so all
     /// secrets this app stores are grouped under one Keychain service
     /// namespace, distinct from any other app's items.
-    private static let service = "com.weatherstation.app.credentials"
+    private static let service = "com.sensecap-weather.app.credentials"
 
     /// Stores (or overwrites) a string secret under `key`.
     ///

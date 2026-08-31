@@ -1,4 +1,4 @@
-// Entry point — mirrors the boot-time role WeatherStationApp.swift and
+// Entry point — mirrors the boot-time role SenseCAP_WeatherApp.swift and
 // DashboardView.swift's .task together play on iOS: load/obtain
 // credentials, then poll SenseCAP (and Open-Meteo, for the Air Quality
 // tile) on a fixed cadence and keep the dashboard's tiles current.

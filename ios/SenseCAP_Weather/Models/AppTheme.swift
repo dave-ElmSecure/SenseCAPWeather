@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The user's chosen display theme — persisted via `@AppStorage("appTheme")`
-/// (same key used in both WeatherStationApp.swift, where it's applied, and
+/// (same key used in both SenseCAP_WeatherApp.swift, where it's applied, and
 /// DashboardView.swift, where it's picked; SwiftUI keeps both in sync since
 /// they share one UserDefaults-backed key). `.system` means "don't override"
 /// — follow the device's own appearance setting, light or dark, same as if

@@ -23,7 +23,7 @@ UI toolkit).
 ## Relationship to the macOS/iOS apps
 
 Nearly every file here is a line-for-line C# translation of its
-`macos/WeatherStation/` counterpart — same module boundaries
+`macos/SenseCAP_Weather/` counterpart — same module boundaries
 (`Models/`/`Formatting/`/`Networking/`/`Views/`), same types, same
 conversion math, same measurement-ID tables, same request/response shapes.
 The differences are all forced by things that simply don't exist on
@@ -42,7 +42,7 @@ Windows, or that WPF does differently from SwiftUI:
   current Windows user's own credential store.
 - **UserDefaults/`@AppStorage` → a small JSON settings file**:
   `Models/AppSettings.cs` persists the device EUI, display theme, and unit
-  preferences to `%LOCALAPPDATA%\SenseCAPWeather\settings.json`, and raises
+  preferences to `%LOCALAPPDATA%\SenseCAP_Weather\settings.json`, and raises
   `INotifyPropertyChanged` on every change so every view bound to a
   property stays live — the same "every `@AppStorage` reader for one key
   stays in sync" behavior SwiftUI gives for free.
@@ -108,9 +108,9 @@ file only covers what's different about running as a Windows app.
 2. Build and run:
    ```
    cd windows
-   dotnet run --project WeatherStation
+   dotnet run --project SenseCAP_Weather
    ```
-   Or open `WeatherStation.sln` in Visual Studio and press F5 — no project
+   Or open `SenseCAP_Weather.sln` in Visual Studio and press F5 — no project
    generation step needed (unlike the Xcode/XcodeGen platforms), since a
    plain `.csproj` is already the source of truth.
 3. On first launch, the app prompts for your device's EUI, SenseCAP
@@ -122,7 +122,7 @@ file only covers what's different about running as a Windows app.
 
 Compile-check from the command line:
 ```
-dotnet build windows/WeatherStation/WeatherStation.csproj
+dotnet build windows/SenseCAP_Weather/SenseCAP_Weather.csproj
 ```
 
 ## Where credentials live
@@ -132,7 +132,7 @@ secret — see "Relationship to the macOS/iOS apps" above), Application
 ID/API Key in Windows Credential Manager. Open Credential Manager
 (`Control Panel → Credential Manager → Windows Credentials → Generic
 Credentials`) and look for entries starting with
-`WeatherStation.credentials:` to see them directly.
+`SenseCAP_Weather.credentials:` to see them directly.
 
 Use the dashboard's "⋯" menu → Settings → "Change Device / Credentials" to
 clear saved credentials and go through onboarding again.
@@ -173,8 +173,8 @@ for this app to push preferences to.
 
 ## Unit tests
 
-`WeatherStationTests/` mirrors `ios/SenseCAP_WeatherTests/`/
-`macos/WeatherStationTests/` closely — same layout, same
+`SenseCAP_WeatherTests/` mirrors `ios/SenseCAP_WeatherTests/`/
+`macos/SenseCAP_WeatherTests/` closely — same layout, same
 mock-HTTP-handler-backed networking tests (`Support/MockHttpMessageHandler.cs`
 plays the role `MockURLProtocol.swift` does there). MSTest — the test
 framework the .NET SDK ships project templates for — mirrors those other
@@ -187,18 +187,18 @@ iOS/macOS suites use.
 
 Those stores are scoped away from the real ones first, so a test run can
 only ever destroy its own state. `Models/StorageScope.cs` reads a
-`SENSECAPWEATHER_STORAGE_SCOPE` environment variable and appends it to both
-storage locations; `WeatherStationTests/AssemblyStorageScope.cs` sets it to
+`SENSECAP_WEATHER_STORAGE_SCOPE` environment variable and appends it to both
+storage locations; `SenseCAP_WeatherTests/AssemblyStorageScope.cs` sets it to
 `tests` from an `[AssemblyInitialize]`, which runs before the first access
 to either store — necessary because both capture their location in a static
 initializer. So the suite reads and writes
-`%LOCALAPPDATA%\SenseCAPWeather.tests\settings.json` and a
-`WeatherStation.credentials.tests:` Credential Manager prefix, while the
-real `%LOCALAPPDATA%\SenseCAPWeather\settings.json` and
-`WeatherStation.credentials:` entries are left untouched. Unset (every real
+`%LOCALAPPDATA%\SenseCAP_Weather.tests\settings.json` and a
+`SenseCAP_Weather.credentials.tests:` Credential Manager prefix, while the
+real `%LOCALAPPDATA%\SenseCAP_Weather\settings.json` and
+`SenseCAP_Weather.credentials:` entries are left untouched. Unset (every real
 run of the app), the variable adds no suffix at all.
 
 Run the suite:
 ```
-dotnet test windows/WeatherStationTests/WeatherStationTests.csproj
+dotnet test windows/SenseCAP_WeatherTests/SenseCAP_WeatherTests.csproj
 ```

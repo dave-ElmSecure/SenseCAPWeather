@@ -75,7 +75,7 @@ void display_lvgl_unlock(void);
 
 // Applies `theme` immediately, to every object already on screen as well
 // as any created afterward — the on-device analog to iOS's
-// AppTheme.swift being applied via WeatherStationApp.swift's
+// AppTheme.swift being applied via SenseCAP_WeatherApp.swift's
 // .preferredColorScheme(theme.colorScheme). Called once at boot (after
 // loading the saved/default theme from storage/theme_store.h — see
 // app_main.c) and again every time the user picks a different option on

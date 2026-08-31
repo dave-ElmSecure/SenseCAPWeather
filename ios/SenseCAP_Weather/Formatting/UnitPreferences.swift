@@ -158,7 +158,7 @@ enum SpeedUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
 /// inHg, knots), so a fresh install looks the same as before. Declared once
 /// here and reused by every `@AppStorage(UnitPreferenceKeys.temperature)`
 /// etc. declaration (DashboardView, TileView, HistoryChartView,
-/// WeatherStationApp) — SwiftUI's `@AppStorage` reads/writes the same
+/// SenseCAP_WeatherApp) — SwiftUI's `@AppStorage` reads/writes the same
 /// underlying UserDefaults value across every property declared with the
 /// same key, the same pattern this app already uses for "appTheme".
 enum UnitPreferenceKeys {

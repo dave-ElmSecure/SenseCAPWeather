@@ -134,6 +134,6 @@ final class NWSClientTests: XCTestCase {
         }
         _ = try? await client.fetchHourly(latitude: 0, longitude: 0)
         let userAgent = try XCTUnwrap(captured.value?.value(forHTTPHeaderField: "User-Agent"))
-        XCTAssertTrue(userAgent.contains("WeatherStationApp"))
+        XCTAssertTrue(userAgent.contains("SenseCAP_WeatherApp"))
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// First-run credential prompt. Runs exactly once — CredentialsStore.save()
-/// persists to Keychain/UserDefaults, so WeatherStationApp switches straight
+/// persists to Keychain/UserDefaults, so SenseCAP_WeatherApp switches straight
 /// to DashboardView on every later launch.
 struct OnboardingView: View {
     /// Shared credentials store; `save(_:)` here triggers the app to swap

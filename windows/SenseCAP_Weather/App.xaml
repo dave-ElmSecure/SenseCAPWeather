@@ -1,0 +1,201 @@
+<Application x:Class="SenseCAP_Weather.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <!--
+                The Brush.* keys every style/view below references (via
+                DynamicResource) are injected here at runtime by
+                Support/ThemeManager.cs, not declared in this file — see its
+                doc comment for why (WPF auto-freezes Freezable resources,
+                brushes included, when they're loaded from a compiled XAML
+                ResourceDictionary, which would make live theme-switching
+                impossible). App.xaml.cs's OnStartup calls
+                ThemeManager.Initialize() before any window is created, so
+                every key below already exists by the time it's needed.
+            -->
+
+            <!--
+                Base font for every window (a system stack that also
+                carries emoji glyphs — see Models/MeasurementInfo.cs's doc
+                comment on the icon substitution). Deliberately does NOT
+                set Background/TextElement.Foreground here: a `Setter`
+                value on an implicit `TargetType="Window"` style using
+                `{DynamicResource Brush.*}` was observed to never actually
+                paint (even on first launch, theme-switching aside) — each
+                Window instead sets both directly as its own attributes
+                (see MainWindow.xaml, SettingsWindow.xaml,
+                HistoryChartWindow.xaml, DayHourlyForecastWindow.xaml),
+                which does work reliably, matching every other
+                DynamicResource consumer in this app (a themed Border, the
+                tab strip, etc.) that also sets it directly on the element
+                rather than through a shared Style Setter.
+            -->
+            <Style TargetType="Window">
+                <Setter Property="FontFamily" Value="Segoe UI, Segoe UI Emoji" />
+                <Setter Property="FontSize" Value="13" />
+            </Style>
+
+            <!-- A tile/card's rounded-rectangle container — mirrors TileView/AirQualityTileView's `.background(.background.secondary, in: RoundedRectangle(...))` + `.overlay(strokeBorder)`. -->
+            <Style x:Key="CardBorder" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource Brush.CardBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="16" />
+            </Style>
+
+            <Style x:Key="ForecastCardBorder" TargetType="Border" BasedOn="{StaticResource CardBorder}">
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="12" />
+            </Style>
+
+            <!-- Flat "plain button" look for a tappable tile — no chrome of its own beyond a hover highlight, mirrors SwiftUI's `.buttonStyle(.plain)` on TileView's wrapping Button. -->
+            <Style x:Key="TileButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root" Background="{TemplateBinding Background}">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.82" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.65" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A standard filled action button (e.g. Onboarding's "Get Started", dialogs' "Done"). -->
+            <Style x:Key="PrimaryButton" TargetType="Button">
+                <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="16,9" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.88" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.7" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A quiet, borderless icon-only button (e.g. the dashboard's "..." Settings button). -->
+            <Style x:Key="IconButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="Padding" Value="8" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Segmented-control-style ToggleButton, used for the history range picker (24 Hours/1 Week/1 Month) — the Windows equivalent of SwiftUI's `.pickerStyle(.segmented)`. -->
+            <Style x:Key="SegmentToggle" TargetType="RadioButton">
+                <Setter Property="Padding" Value="14,6" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Root" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="2">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="False">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Top tab strip (Dashboard/Forecast/Local Forecast) — a plain TabControl restyled to look like a native segmented header bar rather than WPF's default boxed-tab look, the same "a few top-level panes in one window" role macOS's plain TabView plays there. -->
+            <Style x:Key="TopTabItem" TargetType="TabItem">
+                <Setter Property="Padding" Value="16,10" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="Root" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent">
+                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="False">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="TopTabControl" TargetType="TabControl">
+                <Setter Property="Background" Value="{DynamicResource Brush.WindowBackground}" />
+                <Setter Property="ItemContainerStyle" Value="{StaticResource TopTabItem}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabControl">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.TabStripBackground}">
+                                    <TabPanel IsItemsHost="True" HorizontalAlignment="Center" />
+                                </Border>
+                                <ContentPresenter ContentSource="SelectedContent" />
+                            </DockPanel>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

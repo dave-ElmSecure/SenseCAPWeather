@@ -2,10 +2,10 @@ import Foundation
 import WatchConnectivity
 
 /// Pushes SenseCAP credentials and unit preferences to the paired Apple
-/// Watch app (see `WeatherStation Watch App/Connectivity/WatchConnectivityManager.swift`,
+/// Watch app (see `SenseCAP_Weather Watch App/Connectivity/WatchConnectivityManager.swift`,
 /// the receiving half of this pair) so the watch app never needs its own
 /// onboarding UI or unit picker — see the watch app's README
-/// (`WeatherStation Watch App/README.md`). Uses
+/// (`SenseCAP_Weather Watch App/README.md`). Uses
 /// `updateApplicationContext` rather than `sendMessage`/`transferUserInfo`:
 /// it only ever needs to deliver the *latest* state, and unlike
 /// sendMessage it doesn't require the watch to be reachable right now —
@@ -21,7 +21,7 @@ import WatchConnectivity
 /// half of the watch's copy.
 ///
 /// `@MainActor`-isolated, like CredentialsStore itself (see
-/// WeatherStationApp.swift, where `sync(credentials:)`/`sync(units:)` are
+/// SenseCAP_WeatherApp.swift, where `sync(credentials:)`/`sync(units:)` are
 /// called from `.onChange`/`.task`, both already on the main actor) — but
 /// WCSessionDelegate is an Objective-C protocol WCSession calls back on
 /// arbitrary threads, so the three delegate methods below are
@@ -50,7 +50,7 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     }
 
     /// Called whenever CredentialsStore's credentials change (see
-    /// WeatherStationApp.swift's `.onChange`) — `nil` after a reset clears
+    /// SenseCAP_WeatherApp.swift's `.onChange`) — `nil` after a reset clears
     /// the watch's copy too.
     ///
     /// - Parameter credentials: The credentials to push, or nil to clear
@@ -61,7 +61,7 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     }
 
     /// Called whenever any of the three unit-preference `@AppStorage`
-    /// values change (see WeatherStationApp.swift's `.onChange`s).
+    /// values change (see SenseCAP_WeatherApp.swift's `.onChange`s).
     ///
     /// - Parameter units: The unit preferences to push.
     func sync(units: UnitPreferences) {

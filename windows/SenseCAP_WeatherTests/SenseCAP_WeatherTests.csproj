@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Same TFM as SenseCAP_Weather.csproj (needed to reference its
+         Windows.Devices.Geolocation-touching types), but this project only
+         exercises pure Models/Formatting/Networking logic (MSTest — the
+         Microsoft.NET.Sdk.Test-shipped test framework — mirrors the
+         iOS/macOS apps' own use of Apple's first-party XCTest, no
+         third-party test package). -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>SenseCAP_WeatherTests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SenseCAP_Weather\SenseCAP_Weather.csproj" />
+  </ItemGroup>
+
+</Project>

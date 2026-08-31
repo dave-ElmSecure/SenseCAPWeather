@@ -170,7 +170,7 @@ has.
 
 ## Forecast
 
-`WeatherStationApp` shows `HomeView` once onboarding is done — a
+`SenseCAP_WeatherApp` shows `HomeView` once onboarding is done — a
 horizontally swipeable three-page `TabView(.page)` pager: the tile
 dashboard first, then (swipe left) `ForecastView`, then (swipe left again)
 `LocalForecastView` — see "Local forecast" below for the third page. On
@@ -303,7 +303,7 @@ Toolbar (⋯) → **Settings** sheet → **Appearance** → Light / Dark / Syste
 `List` of `NavigationLink`s, one of which opens `AppearanceSettingsView`,
 a single `.inline`-styled Picker rendered as tappable checkmark rows.
 Persisted via `@AppStorage("appTheme")` — the same key is read in both
-`WeatherStationApp.swift` (where `.preferredColorScheme(theme.colorScheme)`
+`SenseCAP_WeatherApp.swift` (where `.preferredColorScheme(theme.colorScheme)`
 is applied once at the window root, so it covers onboarding, the dashboard,
 and sheets alike) and `AppearanceSettingsView` (where it's picked), and
 `@AppStorage` keeps both in sync automatically since they share one
@@ -312,7 +312,7 @@ UserDefaults-backed value — no custom store needed, unlike credentials.
 to the device's own appearance setting rather than forcing one; that's also
 the default before the user ever picks anything.
 
-`WeatherStationApp.swift` also gives the whole hierarchy `.id(theme)`.
+`SenseCAP_WeatherApp.swift` also gives the whole hierarchy `.id(theme)`.
 Without it, picking a theme that fights the device's actual system setting
 (e.g. Light while the device itself is in Dark Mode) looked right immediately
 after choosing it (a fresh launch with the theme already set works fine),
@@ -343,7 +343,7 @@ method plus a `label`/`symbol`) and persisted via `@AppStorage` under the
 three `UnitPreferenceKeys` — same same-key-multiple-declarations pattern as
 `appTheme` above: `UnitsSettingsView` (where they're picked), `TileView.swift`
 and `HistoryChartView.swift` (where they're read to format a value), and
-`WeatherStationApp.swift` (to push to the watch — see "Apple Watch companion"
+`SenseCAP_WeatherApp.swift` (to push to the watch — see "Apple Watch companion"
 below) all declare their own `@AppStorage` for the same keys and stay in
 sync automatically.
 
@@ -360,8 +360,8 @@ its formatted value from the raw one already in memory.
 Mirrors `apache/cgi-bin/_weather_readings.py`'s equivalent
 (`format_reading()`/`convert_value()`, parameterized by
 `_unit_preferences.py`'s cookie-backed `units` dict) and both
-`macos/WeatherStation/Formatting/UnitPreferences.swift` and
-`WeatherStation Watch App/Formatting/UnitPreferences.swift` (same option
+`macos/SenseCAP_Weather/Formatting/UnitPreferences.swift` and
+`SenseCAP_Weather Watch App/Formatting/UnitPreferences.swift` (same option
 sets, same conversion math, same `@AppStorage` keys) — watchOS's copy has
 no picker UI of its own, though; see the watch app's own README's "Unit
 preferences" section for how it gets its values instead.
@@ -386,13 +386,13 @@ what's already selected, to avoid a pointless lossy round-trip.
 
 ## Apple Watch companion
 
-`project.yml` also defines a second target, `WeatherStation Watch App`
+`project.yml` also defines a second target, `SenseCAP_Weather Watch App`
 (`platform: watchOS`), embedded in this app (`dependencies: [{ target:
-WeatherStation Watch App, embed: true }]`) so installing this app on a
+SenseCAP_Weather Watch App, embed: true }]`) so installing this app on a
 device installs the paired watch app with it. Its source lives right next
-to this app's own, in the sibling `WeatherStation Watch App/` directory
+to this app's own, in the sibling `SenseCAP_Weather Watch App/` directory
 (Apple's traditional layout for a watch companion target) — see
-[its README](<WeatherStation Watch App/README.md>) for its own
+[its README](<SenseCAP_Weather Watch App/README.md>) for its own
 architecture, and that file's "Embedded target" section for why both apps'
 code lives here under `ios/` even though each has its own target. The one
 piece of this app that exists specifically for that companion:

@@ -1,0 +1,462 @@
+using System.Net.Http;
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using SenseCAP_Weather.Models;
+
+namespace SenseCAP_Weather.Networking;
+
+/// <summary>Which failure mode a <see cref="SenseCAPException"/> represents.</summary>
+public enum SenseCAPErrorKind
+{
+    /// <summary>SenseCAP responded with a non-200 HTTP status.</summary>
+    Http,
+    /// <summary>The request couldn't be completed at all (network-level failure).</summary>
+    Network,
+    /// <summary>The response body couldn't be decoded into the expected shape.</summary>
+    Decoding,
+    /// <summary>SenseCAP responded 200 but reported an application-level error (its own <c>code</c>/<c>msg</c> fields).</summary>
+    Api,
+    /// <summary>The response wasn't shaped the way this client expects at all (missing top-level fields, unexpected types).</summary>
+    MalformedResponse,
+}
+
+/// <summary>Thrown by <see cref="SenseCAPClient"/>'s methods on any request/decode/API-level failure.</summary>
+public sealed class SenseCAPException : Exception
+{
+    /// <summary>Which failure mode this represents.</summary>
+    public SenseCAPErrorKind Kind { get; }
+    /// <summary>The HTTP status code, when <see cref="Kind"/> is <see cref="SenseCAPErrorKind.Http"/>.</summary>
+    public int? HttpStatusCode { get; }
+
+    private SenseCAPException(SenseCAPErrorKind kind, string message, int? httpStatusCode = null, Exception? inner = null)
+        : base(message, inner)
+    {
+        Kind = kind;
+        HttpStatusCode = httpStatusCode;
+    }
+
+    public static SenseCAPException Http(int statusCode, string? message) =>
+        new(SenseCAPErrorKind.Http, message ?? $"SenseCAP returned HTTP {statusCode}.", statusCode);
+
+    public static SenseCAPException Network(Exception inner) =>
+        new(SenseCAPErrorKind.Network, $"Could not reach SenseCAP: {inner.Message}", inner: inner);
+
+    public static SenseCAPException Decoding(Exception inner) =>
+        new(SenseCAPErrorKind.Decoding, $"Could not parse SenseCAP's response: {inner.Message}", inner: inner);
+
+    public static SenseCAPException Api(string message) => new(SenseCAPErrorKind.Api, message);
+
+    public static SenseCAPException MalformedResponse() =>
+        new(SenseCAPErrorKind.MalformedResponse, "SenseCAP returned an unexpected response shape.");
+}
+
+/// <summary>
+/// Talks to the SenseCAP Device Data API directly (no server in between —
+/// this app is its own independent platform target, same as the Apache
+/// implementation; see the root CLAUDE.md's "Architecture"). Each instance
+/// is stateless apart from its credentials/<see cref="HttpClient"/>, so it's
+/// safe to construct freely per call site (mirrors the iOS/macOS actor's
+/// role — this port has no need for an actor since a plain class with async
+/// methods already gives the same "safe to call from anywhere" property in
+/// .NET's async model).
+/// </summary>
+public sealed class SenseCAPClient
+{
+    /// <summary>SenseCAP Open API base URL used by every request in this client.</summary>
+    private const string Host = "https://sensecap.seeed.cc/openapi";
+    /// <summary>Device EUI/API ID/API key used to build the query string and Authorization header for every request.</summary>
+    private readonly Credentials _credentials;
+    /// <summary>The HttpClient used to perform requests — real callers use the shared default; tests inject one built on a stub <see cref="HttpMessageHandler"/>.</summary>
+    private readonly HttpClient _httpClient;
+
+    /// <summary>
+    /// <paramref name="httpClient"/> defaults to a shared instance for every
+    /// real caller; tests inject one backed by a stub
+    /// <see cref="HttpMessageHandler"/> so the request-building/response-
+    /// parsing code below can be exercised offline.
+    /// </summary>
+    /// <param name="credentials">Device EUI/API ID/API key to authenticate requests with.</param>
+    /// <param name="httpClient">Client to perform requests on. Defaults to a shared instance.</param>
+    public SenseCAPClient(Credentials credentials, HttpClient? httpClient = null)
+    {
+        _credentials = credentials;
+        _httpClient = httpClient ?? SharedHttpClient.Instance;
+    }
+
+    /// <summary>
+    /// Fetches the latest telemetry for the configured device, across every
+    /// channel/measurement SenseCAP has for it.
+    /// </summary>
+    /// <remarks>
+    /// If the result includes a Rain Accumulation reading (<c>4213</c>), its
+    /// raw SenseCAP value (a running total since the station was last
+    /// reset) is replaced with a computed rolling 24-hour total — see
+    /// <see cref="RainAccumulation.RollingTotal"/> — via one extra
+    /// <see cref="FetchHistoryAsync"/> call. That reading is simply omitted
+    /// from the result (not the whole call failed) if that extra fetch
+    /// can't be completed.
+    /// </remarks>
+    /// <returns>A list of <see cref="Reading"/>s, sorted into the app's preferred display order (see <see cref="MeasurementInfo.SortKey"/>).</returns>
+    /// <exception cref="SenseCAPException">On any request/decode/API-level failure fetching the latest telemetry itself.</exception>
+    /// <exception cref="OperationCanceledException">If <paramref name="cancellationToken"/> was cancelled, including mid-flight during the extra Rain Accumulation history fetch.</exception>
+    public async Task<IReadOnlyList<Reading>> FetchLatestReadingsAsync(CancellationToken cancellationToken = default)
+    {
+        var data = await FetchAsync("view_latest_telemetry_data", new Dictionary<string, string>
+        {
+            ["device_eui"] = _credentials.DeviceEUI,
+        }, cancellationToken).ConfigureAwait(false);
+
+        LatestTelemetryResponse decoded;
+        try
+        {
+            decoded = JsonSerializer.Deserialize<LatestTelemetryResponse>(data)
+                ?? throw new JsonException("Empty response body");
+        }
+        catch (JsonException ex)
+        {
+            throw SenseCAPException.Decoding(ex);
+        }
+        if (decoded.Code != "0")
+        {
+            throw SenseCAPException.Api(decoded.Msg ?? "SenseCAP returned an error");
+        }
+
+        var readings = new List<Reading>();
+        foreach (var channel in decoded.Data ?? [])
+        {
+            foreach (var point in channel.Points ?? [])
+            {
+                if (point.MeasurementValue is not { } value)
+                {
+                    continue;
+                }
+                var info = MeasurementInfo.InfoFor(point.MeasurementId);
+                var time = DateTimeOffset.TryParse(
+                    point.Time, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+                    ? parsed
+                    : DateTimeOffset.MinValue;
+                readings.Add(new Reading(point.MeasurementId, info.Label, info.Unit, value, time));
+            }
+        }
+        readings.Sort((a, b) => MeasurementInfo.SortKey(a.MeasurementID).CompareTo(MeasurementInfo.SortKey(b.MeasurementID)));
+
+        // Replace SenseCAP's raw since-last-reset Rain Accumulation value
+        // (if this reading has one) with a computed rolling 24-hour total —
+        // see RainAccumulation.cs. Degrades by omitting the reading
+        // entirely (rather than showing the misleading raw value, or
+        // failing the whole refresh) if the extra history fetch this needs
+        // can't be completed this cycle — same degrade-by-omission approach
+        // the dashboard's Air Quality tile uses for its own extra fetch.
+        // Catching SenseCAPException specifically (not a bare catch) lets
+        // an OperationCanceledException from a cancelled refresh propagate
+        // normally rather than being swallowed here.
+        var rainIndex = readings.FindIndex(r => r.MeasurementID == RainAccumulation.MeasurementID);
+        if (rainIndex >= 0)
+        {
+            try
+            {
+                var history = await FetchHistoryAsync(
+                    RainAccumulation.MeasurementID, HistoryRange.Day, cancellationToken).ConfigureAwait(false);
+                var original = readings[rainIndex];
+                readings[rainIndex] = original with
+                {
+                    Value = RainAccumulation.RollingTotal(history.Select(point => point.Value)),
+                };
+            }
+            catch (SenseCAPException)
+            {
+                readings.RemoveAt(rainIndex);
+            }
+        }
+
+        return readings;
+    }
+
+    /// <summary>
+    /// The station's own registered position and display name (Device
+    /// Management API's view_devices — POST + JSON body, unlike the
+    /// GET/query-string Device Data API endpoints above, hence the separate
+    /// <see cref="PostFetchAsync"/>). Both are fields on the same record,
+    /// fetched together in one call — mirrors
+    /// apache/cgi-bin/_device_position.py, where get_device_position() and
+    /// get_device_name() likewise share one fetch. Position is this app's
+    /// single source of truth for "where is the station," used for the Air
+    /// Quality tile; name is used for the dashboard's title.
+    /// </summary>
+    /// <returns>The station's position and (optional) display name.</returns>
+    /// <exception cref="SenseCAPException">On any request/decode/API-level failure, including when SenseCAP has no position on file.</exception>
+    public async Task<DeviceInfo> FetchDeviceInfoAsync(CancellationToken cancellationToken = default)
+    {
+        var data = await PostFetchAsync(
+            "view_devices", new { device_euis = new[] { _credentials.DeviceEUI } }, cancellationToken).ConfigureAwait(false);
+        return ParseDeviceInfo(data, _credentials.DeviceEUI);
+    }
+
+    /// <summary>
+    /// Parses a <c>view_devices</c> response body into a <see cref="DeviceInfo"/>
+    /// — a pure function (no network) so it can be unit tested directly
+    /// against crafted JSON, independent of <see cref="PostFetchAsync"/>'s
+    /// actual request/response cycle.
+    /// </summary>
+    /// <param name="data">The raw <c>view_devices</c> response body.</param>
+    /// <param name="deviceEUI">The device EUI the request was made for, used only to build a descriptive error message if SenseCAP has no record/position.</param>
+    /// <returns>The parsed <see cref="DeviceInfo"/>.</returns>
+    /// <exception cref="SenseCAPException">
+    /// <see cref="SenseCAPErrorKind.MalformedResponse"/> if the body isn't
+    /// parseable JSON with the expected top-level shape,
+    /// <see cref="SenseCAPErrorKind.Api"/> if SenseCAP reports an error code
+    /// or has no device record/position for <paramref name="deviceEUI"/>.
+    /// </exception>
+    public static DeviceInfo ParseDeviceInfo(byte[] data, string deviceEUI)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        using var _ = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("code", out var codeElement)
+            || codeElement.ValueKind != JsonValueKind.String)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        var code = codeElement.GetString();
+        if (code != "0")
+        {
+            var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
+                ? msgElement.GetString()
+                : null;
+            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+        }
+
+        if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Array
+            || dataElement.GetArrayLength() == 0)
+        {
+            throw SenseCAPException.Api($"SenseCAP has no device record for {deviceEUI}");
+        }
+        var first = dataElement[0];
+        if (!first.TryGetProperty("position", out var positionElement) || positionElement.ValueKind != JsonValueKind.Object
+            || !positionElement.TryGetProperty("latitude", out var latElement) || !latElement.TryGetDouble(out var latitude)
+            || !positionElement.TryGetProperty("longitude", out var lonElement) || !lonElement.TryGetDouble(out var longitude))
+        {
+            throw SenseCAPException.Api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal");
+        }
+
+        // An unset name isn't an error, unlike an unset position — the
+        // caller just omits it (e.g. the title bar's " - <name>" suffix).
+        string? name = null;
+        if (first.TryGetProperty("device_name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String)
+        {
+            var trimmed = nameElement.GetString()?.Trim();
+            name = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        }
+        return new DeviceInfo(new DevicePosition(latitude, longitude), name);
+    }
+
+    /// <summary>
+    /// Fetches history for one measurement over a preset range, in
+    /// SenseCAP's own raw unit — the history chart converts to the user's
+    /// currently-selected display unit at render time (see
+    /// <see cref="HistoryPoint"/>'s doc comment), so this deliberately
+    /// doesn't bake in a unit here the way <see cref="FetchLatestReadingsAsync"/>
+    /// used to.
+    /// </summary>
+    /// <param name="measurementID">SenseCAP measurement_id string identifying which sensor reading to chart.</param>
+    /// <param name="range">Preset lookback window/record-count cap to request.</param>
+    /// <returns>History points ascending by time, in SenseCAP's own raw unit.</returns>
+    /// <exception cref="SenseCAPException">On any request/decode/API-level failure.</exception>
+    public async Task<IReadOnlyList<HistoryPoint>> FetchHistoryAsync(
+        string measurementID, HistoryRange range, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var start = now - range.Span();
+        var data = await FetchAsync("list_telemetry_data", new Dictionary<string, string>
+        {
+            ["device_eui"] = _credentials.DeviceEUI,
+            ["measurement_id"] = measurementID,
+            ["time_start"] = start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["time_end"] = now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["limit"] = range.Limit().ToString(CultureInfo.InvariantCulture),
+        }, cancellationToken).ConfigureAwait(false);
+
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        using var _ = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("code", out var codeElement)
+            || codeElement.ValueKind != JsonValueKind.String)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        if (codeElement.GetString() != "0")
+        {
+            var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
+                ? msgElement.GetString()
+                : null;
+            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+        }
+
+        // Shape: data.list = [ [[channel_index, measurement_id], ...],
+        //                      [[[value, iso_time], ...], ...] ]
+        // — one values-array per metadata entry, aligned by index. This is
+        // a heterogeneous tuple-of-arrays shape a typed record can't
+        // express cleanly, so (like the Python backend) it's walked as
+        // dynamic JSON via JsonDocument.
+        if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Object
+            || !dataElement.TryGetProperty("list", out var listElement) || listElement.ValueKind != JsonValueKind.Array
+            || listElement.GetArrayLength() <= 1 || listElement[1].ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var points = new List<HistoryPoint>();
+        foreach (var series in listElement[1].EnumerateArray())
+        {
+            if (series.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+            foreach (var entry in series.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2)
+                {
+                    continue;
+                }
+                if (!entry[0].TryGetDouble(out var rawValue) || entry[1].ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+                if (!DateTimeOffset.TryParse(entry[1].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date))
+                {
+                    continue;
+                }
+                points.Add(new HistoryPoint(date, rawValue));
+            }
+        }
+        points.Sort((a, b) => a.Date.CompareTo(b.Date));
+        return points;
+    }
+
+    /// <summary>Attaches an HTTP Basic <c>Authorization</c> header built from <see cref="_credentials"/>.</summary>
+    /// <param name="request">The request to add the header to.</param>
+    private void Authorize(HttpRequestMessage request)
+    {
+        var credentialsString = $"{_credentials.ApiID}:{_credentials.ApiKey}";
+        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(credentialsString));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", encoded);
+    }
+
+    /// <summary>
+    /// Builds and sends a GET request against one Device Data API endpoint.
+    /// </summary>
+    /// <param name="endpoint">SenseCAP Device Data API path segment to call.</param>
+    /// <param name="query">Query parameters to send.</param>
+    /// <returns>The raw response body.</returns>
+    /// <exception cref="SenseCAPException">On any request/HTTP-status failure.</exception>
+    private async Task<byte[]> FetchAsync(string endpoint, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken)
+    {
+        var queryString = string.Join("&", query.Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Host}/{endpoint}?{queryString}");
+        Authorize(request);
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Builds and sends a POST request (JSON body) against one Device
+    /// Management API endpoint.
+    /// </summary>
+    /// <param name="endpoint">SenseCAP Device Management API path segment to call.</param>
+    /// <param name="jsonBody">Request body, encoded as JSON.</param>
+    /// <returns>The raw response body.</returns>
+    /// <exception cref="SenseCAPException">On any request/HTTP-status failure.</exception>
+    private async Task<byte[]> PostFetchAsync(string endpoint, object jsonBody, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Host}/{endpoint}")
+        {
+            Content = JsonContent.Create(jsonBody),
+        };
+        Authorize(request);
+        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Performs a fully-built request and validates its response status.
+    /// </summary>
+    /// <param name="request">The request to send.</param>
+    /// <returns>The raw response body, only once a 200 status is confirmed.</returns>
+    /// <exception cref="OperationCanceledException">If <paramref name="cancellationToken"/> was cancelled (e.g. a superseded refresh) — not wrapped, so callers can check for it specifically to avoid showing a "Could not reach SenseCAP: cancelled" error over a non-error.</exception>
+    /// <exception cref="SenseCAPException"><see cref="SenseCAPErrorKind.Network"/> for any other transport failure, <see cref="SenseCAPErrorKind.Http"/> for a non-200 status.</exception>
+    private async Task<byte[]> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw SenseCAPException.Network(ex);
+        }
+
+        using var _ = response;
+        var data = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string? message = null;
+            try
+            {
+                using var document = JsonDocument.Parse(data);
+                if (document.RootElement.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String)
+                {
+                    message = msgElement.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                // Non-JSON error body — fall back to the generic HTTP-status message below.
+            }
+            throw SenseCAPException.Http((int)response.StatusCode, message);
+        }
+        return data;
+    }
+}
+
+/// <summary>
+/// The default, process-wide <see cref="HttpClient"/> every real (non-test)
+/// networking client in this app uses.
+///
+/// Built over a <see cref="SocketsHttpHandler"/> with a bounded
+/// <see cref="SocketsHttpHandler.PooledConnectionLifetime"/> rather than the
+/// parameterless <c>new HttpClient()</c>: a single long-lived HttpClient keeps
+/// its pooled connections open indefinitely and so never re-resolves DNS. That
+/// is invisible in a short-lived process, but this is a desktop app a user can
+/// leave running for days — long enough for one of the hosts it talks to
+/// (SenseCAP, api.weather.gov, Open-Meteo) to move behind a new address while
+/// the app keeps dialing the old one.
+/// </summary>
+internal static class SharedHttpClient
+{
+    public static readonly HttpClient Instance = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    });
+}
