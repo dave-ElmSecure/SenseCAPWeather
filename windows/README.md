@@ -87,6 +87,13 @@ Windows, or that WPF does differently from SwiftUI:
   uses a `TabControl` restyled to look like a native segmented header bar
   (Dashboard/Forecast/Local Forecast), the same role macOS's plain
   (non-`.page`) `TabView` plays there.
+- **App icon**: `Assets\app.ico` is the same artwork as the iOS/macOS app
+  icon
+  ([`ios/SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset/`](../ios/SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset)),
+  packed into one multi-resolution `.ico` (16/32/48/64/128/256 px, each a
+  PNG-compressed entry). The `.csproj`'s `<ApplicationIcon>` points at it,
+  which sets both the `.exe`'s icon and — since no `Window` sets its own
+  `Icon` — the default title-bar/taskbar icon for every window.
 
 Everything else — the data models, the SenseCAP/NWS/Open-Meteo networking
 layer, the unit conversions, the tile/badge/chart layout and behavior, the

@@ -60,6 +60,13 @@ that simply don't exist on macOS:
   visual effect on a macOS sheet, which is a fixed-size modal window, not
   something that snaps to fractions of the screen) in favor of an explicit
   `.frame`.
+- **App icon**: `SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset/`
+  holds the same artwork as the iOS app
+  ([`ios/SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset/`](../ios/SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset)),
+  just re-rasterized to the macOS `mac` idiom's ten slots (16/32/128/256/512
+  pt at @1x and @2x) instead of iOS's single 1024×1024. `project.yml` sets
+  `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` (iOS's `project.yml` already
+  did; macOS's didn't until the icon was added).
 
 Everything else — the data models, the networking layer, the unit
 conversions, the tile/badge/chart views, the theme picker, the Air Quality
