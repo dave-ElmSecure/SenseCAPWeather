@@ -12,6 +12,12 @@
     <RootNamespace>SenseCAP_Weather</RootNamespace>
     <AssemblyName>SenseCAP_Weather</AssemblyName>
     <OutputType>WinExe</OutputType>
+    <!-- The .exe icon, and — because no Window sets its own Icon — the
+         default icon WPF shows in every window's title bar and the
+         taskbar. app.ico is the same artwork as the iOS/macOS app icon
+         (ios/SenseCAP_Weather/Assets.xcassets/AppIcon.appiconset), packed
+         as a multi-resolution ICO (16/32/48/64/128/256 px). -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
