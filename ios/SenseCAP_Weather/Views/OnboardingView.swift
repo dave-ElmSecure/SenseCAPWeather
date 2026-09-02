@@ -31,7 +31,7 @@ struct OnboardingView: View {
         NavigationStack {
             Form {
                 Section {
-                    Label("Connect your weather station", systemImage: "sensor.fill")
+                    Label("Connect your SenseCAP weather station", systemImage: "sensor.fill")
                         .font(.headline)
                     Text("Found in the SenseCAP Portal under your device, and under Security → Access API keys.")
                         .font(.footnote)
@@ -78,7 +78,7 @@ struct OnboardingView: View {
                     .disabled(!canSubmit || isVerifying)
                 }
             }
-            .navigationTitle("Weather Station")
+            .navigationTitle("SenseCAP Weather")
         }
     }
 
