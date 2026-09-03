@@ -39,14 +39,36 @@ public partial class DashboardView : UserControl
 
     private async Task RefreshAllAsync()
     {
+        // Only Cancel the superseded refresh here; disposing it is left to
+        // the refresh that owns it, in the finally below. Disposing it up
+        // front tore down a source that the previous refresh's in-flight
+        // requests still held tokens for — and RefreshAirQualityAsync awaits
+        // twice in a row, so its second request would register on an
+        // already-disposed source and throw ObjectDisposedException (silently
+        // dropping the Air Quality tile, since that method catches
+        // everything).
         _refreshCts?.Cancel();
-        _refreshCts?.Dispose();
         var cts = new CancellationTokenSource();
         _refreshCts = cts;
 
-        var readingsTask = RefreshReadingsAsync(cts.Token);
-        var airQualityTask = RefreshAirQualityAsync(cts.Token);
-        await Task.WhenAll(readingsTask, airQualityTask);
+        try
+        {
+            var readingsTask = RefreshReadingsAsync(cts.Token);
+            var airQualityTask = RefreshAirQualityAsync(cts.Token);
+            await Task.WhenAll(readingsTask, airQualityTask);
+        }
+        finally
+        {
+            // Both halves have finished with the token, so this refresh can
+            // release its own source. The field is cleared only when it still
+            // points here — a newer refresh may have replaced it mid-flight —
+            // so a later Cancel() never reaches a disposed source.
+            if (ReferenceEquals(_refreshCts, cts))
+            {
+                _refreshCts = null;
+            }
+            cts.Dispose();
+        }
     }
 
     private async Task RefreshReadingsAsync(CancellationToken cancellationToken)

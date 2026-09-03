@@ -96,10 +96,23 @@ public partial class HistoryChartWindow : Window
 
     private async Task LoadAsync(HistoryRange range)
     {
+        // Only Cancel the superseded load here — disposing it is the job of
+        // whichever LoadAsync owns it, in its own finally below. Disposing it
+        // here used to kill a CancellationTokenSource that an in-flight
+        // LoadAsync was still going to read `cts.Token` from after its await
+        // resumed; that getter throws ObjectDisposedException on a disposed
+        // source, and it was reached from this method's own finally block, so
+        // it escaped every catch and surfaced as an unhandled exception on the
+        // async void Range_Checked handler — i.e. switching chart ranges
+        // faster than a load completed crashed the app.
         _loadCts?.Cancel();
-        _loadCts?.Dispose();
         var cts = new CancellationTokenSource();
         _loadCts = cts;
+        // Captured once, up front: CancellationToken is a struct that keeps
+        // working (IsCancellationRequested included) after its source is
+        // disposed, unlike the CancellationTokenSource.Token getter it comes
+        // from. Everything below reads this, never cts.Token.
+        var token = cts.Token;
 
         LoadingSpinner.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
@@ -109,7 +122,7 @@ public partial class HistoryChartWindow : Window
             IReadOnlyList<HistoryPoint> points;
             if (_source.IsAirQuality)
             {
-                points = await _airQualityClient.FetchHistoryAsync(_source.Position!.Latitude, _source.Position.Longitude, range, cts.Token);
+                points = await _airQualityClient.FetchHistoryAsync(_source.Position!.Latitude, _source.Position.Longitude, range, token);
             }
             else if (App.CredentialsStore.Current is { } credentials)
             {
@@ -125,19 +138,19 @@ public partial class HistoryChartWindow : Window
                     // it: the leftmost drawn point needs a full window behind
                     // it too. See RainAccumulation.TrailingTotals.
                     var raw = await client.FetchHistoryAsync(
-                        _source.MeasurementID!, range, cts.Token, RainAccumulation.TrailingWindow);
+                        _source.MeasurementID!, range, token, RainAccumulation.TrailingWindow);
                     points = RainAccumulation.TrailingTotals(raw, DateTimeOffset.UtcNow - range.Span());
                 }
                 else
                 {
-                    points = await client.FetchHistoryAsync(_source.MeasurementID!, range, cts.Token);
+                    points = await client.FetchHistoryAsync(_source.MeasurementID!, range, token);
                 }
             }
             else
             {
                 points = [];
             }
-            if (cts.Token.IsCancellationRequested)
+            if (token.IsCancellationRequested)
             {
                 return;
             }
@@ -156,10 +169,20 @@ public partial class HistoryChartWindow : Window
         }
         finally
         {
-            if (!cts.Token.IsCancellationRequested)
+            if (!token.IsCancellationRequested)
             {
                 LoadingSpinner.Visibility = Visibility.Collapsed;
             }
+            // This load owns `cts` and is now done with it, so this is the
+            // one safe place to dispose it. Clearing the field first (only
+            // when it still points here — a newer load may have replaced it
+            // while this one was awaiting) keeps a later Cancel() from
+            // reaching a disposed source.
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                _loadCts = null;
+            }
+            cts.Dispose();
         }
     }
 

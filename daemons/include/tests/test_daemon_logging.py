@@ -114,6 +114,72 @@ class DailyRotatingLoggerTests(unittest.TestCase):
         self.assertIn(rotated_name, os.listdir(self._tmpdir.name))
         self.assertIn("today's line", self._read_active(logger))
 
+    def test_restart_after_midnight_rotates_the_previous_days_file(self):
+        """A logger constructed against an active file last written on an earlier day must rotate that file under *its own* date, not append today's lines to it."""
+        import os
+        import time
+
+        logger = self._make_logger()
+        logger.info("yesterday's line")
+        logger.close()
+
+        # Backdate the active file's mtime by a day — exactly what a
+        # restart across local midnight leaves behind on disk.
+        yesterday = datetime.date.today() - datetime.timedelta(days=1)
+        stamp = time.time() - 86400
+        os.utime(logger.active_path, (stamp, stamp))
+
+        restarted = self._make_logger()
+        restarted.info("today's line")
+
+        rotated_path = os.path.join(self._tmpdir.name, f"testd-{yesterday.strftime('%Y%m%d')}.log")
+        self.assertTrue(os.path.exists(rotated_path))
+        with open(rotated_path, encoding="utf-8") as f:
+            rotated_text = f.read()
+        self.assertIn("yesterday's line", rotated_text)
+        self.assertNotIn("today's line", rotated_text)
+
+        active_text = self._read_active(restarted)
+        self.assertIn("today's line", active_text)
+        self.assertNotIn("yesterday's line", active_text)
+
+    def test_restart_same_day_keeps_appending_to_the_active_file(self):
+        """A restart *within* the same day must not rotate anything — the active file just keeps growing."""
+        import os
+
+        logger = self._make_logger()
+        logger.info("first run")
+        logger.close()
+
+        restarted = self._make_logger()
+        restarted.info("second run")
+
+        self.assertEqual(
+            [name for name in os.listdir(self._tmpdir.name) if name != "testd.log"], []
+        )
+        active_text = self._read_active(restarted)
+        self.assertIn("first run", active_text)
+        self.assertIn("second run", active_text)
+
+    def test_rotation_merges_into_an_existing_file_for_the_same_date(self):
+        """When a rotated file for the outgoing date already exists (several restarts in one day), its lines must be preserved, not overwritten."""
+        import os
+
+        yesterday = datetime.date.today() - datetime.timedelta(days=1)
+        rotated_path = os.path.join(self._tmpdir.name, f"testd-{yesterday.strftime('%Y%m%d')}.log")
+        with open(rotated_path, "w", encoding="utf-8") as f:
+            f.write("earlier run's line\n")
+
+        logger = self._make_logger()
+        logger.info("later run's line")
+        logger._current_date = yesterday
+        logger.info("today's line")
+
+        with open(rotated_path, encoding="utf-8") as f:
+            rotated_text = f.read()
+        self.assertIn("earlier run's line", rotated_text)
+        self.assertIn("later run's line", rotated_text)
+
     def test_purge_deletes_rotated_files_beyond_retention(self):
         """A rotated log file older than the retention window must be deleted by _purge_old_logs()."""
         import os

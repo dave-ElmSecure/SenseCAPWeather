@@ -174,6 +174,14 @@ def dewpoint_celsius(temp_c, relative_humidity_pct):
     humidity = as_float(relative_humidity_pct)
     if temp is None or humidity is None or humidity <= 0:
         return None
+    # (b + T) is the Magnus denominator; it is only ever zero at exactly
+    # T = -237.7 degC, which no real weather station reports but a faulty
+    # or mis-scaled sensor could. Treated as "can't compute a dew point
+    # this cycle" — the same degrade-by-omission every other guard in this
+    # module uses — rather than letting a ZeroDivisionError escape and take
+    # down the whole publish cycle for every *other* field too.
+    if _MAGNUS_B + temp == 0:
+        return None
 
     gamma = math.log(humidity / 100.0) + (_MAGNUS_A * temp) / (_MAGNUS_B + temp)
     denominator = _MAGNUS_A - gamma
