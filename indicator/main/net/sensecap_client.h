@@ -155,9 +155,19 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
 // (0..max_points) is stored into; must not be NULL. Set to 0 before any
 // possibility of failure, so callers can safely read *out_count even
 // after an error return.
+// lead_in_seconds: extra history to fetch from *before* the fixed 24-hour
+// window, for a caller that needs earlier readings to compute the values
+// it displays. Valid range: [0, LONG_MAX]; 0 means "just the 24 hours"
+// and is what every caller but one passes. Rain Accumulation is that one
+// caller: each of its cached points is a 24-hour trailing total, so
+// net/history_cache.c asks for a further
+// RAIN_TRAILING_WINDOW_SECONDS of readings behind the window it charts
+// (see format/rain_accumulation.h). The `limit` sent to SenseCAP is
+// scaled by the same proportion, so a lead-in can't push the window's own
+// points past that cap.
 //
 // Returns: ESP_OK and sets *out_count on success (which may be 0 if
-// SenseCAP has no data in the last 24h for this measurement — not
+// SenseCAP has no data in the requested window for this measurement — not
 // treated as an error), or an error if the request/parse/SenseCAP-API-level
 // call failed. Possible non-OK returns include ESP_ERR_NO_MEM (response
 // buffer allocation failed), ESP_ERR_HTTP_CONNECT/other esp_err_t values
@@ -167,7 +177,8 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
                                          sensecap_history_point_t *out_points,
                                          size_t max_points,
-                                         size_t *out_count);
+                                         size_t *out_count,
+                                         long lead_in_seconds);
 
 // Fetches the station's own registered position and display name —
 // mirrors SenseCAPClient.fetchDeviceInfo(); feeds net/air_quality_client.h

@@ -29,6 +29,117 @@ public static class RainAccumulation
     public const string MeasurementID = "4213";
 
     /// <summary>
+    /// Width of the trailing window each point of a Rain Accumulation
+    /// <i>chart</i> covers: 24 hours. Matches the window
+    /// <see cref="RollingTotal"/> is used for on the dashboard tile, so the
+    /// newest point on any of the chart's ranges is the same figure the
+    /// "Rain (Last 24h)" tile shows.
+    /// </summary>
+    public static readonly TimeSpan TrailingWindow = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Re-expresses an ascending series of raw Rain Accumulation readings as
+    /// a <i>trailing-window</i> rainfall series: each point's value is the
+    /// rain that fell in the 24 hours ending at that point's own time.
+    /// </summary>
+    /// <remarks>
+    /// Exists because SenseCAP reports "4213" as a running total since the
+    /// station was last reset, so plotting it raw — the way every other
+    /// measurement is plotted — draws a line that only ever climbs, at a
+    /// magnitude and baseline unrelated to the "Rain (Last 24h)" tile the
+    /// chart was opened from. Plotted this way every point answers the same
+    /// question the tile does, just asked at that point's own moment rather
+    /// than at "now", and the newest point equals the tile's own figure.
+    ///
+    /// Each point's total is computed against a reset-safe running
+    /// cumulative (the same per-reading delta rule as
+    /// <see cref="RollingTotal"/>, including its treatment of a mid-window
+    /// station reset) rather than by subtracting two raw readings directly —
+    /// a raw subtraction across a reset would report <i>negative</i>
+    /// rainfall.
+    ///
+    /// <paramref name="pointsAscending"/> is expected to reach a full
+    /// <paramref name="window"/> back before
+    /// <paramref name="displayStart"/>, so the leftmost plotted point
+    /// already has a complete window behind it — that's why the caller
+    /// fetches more history than it draws. Where that lead-in isn't
+    /// available anyway (a station newer than the window, say), the total is
+    /// computed from whatever history there is, which under-reports rather
+    /// than failing. Mirrors <c>RainAccumulation.trailingTotals</c> in
+    /// ios/SenseCAP_Weather/Models/RainAccumulation.swift.
+    /// </remarks>
+    /// <param name="pointsAscending">
+    /// Raw "4213" points, in SenseCAP's own unit (mm), sorted ascending by
+    /// time — i.e. what
+    /// <see cref="Networking.SenseCAPClient.FetchHistoryAsync"/> returns.
+    /// </param>
+    /// <param name="displayStart">
+    /// Points earlier than this are used only as lead-in for later points'
+    /// windows, and are not returned.
+    /// </param>
+    /// <param name="window">
+    /// Width of the trailing window each point covers; must be &gt; 0.
+    /// Defaults to <see cref="TrailingWindow"/> (24 hours) when null.
+    /// </param>
+    /// <returns>
+    /// One point per input point at or after
+    /// <paramref name="displayStart"/>, in the same order, each carrying its
+    /// trailing-window total in millimeters (always &gt;= 0). Empty if no
+    /// input point is that recent.
+    /// </returns>
+    public static IReadOnlyList<HistoryPoint> TrailingTotals(
+        IReadOnlyList<HistoryPoint> pointsAscending, DateTimeOffset displayStart, TimeSpan? window = null)
+    {
+        var windowSpan = window ?? TrailingWindow;
+
+        // Pass 1: a monotonically non-decreasing "rain so far" figure for
+        // each reading, summing only non-negative deltas — the series a
+        // window total can safely be taken as a difference of.
+        var cumulative = new double[pointsAscending.Count];
+        var runningTotal = 0.0;
+        double? previousValue = null;
+        for (var i = 0; i < pointsAscending.Count; i++)
+        {
+            var value = pointsAscending[i].Value;
+            if (previousValue is { } previous)
+            {
+                runningTotal += Math.Max(0, value >= previous ? value - previous : value);
+            }
+            cumulative[i] = runningTotal;
+            previousValue = value;
+        }
+
+        // Pass 2: each point's total is its own cumulative minus the
+        // cumulative at the first reading inside its window — the same
+        // baseline RollingTotal effectively uses (the earliest reading in a
+        // window contributes nothing to that window's total), which is what
+        // makes the newest point here equal the tile's figure exactly. Rain
+        // that fell between the last reading before the window and the first
+        // one inside it is therefore left out rather than counted whole.
+        // windowIndex only ever moves forward, so this stays O(n) overall
+        // rather than searching back from every point.
+        var totals = new List<HistoryPoint>();
+        var windowIndex = 0;
+        for (var i = 0; i < pointsAscending.Count; i++)
+        {
+            var point = pointsAscending[i];
+            var windowStart = point.Date - windowSpan;
+            while (windowIndex < i && pointsAscending[windowIndex].Date < windowStart)
+            {
+                windowIndex++;
+            }
+            // windowIndex == 0 with history that doesn't reach a full window
+            // back means a baseline of 0 — see this method's remarks.
+            if (point.Date < displayStart)
+            {
+                continue;
+            }
+            totals.Add(new HistoryPoint(point.Date, Math.Max(0, cumulative[i] - cumulative[windowIndex])));
+        }
+        return totals;
+    }
+
+    /// <summary>
     /// Sums the rain that fell across an ascending series of raw Rain
     /// Accumulation readings.
     /// </summary>

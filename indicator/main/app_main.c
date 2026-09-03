@@ -77,6 +77,7 @@
 #include "storage/screen_timeout_store.h"
 #include "format/unit_preferences.h"
 #include "format/local_time.h"
+#include "format/rain_accumulation.h"
 #include "net/sensecap_client.h"
 #include "net/air_quality_client.h"
 #include "net/history_cache.h"
@@ -296,6 +297,72 @@ static void wait_for_wifi_connection(void)
 // seconds); not user-configurable.
 #define REFRESH_RETRY_DELAY_MS 5000
 
+// Maximum raw Rain Accumulation history points
+// substitute_rain_rolling_total() fetches to compute the tile's figure
+// from. Meaning/range: 288 is 24 hours at SenseCAP's ~5-minute reporting
+// cadence — the same cap net/sensecap_client.c's own HISTORY_LIMIT
+// applies to a 24-hour fetch, so this never truncates a response that
+// call would return in full. Fixed; not user-configurable.
+#define RAIN_HISTORY_MAX_POINTS 288
+
+// Replaces the Rain Accumulation reading's raw value with a rolling
+// 24-hour total, in place, before the tiles are drawn — or drops the
+// reading entirely if that can't be computed this cycle.
+//
+// SenseCAP reports "4213" as a running total *since the station was last
+// reset* (weeks or months, potentially), which says less and less about
+// "how much has it actually rained" the longer the station runs. Every
+// other platform target substitutes a computed rolling 24-hour total for
+// it before display (see format/rain_accumulation.h, and e.g.
+// ios/SenseCAP_Weather/Networking/SenseCAPClient.swift's
+// fetchLatestReadings()); this is that same substitution, and it is what
+// makes the tile agree with the trailing-total history chart behind it
+// (net/history_cache.c) — both are "rain in the last 24 hours".
+//
+// Costs one extra list_telemetry_data request per refresh cycle, on the
+// same background task as the readings fetch itself. On failure the
+// reading is removed from the array rather than left showing SenseCAP's
+// misleading raw figure — the same degrade-by-omission choice the other
+// platforms make (the tile simply doesn't appear that cycle).
+//
+// readings: the refresh's readings array, modified in place; must not be
+// NULL if *reading_count > 0.
+// reading_count: in/out — the number of valid entries in `readings`,
+// decremented by one if the Rain Accumulation reading is dropped; must
+// not be NULL.
+// Returns: nothing (void). A missing "4213" reading (this station doesn't
+// report rain) is a no-op, not an error.
+static void substitute_rain_rolling_total(sensecap_reading_t *readings, size_t *reading_count)
+{
+    size_t index = *reading_count;
+    for (size_t i = 0; i < *reading_count; i++) {
+        if (strcmp(readings[i].measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
+            index = i;
+            break;
+        }
+    }
+    if (index == *reading_count) {
+        return;
+    }
+
+    // static (not stack-local) for the same reason `readings` itself is —
+    // see refresh_task()'s comment; only ever touched on that one task.
+    static sensecap_history_point_t history[RAIN_HISTORY_MAX_POINTS];
+    size_t count = 0;
+    esp_err_t err =
+        sensecap_client_fetch_history(&s_credentials, RAIN_ACCUMULATION_MEASUREMENT_ID, history,
+                                      RAIN_HISTORY_MAX_POINTS, &count, 0);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "refresh: rain history fetch failed (%s), omitting the rain tile this cycle",
+                 esp_err_to_name(err));
+        memmove(&readings[index], &readings[index + 1],
+                (*reading_count - index - 1) * sizeof(sensecap_reading_t));
+        (*reading_count)--;
+        return;
+    }
+    readings[index].value = rain_rolling_total(history, count);
+}
+
 // Fetches latest readings + Air Quality (if a position is on file) and
 // pushes them into the dashboard tileview, then (see the
 // history_cache_refresh() call below) re-fetches every one of those
@@ -360,6 +427,10 @@ static void refresh_task(void *arg)
     if (s_has_position) {
         have_air_quality = air_quality_client_fetch_current(s_latitude, s_longitude, &air_quality) == ESP_OK;
     }
+
+    // Before anything is drawn: "4213" arrives as a since-last-reset
+    // running total, which isn't what this app displays for it.
+    substitute_rain_rolling_total(readings, &reading_count);
 
     display_lvgl_lock();
     dashboard_tileview_update(readings, reading_count, &air_quality, have_air_quality);

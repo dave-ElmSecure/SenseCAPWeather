@@ -807,6 +807,61 @@ spaced top (highest) to bottom (lowest) via LVGL flex's
 data even though the plotted line itself never leaves its internal
 0-1000 space. No X-axis (time) scale was requested or added.
 
+## Rain Accumulation
+
+SenseCAP's Rain Accumulation measurement (`4213`) is a running total
+*since the station was last reset* — it can run for weeks or months
+between resets, so relaying it straight through says less and less about
+"how much has it actually rained" the longer the station runs. This app
+used to do exactly that, on both the tile and the chart, and was the only
+platform target that did; it now matches the others:
+
+- **The tile** shows a computed rolling 24-hour total. `app_main.c`'s
+  `substitute_rain_rolling_total()` replaces the raw value before the
+  tiles are drawn, via one extra `list_telemetry_data` request per refresh
+  cycle summed by `format/rain_accumulation.h`'s `rain_rolling_total()`.
+  If that fetch fails the reading is dropped from the array — the tile
+  simply doesn't appear that cycle, rather than showing the misleading raw
+  figure (the same degrade-by-omission choice the other platforms make).
+  The label is "Rain (Last 24h)", not "Rain Accumulation", so it reads
+  correctly on its own (`format/measurement.c`).
+- **The chart** plots, for each point, the rain that fell in the **24
+  hours ending at that point** — `rain_trailing_totals()`, applied by
+  `net/history_cache.c` as it caches. Plotted raw, this measurement drew a
+  line that only ever climbed, at a magnitude and baseline unrelated to
+  its own tile; every point now answers the same question the tile does,
+  just asked at that point's own moment, so the newest point *is* the
+  tile's figure.
+
+Three implementation details worth knowing:
+
+- **The fetch reaches back 48 hours, not 24.** The leftmost charted point
+  needs a full 24-hour window behind it too, so the cache asks
+  `sensecap_client_fetch_history()` for a `lead_in_seconds` of
+  `RAIN_TRAILING_WINDOW_SECONDS` (the `limit` sent to SenseCAP is scaled
+  by the same proportion), then keeps only the charted window's converted
+  points. The raw readings land in a PSRAM scratch buffer — sized for 48
+  hours at SenseCAP's densest ~5-minute cadence, not the ~15-minute
+  resolution a station typically reports at — and never on the refresh
+  task's stack, for the reason bug 3 in "Fixed after first hardware test"
+  documents.
+- **Totals are computed against a reset-safe cumulative**, never by
+  subtracting two raw readings: a raw subtraction across a station reset
+  would report *negative* rainfall. `rain_accumulation.c`'s `delta_mm()`
+  is the single place that rule lives, so the tile's total and the chart's
+  points can't drift apart. Each window baselines on the first reading
+  *inside* it, which is what keeps the chart's newest point equal to the
+  tile.
+- **`rain_trailing_totals()` allocates nothing.** The other platforms'
+  copies build an array of running cumulatives; this one carries two
+  running sums and a forward-only window index through a single pass
+  instead, which matters more here than it does on a phone or a PC.
+
+Where the history doesn't reach a full window back (a station newer than
+24 hours, say), a total is computed from whatever readings exist —
+under-reporting, rather than counting the raw since-reset counter as
+rainfall that just fell.
+
 ## History is fetched continuously, not on tap
 
 Originally, tapping a tile kicked off a fresh SenseCAP/Open-Meteo fetch

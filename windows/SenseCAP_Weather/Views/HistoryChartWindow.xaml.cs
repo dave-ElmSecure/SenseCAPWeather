@@ -113,7 +113,25 @@ public partial class HistoryChartWindow : Window
             }
             else if (App.CredentialsStore.Current is { } credentials)
             {
-                points = await new SenseCAPClient(credentials).FetchHistoryAsync(_source.MeasurementID!, range, cts.Token);
+                var client = new SenseCAPClient(credentials);
+                if (_source.MeasurementID == RainAccumulation.MeasurementID)
+                {
+                    // Rain Accumulation can't be drawn as the series SenseCAP
+                    // reports (a running total since the station was last
+                    // reset, which only ever climbs). Every point is instead
+                    // the rain that fell in the 24 hours ending at that point
+                    // — which is why this fetches a further 24 hours of
+                    // lead-in history beyond the charted range and then drops
+                    // it: the leftmost drawn point needs a full window behind
+                    // it too. See RainAccumulation.TrailingTotals.
+                    var raw = await client.FetchHistoryAsync(
+                        _source.MeasurementID!, range, cts.Token, RainAccumulation.TrailingWindow);
+                    points = RainAccumulation.TrailingTotals(raw, DateTimeOffset.UtcNow - range.Span());
+                }
+                else
+                {
+                    points = await client.FetchHistoryAsync(_source.MeasurementID!, range, cts.Token);
+                }
             }
             else
             {
@@ -206,6 +224,16 @@ public partial class HistoryChartWindow : Window
             var pad = (maxY - minY) * 0.1;
             minY -= pad;
             maxY += pad;
+        }
+        else if (!_source.IsAirQuality && _source.MeasurementID == RainAccumulation.MeasurementID)
+        {
+            // Rainfall is a quantity, not a level: "no rain" is a meaningful
+            // zero and the filled area under the line reads against it, so
+            // this axis is anchored at 0 rather than fitted to the data's own
+            // (possibly all-zero) range. Mirrors HistoryChartView.swift's
+            // paddedYDomain.
+            minY = 0;
+            maxY = maxY > 0 ? maxY * 1.1 : 1;
         }
         else if (minY == maxY)
         {

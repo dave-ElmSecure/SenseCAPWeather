@@ -220,17 +220,28 @@ actor SenseCAPClient {
     ///   - measurementID: SenseCAP measurement_id string identifying which
     ///     sensor reading to chart.
     ///   - range: Preset lookback window/record-count cap to request.
+    ///   - leadInSeconds: Extra history to fetch from *before* `range`'s own
+    ///     window, for a caller that needs earlier readings to compute the
+    ///     values it plots. Defaults to 0 (fetch exactly the range).
+    ///     Rain Accumulation is the one caller that passes a non-zero value:
+    ///     each of its plotted points is a 24-hour trailing total, so it
+    ///     needs a further 24 hours of readings behind the window it draws —
+    ///     see `RainAccumulation.trailingTotals(from:window:displayStart:)`.
+    ///     The record-count cap is scaled by the same proportion, so the
+    ///     lead-in can't push the range's own points past the limit.
     /// - Returns: History points ascending by time, in SenseCAP's own raw unit.
     /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
-    func fetchHistory(measurementID: String, range: HistoryRange) async throws -> [HistoryPoint] {
+    func fetchHistory(measurementID: String, range: HistoryRange, leadInSeconds: TimeInterval = 0) async throws -> [HistoryPoint] {
         let now = Date()
-        let start = now.addingTimeInterval(-range.spanSeconds)
+        let span = range.spanSeconds + max(0, leadInSeconds)
+        let start = now.addingTimeInterval(-span)
+        let limit = Int((Double(range.limit) * span / range.spanSeconds).rounded())
         let data = try await fetch(endpoint: "list_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
             "measurement_id": measurementID,
             "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
             "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
-            "limit": String(range.limit),
+            "limit": String(limit),
         ])
 
         guard

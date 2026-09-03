@@ -500,7 +500,7 @@ HISTORY_RANGES = {
 }
 
 
-def fetch_history(config, device_eui, measurement_id, range_key, units):
+def fetch_history(config, device_eui, measurement_id, range_key, units, lead_in_ms=0):
     """Fetches list_telemetry_data for one measurement over a preset range.
 
     Args:
@@ -514,6 +514,16 @@ def fetch_history(config, device_eui, measurement_id, range_key, units):
         units: dict of category -> chosen unit string (see
             `_unit_preferences.current_units()`), used to convert each
             point's value.
+        lead_in_ms: extra history to fetch from *before* `range_key`'s own
+            window, in milliseconds, for a caller that needs earlier
+            readings to compute the values it plots. Defaults to 0 (fetch
+            exactly the range). Rain Accumulation is the one caller that
+            passes a non-zero value: each of its plotted points is a
+            24-hour trailing total, so it needs a further 24 hours of
+            readings behind the window it draws — see
+            `rain_trailing_totals()`. The `limit` cap is scaled by the
+            same proportion, so the lead-in can't push the range's own
+            points past it.
 
     Returns:
         {"label", "unit", "points": [[epoch_ms, converted_value], ...]}
@@ -530,13 +540,15 @@ def fetch_history(config, device_eui, measurement_id, range_key, units):
         raise common.ApiError(400, f"Invalid range '{range_key}' (expected one of: {', '.join(HISTORY_RANGES)})")
     span_ms, limit = window
     now_ms = round(time.time() * 1000)
+    fetch_span_ms = span_ms + max(0, lead_in_ms)
+    fetch_limit = round(limit * fetch_span_ms / span_ms)
 
     query = {
         "device_eui": device_eui,
         "measurement_id": measurement_id,
-        "time_start": now_ms - span_ms,
+        "time_start": now_ms - fetch_span_ms,
         "time_end": now_ms,
-        "limit": limit,
+        "limit": fetch_limit,
     }
     status, body = common.fetch_sensecap("list_telemetry_data", query, config)
     if status != 200:
@@ -570,6 +582,104 @@ def fetch_history(config, device_eui, measurement_id, range_key, units):
     points.sort(key=lambda p: p[0])
 
     return {"label": label, "unit": unit, "points": points}
+
+
+# Width of the trailing window each point of a Rain Accumulation chart
+# covers, in milliseconds: 24 hours. Matches the window
+# `rolling_rain_total_mm()` is used for on the tiles, so the newest point
+# on any of the chart's ranges is the same figure the "Rain (Last 24h)"
+# tile shows. Not configurable.
+RAIN_TRAILING_WINDOW_MS = 24 * 3600 * 1000
+
+
+def rain_trailing_totals(history, window_ms=RAIN_TRAILING_WINDOW_MS, display_start_ms=None):
+    """Re-expresses a raw Rain Accumulation history as a trailing-window series.
+
+    SenseCAP reports "4213" as a running total *since the station was
+    last reset* (see RAIN_ACCUMULATION_MEASUREMENT_ID's comment above),
+    so charting `fetch_history`'s points for it as-is — the way every
+    other measurement is charted — draws a line that only ever climbs, at
+    a magnitude and baseline unrelated to the "Rain (Last 24h)" figure on
+    the tile the chart was opened from. This gives every point the same
+    meaning that tile has — rain that fell in the 24 hours ending at that
+    point — just asked at each point's own moment rather than at "now",
+    so the newest point equals the tile's own figure.
+
+    Each point's total is computed against a reset-safe running
+    cumulative (the same per-reading delta rule as
+    `rolling_rain_total_mm()` above, including its treatment of a
+    mid-window station reset) rather than by subtracting two raw readings
+    directly — a raw subtraction across a reset would report *negative*
+    rainfall.
+
+    `history` is expected to reach a full `window_ms` back *before*
+    `display_start_ms`, so the leftmost plotted point already has a
+    complete window behind it — that's why weather_history.py fetches
+    with a `lead_in_ms`. Where that lead-in isn't available anyway (a
+    station newer than the window, say), the total is computed from
+    whatever history there is, which under-reports rather than failing.
+
+    Kept a separate function from `fetch_history` (rather than folded
+    into it) so `_rain_last_24h_mm` below still sees the raw since-reset
+    series it computes the tile's total from; only the chart endpoint
+    applies this.
+
+    Args:
+        history: a `fetch_history()` result for
+            RAIN_ACCUMULATION_MEASUREMENT_ID — a dict with "label",
+            "unit", and "points" as [epoch_ms, raw_value] pairs ascending
+            by time. Values are in millimeters ("4213" has no entry in
+            MEASUREMENT_UNIT_CATEGORY, so `fetch_history` never converts
+            them), and so are this function's outputs.
+        window_ms: width of the trailing window each point covers, in
+            milliseconds; must be > 0. Defaults to
+            RAIN_TRAILING_WINDOW_MS (24 hours).
+        display_start_ms: points earlier than this epoch-milliseconds
+            timestamp are used only as lead-in for later points' windows,
+            and are not returned. None (the default) returns a value for
+            every input point.
+
+    Returns:
+        dict: the same "label"/"unit" as `history`, with "points" replaced
+        by [[epoch_ms, mm_in_the_trailing_window], ...] — one entry per
+        input point at or after `display_start_ms`, in the same ascending
+        order, every value >= 0.0.
+    """
+    points = history["points"]
+    # Pass 1: a monotonically non-decreasing "rain so far" figure for each
+    # reading, summing only non-negative deltas — the series a window
+    # total can safely be taken as a difference of.
+    cumulative = []
+    running_total = 0.0
+    previous = None
+    for _, value in points:
+        if previous is not None:
+            running_total += max(0.0, value - previous if value >= previous else value)
+        cumulative.append(running_total)
+        previous = value
+
+    # Pass 2: each point's total is its own cumulative minus the
+    # cumulative at the first reading inside its window — the same baseline
+    # `rolling_rain_total_mm()` effectively uses (the earliest reading in a
+    # window contributes nothing to that window's total), which is what
+    # makes the newest point here equal the tile's figure exactly. Rain
+    # that fell between the last reading before the window and the first
+    # one inside it is therefore left out rather than counted whole.
+    # `window_index` only ever moves forward, so this stays O(n) overall
+    # rather than searching back from every point.
+    totals = []
+    window_index = 0
+    for index, (timestamp, _) in enumerate(points):
+        window_start = timestamp - window_ms
+        while window_index < index and points[window_index][0] < window_start:
+            window_index += 1
+        # window_index == 0 with history that doesn't reach a full window
+        # back means a baseline of 0.0 — see this function's docstring.
+        if display_start_ms is not None and timestamp < display_start_ms:
+            continue
+        totals.append([timestamp, max(0.0, cumulative[index] - cumulative[window_index])])
+
+    return {"label": history["label"], "unit": history["unit"], "points": totals}
 
 
 def rolling_rain_total_mm(values_ascending):

@@ -29,7 +29,11 @@ static const measurement_info_t kKnownMeasurements[] = {
     {"4191", "Peak Wind Gust", "m/s"},
     {"4202", "Dew Point Temperature", "\xc2\xb0" "C"},
     {"4203", "Temperature", "\xc2\xb0" "C"},
-    {"4213", "Rain Accumulation", "mm"},
+    // Displayed as a rolling 24-hour total, not SenseCAP's own
+    // since-last-reset figure (app_main.c substitutes the value via
+    // format/rain_accumulation.h's rain_rolling_total()), so the label
+    // says so — matching the other platforms' "Rain (Last 24h)".
+    {"4213", "Rain (Last 24h)", "mm"},
 };
 // Number of entries in kKnownMeasurements. Always exactly 16 for the
 // table above (recomputed at compile time via sizeof, so it can never

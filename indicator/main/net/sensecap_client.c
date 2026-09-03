@@ -286,18 +286,23 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          const char *measurement_id,
                                          sensecap_history_point_t *out_points,
                                          size_t max_points,
-                                         size_t *out_count)
+                                         size_t *out_count,
+                                         long lead_in_seconds)
 {
     *out_count = 0;
 
     time_t now = time(NULL);
-    time_t start = now - HISTORY_SPAN_SECONDS;
+    long span_seconds = HISTORY_SPAN_SECONDS + (lead_in_seconds > 0 ? lead_in_seconds : 0);
+    time_t start = now - (time_t)span_seconds;
+    // Scaled with the window so a lead-in adds capacity for its own
+    // readings rather than crowding out the 24 hours actually displayed.
+    int limit = (int)((long long)HISTORY_LIMIT * span_seconds / HISTORY_SPAN_SECONDS);
 
     char url[320];
     snprintf(url, sizeof(url),
              "%s/list_telemetry_data?device_eui=%s&measurement_id=%s&time_start=%lld&time_end=%lld&limit=%d",
              HOST, creds->device_eui, measurement_id,
-             (long long)start * 1000LL, (long long)now * 1000LL, HISTORY_LIMIT);
+             (long long)start * 1000LL, (long long)now * 1000LL, limit);
 
     char auth_header[256];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
