@@ -39,6 +39,44 @@ provisioning").
    Portal: *Security → Access API keys*). It verifies them with a live
    request before saving, then never asks again.
 
+## Signing and deployment
+
+Builds reach real devices as **ad-hoc distribution** builds, signed manually
+rather than by Xcode's automatic signing:
+
+| Setting | Value |
+| --- | --- |
+| Style | `CODE_SIGN_STYLE = Manual` |
+| Team | `439DFSB44F` (paid Apple Developer Program membership) |
+| Profile | "First Provisioning Profile" — wildcard `439DFSB44F.*`, ad hoc (`get-task-allow: false`), a fixed list of registered devices |
+| Identity | `iPhone Distribution` on device; the Simulator signs against no team |
+
+Every one of those lives in `project.yml`, along with the project-level build
+settings and the `SenseCAP_Weather` scheme (whose Run action uses **Release**
+and launches **without** the debugger attached, so a run installs the app the
+way a real build behaves). **Change them there, never in Xcode's Signing &
+Capabilities tab** — `xcodegen generate` rewrites `SenseCAP_Weather.xcodeproj`
+wholesale, so anything set only in Xcode is silently reverted to automatic
+signing the next time anyone regenerates. That is exactly what happened once
+already: the settings were made in Xcode, and only the checked-in `.xcodeproj`
+carried them.
+
+Two consequences worth knowing:
+
+- **Apps stop launching when the profile expires.** An ad-hoc profile is good
+  for a year from issue; after that, installed builds refuse to launch until
+  a build signed with a fresh profile is installed. Check with:
+  ```
+  security cms -D -i ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/<uuid>.mobileprovision
+  ```
+- **A new device needs a new profile.** The device list is baked into the
+  profile at issue time, so a replacement phone or watch can't install an
+  existing build until the profile is regenerated with that device added.
+
+The Simulator-only paths (the test suites) need none of this: the
+device-specific settings are SDK-conditional (`[sdk=iphoneos*]` /
+`[sdk=watchos*]`), so Simulator builds sign against no team at all.
+
 ## Where credentials live
 
 - Device EUI: `UserDefaults` (not a secret).
