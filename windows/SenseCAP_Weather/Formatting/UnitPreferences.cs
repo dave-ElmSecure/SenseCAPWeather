@@ -200,6 +200,14 @@ public static class ReadingFormatter
         "4097" => $"{FormatValue(preferences.Temperature.Convert(value))} {preferences.Temperature.Symbol()}",
         "4101" => $"{FormatValue(preferences.Pressure.Convert(value))} {preferences.Pressure.Symbol()}",
         "4105" or "4191" => $"{FormatValue(preferences.Speed.Convert(value))} {preferences.Speed.Symbol()}",
+        // Rainfall (hourly) / Rain (Last 24h): always exactly one decimal
+        // place, rather than FormatValue's significant-digits behavior — a
+        // rain figure is a sum of tipping-bucket increments (0.254 mm
+        // apiece), so "g6" renders a long tail of digits that reads as
+        // precision the measurement doesn't have.
+        "4113" or "4213" => unit.Length == 0
+            ? value.ToString("F1", CultureInfo.InvariantCulture)
+            : $"{value.ToString("F1", CultureInfo.InvariantCulture)} {unit}",
         _ => unit.Length == 0 ? FormatValue(value) : $"{FormatValue(value)} {unit}",
     };
 

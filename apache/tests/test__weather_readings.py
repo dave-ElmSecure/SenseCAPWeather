@@ -105,6 +105,23 @@ class FormatReadingTests(unittest.TestCase):
         self.assertEqual(wr.format_reading("4097", None, "°C", DEFAULT_UNITS), "None °C")
         self.assertEqual(wr.format_reading("4097", "x", "°C", DEFAULT_UNITS), "x °C")
 
+    def test_rain_renders_one_decimal_place(self):
+        """Both rain measurements must always render with exactly one decimal place, whatever precision the raw figure carries."""
+        # A rolling 24h total is a sum of 0.254 mm tipping-bucket
+        # increments, which "%g" would render as "3.048".
+        self.assertEqual(wr.format_reading("4213", 3.048, "mm", DEFAULT_UNITS), "3.0 mm")
+        self.assertEqual(wr.format_reading("4113", 0.762, "mm/hour", DEFAULT_UNITS), "0.8 mm/hour")
+
+    def test_whole_number_rain_keeps_its_decimal_place(self):
+        """A whole-number rain figure must keep its decimal place rather than rendering bare."""
+        self.assertEqual(wr.format_reading("4213", 0, "mm", DEFAULT_UNITS), "0.0 mm")
+        self.assertEqual(wr.format_reading("4213", 12, "mm", DEFAULT_UNITS), "12.0 mm")
+
+    def test_rain_unparseable_falls_back(self):
+        """A non-numeric rain value must fall back to "<value> <unit>" rather than raising."""
+        self.assertEqual(wr.format_reading("4213", None, "mm", DEFAULT_UNITS), "None mm")
+        self.assertEqual(wr.format_reading("4213", "x", "mm", DEFAULT_UNITS), "x mm")
+
     def test_pressure_renders_selected_unit(self):
         """Barometric Pressure must render in whichever PressureUnit `units` names."""
         self.assertEqual(wr.format_reading("4101", 101325, "Pa", DEFAULT_UNITS), "29.92 inHg")
@@ -252,7 +269,9 @@ class FetchCurrentReadingsTests(unittest.TestCase):
         self.assertEqual(len(readings), 1)
         self.assertEqual(readings[0]["measurement_id"], "4213")
         self.assertEqual(readings[0]["value"], 5.0)
-        self.assertEqual(readings[0]["display"], "5 mm")
+        # One decimal place, per RAIN_ONE_DECIMAL_MEASUREMENT_IDS — not the
+        # bare "5 mm" format_value()'s "%g" would produce.
+        self.assertEqual(readings[0]["display"], "5.0 mm")
 
     def test_rain_accumulation_is_omitted_when_the_history_fetch_fails(self):
         """If the extra list_telemetry_data fetch needed to compute the rolling total fails, the 4213 reading must be omitted entirely rather than showing the raw since-reset value."""

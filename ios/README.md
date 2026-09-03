@@ -140,7 +140,12 @@ call, summed via `RainAccumulation.rollingTotal(from:)`
 increase between consecutive history points so a station reset mid-window
 can't read as negative rainfall. The tile's label is "Rain (Last 24h)",
 not "Rain Accumulation" (see `MeasurementInfo.all`'s `"4213"` entry), so
-it reads correctly on its own. If that extra history fetch fails, the
+it reads correctly on its own. Both rain tiles — this one and Rainfall
+(hourly) — always render with exactly one decimal place (see
+`ReadingFormatter.displayString`'s `"4113", "4213"` case) rather than
+`formatValue`'s significant-digits treatment, since a rain figure is a sum
+of 0.254 mm tipping-bucket increments and would otherwise show a tail of
+digits ("3.048 mm") that reads as precision the measurement doesn't have. If that extra history fetch fails, the
 reading is simply omitted from the result that refresh cycle — same
 degrade-by-omission approach as the Air Quality tile above — rather than
 falling back to SenseCAP's misleading raw value.

@@ -5,6 +5,7 @@
 #include "../format/measurement.h"
 #include "../format/unit_conversion.h"
 #include "../format/unit_preferences.h"
+#include "../format/rain_accumulation.h"
 
 // Per-tile state stashed in the container's user_data, freed on
 // LV_EVENT_DELETE — dashboard_tileview.c reads measurement_id back out of
@@ -103,6 +104,13 @@ static void style_title_label(lv_obj_t *label)
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
 }
 
+// Number of decimal places the rain tiles always show — see
+// format_value_into()'s `decimals` argument, and the equivalent rule in
+// every other platform's tile formatter (e.g.
+// ios/SenseCAP_Weather/Formatting/UnitConversion.swift's
+// ReadingFormatter.displayString). Fixed at 1; not user-configurable.
+#define RAIN_DECIMAL_PLACES 1
+
 // Formats a reading value + unit into a compact display string.
 // out: caller-owned buffer the formatted, NUL-terminated string is
 // written into; must not be NULL, and must have room for at least
@@ -115,9 +123,18 @@ static void style_title_label(lv_obj_t *label)
 // value: the numeric value to format; any finite double.
 // unit: NUL-terminated unit suffix to append after a space (e.g. "°C",
 // or "" for a unitless measurement); must not be NULL.
+// decimals: number of decimal places to always show, or -1 for this
+// app's usual "whole numbers bare, otherwise up to two decimals with
+// trailing zeros trimmed" treatment. Valid range: [-1, 9]. Only the rain
+// tiles pass a fixed count (RAIN_DECIMAL_PLACES); every other caller
+// passes -1.
 // Returns: nothing (void) — the formatted string is written into `out`.
-static void format_value_into(char *out, size_t out_size, double value, const char *unit)
+static void format_value_into(char *out, size_t out_size, double value, const char *unit, int decimals)
 {
+    if (decimals >= 0) {
+        snprintf(out, out_size, "%.*f %s", decimals, value, unit);
+        return;
+    }
     // Mirrors ReadingFormatter.formatValue's trailing-zero trimming: a
     // whole number renders with no decimal, otherwise two decimals max.
     if (value == (double)(long)value) {
@@ -169,8 +186,15 @@ void tile_update(lv_obj_t *tile, const sensecap_reading_t *reading)
     const char *display_unit;
     unit_preferences_apply(reading->measurement_id, reading->value, reading->unit, &display_value, &display_unit);
 
+    // A rain figure is a sum of tipping-bucket increments (0.254 mm
+    // apiece), so the trimming treatment below renders it as a long tail
+    // of digits that reads as precision the measurement doesn't have —
+    // these two always show exactly one decimal place instead.
+    bool is_rain = strcmp(reading->measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0 ||
+                   strcmp(reading->measurement_id, "4113") == 0;
+
     char text[48];
-    format_value_into(text, sizeof(text), display_value, display_unit);
+    format_value_into(text, sizeof(text), display_value, display_unit, is_rain ? RAIN_DECIMAL_PLACES : -1);
     lv_label_set_text(data->label_value, text);
 }
 
@@ -246,14 +270,14 @@ static void set_onboard_sensor_value_text(tile_data_t *data, onboard_sensor_kind
     char text[48];
     switch (kind) {
     case ONBOARD_SENSOR_CO2:
-        format_value_into(text, sizeof(text), value, "ppm");
+        format_value_into(text, sizeof(text), value, "ppm", -1);
         break;
     case ONBOARD_SENSOR_TVOC:
         // Unitless index (see onboard_sensor_data_t.tvoc_index's doc
         // comment) — same empty-unit convention format_value_into()
         // already uses for e.g. UV Index tiles (see
         // format/measurement.c's "4190" entry).
-        format_value_into(text, sizeof(text), value, "");
+        format_value_into(text, sizeof(text), value, "", -1);
         break;
     case ONBOARD_SENSOR_TEMPERATURE: {
         // Routed through the same Fahrenheit/Celsius display preference
@@ -266,12 +290,12 @@ static void set_onboard_sensor_value_text(tile_data_t *data, onboard_sensor_kind
         const char *display_unit;
         unit_preferences_apply(ONBOARD_SENSOR_IDS[ONBOARD_SENSOR_TEMPERATURE], value, "\xC2\xB0" "C", &display_value,
                                 &display_unit);
-        format_value_into(text, sizeof(text), display_value, display_unit);
+        format_value_into(text, sizeof(text), display_value, display_unit, -1);
         break;
     }
     case ONBOARD_SENSOR_HUMIDITY:
     default:
-        format_value_into(text, sizeof(text), value, "%RH");
+        format_value_into(text, sizeof(text), value, "%RH", -1);
         break;
     }
     lv_label_set_text(data->label_value, text);

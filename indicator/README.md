@@ -824,7 +824,11 @@ platform target that did; it now matches the others:
   simply doesn't appear that cycle, rather than showing the misleading raw
   figure (the same degrade-by-omission choice the other platforms make).
   The label is "Rain (Last 24h)", not "Rain Accumulation", so it reads
-  correctly on its own (`format/measurement.c`).
+  correctly on its own (`format/measurement.c`). Both rain tiles — this one
+  and Rainfall (hourly) — always show exactly one decimal place
+  (`ui/tile.c`'s `RAIN_DECIMAL_PLACES`, passed to `format_value_into()`'s
+  `decimals` argument) rather than that function's usual trailing-zero
+  trimming, matching every other platform's tile formatter.
 - **The chart** plots, for each point, the rain that fell in the **24
   hours ending at that point** — `rain_trailing_totals()`, applied by
   `net/history_cache.c` as it caches. Plotted raw, this measurement drew a

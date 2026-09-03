@@ -123,6 +123,35 @@ final class ReadingFormatterTests: XCTestCase {
         XCTAssertEqual(hPa, "1013.3 hPa")
     }
 
+    /// Both rain measurements must always render with exactly one decimal
+    /// place, however many significant digits the raw figure carries.
+    func testRainRendersOneDecimalPlace() {
+        // A rolling 24h total is a sum of 0.254 mm tipping-bucket
+        // increments, which %g would render as "3.048".
+        XCTAssertEqual(
+            ReadingFormatter.displayString(measurementID: "4213", value: 3.048, unit: "mm", preferences: .default),
+            "3.0 mm"
+        )
+        XCTAssertEqual(
+            ReadingFormatter.displayString(measurementID: "4113", value: 0.762, unit: "mm/hour", preferences: .default),
+            "0.8 mm/hour"
+        )
+    }
+
+    /// A whole-number rain figure must keep its decimal place rather than
+    /// rendering bare, so the tile doesn't shed a digit as it crosses a
+    /// whole number.
+    func testWholeNumberRainKeepsItsDecimalPlace() {
+        XCTAssertEqual(
+            ReadingFormatter.displayString(measurementID: "4213", value: 0, unit: "mm", preferences: .default),
+            "0.0 mm"
+        )
+        XCTAssertEqual(
+            ReadingFormatter.displayString(measurementID: "4213", value: 12, unit: "mm", preferences: .default),
+            "12.0 mm"
+        )
+    }
+
     /// Wind Speed must render in whichever SpeedUnit is selected.
     func testWindSpeedRendersSelectedUnit() {
         let knots = ReadingFormatter.displayString(measurementID: "4105", value: 1, unit: "m/s", preferences: .default)
