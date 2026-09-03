@@ -163,6 +163,17 @@ enum ReadingFormatter {
         case "4105", "4191": // Wind Speed / Peak Wind Gust
             let converted = preferences.speed.convert(metersPerSecond: value)
             return "\(formatValue(converted)) \(preferences.speed.symbol)"
+        case "4113", "4213": // Rainfall (hourly) / Rain (Last 24h)
+            // Always exactly one decimal place, rather than
+            // `formatValue`'s significant-digits behavior: a rain figure
+            // is a sum of tipping-bucket increments (0.254 mm apiece), so
+            // %g renders it as a long tail of digits ("3.048", "0.762")
+            // that reads as precision the measurement doesn't have. One
+            // decimal also keeps the two rain tiles reading consistently
+            // as the figure grows through the day, instead of shedding
+            // decimals as it crosses each order of magnitude.
+            let suffix = unit.isEmpty ? "" : " \(unit)"
+            return "\(String(format: "%.1f", value))\(suffix)"
         default:
             let suffix = unit.isEmpty ? "" : " \(unit)"
             return "\(formatValue(value))\(suffix)"

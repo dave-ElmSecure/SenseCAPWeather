@@ -170,6 +170,24 @@ public sealed class ReadingFormatterTests
         Assert.AreEqual("1013.3 hPa", hPa);
     }
 
+    /// <summary>Both rain measurements must always render with exactly one decimal place, whatever precision the raw figure carries.</summary>
+    [TestMethod]
+    public void RainRendersOneDecimalPlace()
+    {
+        // A rolling 24h total is a sum of 0.254 mm tipping-bucket
+        // increments, which "g6" would render as "3.048".
+        Assert.AreEqual("3.0 mm", ReadingFormatter.DisplayString("4213", 3.048, "mm", UnitPreferences.Default));
+        Assert.AreEqual("0.8 mm/hour", ReadingFormatter.DisplayString("4113", 0.762, "mm/hour", UnitPreferences.Default));
+    }
+
+    /// <summary>A whole-number rain figure must keep its decimal place rather than rendering bare.</summary>
+    [TestMethod]
+    public void WholeNumberRainKeepsItsDecimalPlace()
+    {
+        Assert.AreEqual("0.0 mm", ReadingFormatter.DisplayString("4213", 0, "mm", UnitPreferences.Default));
+        Assert.AreEqual("12.0 mm", ReadingFormatter.DisplayString("4213", 12, "mm", UnitPreferences.Default));
+    }
+
     /// <summary>Wind Speed must render in whichever SpeedUnit is selected.</summary>
     [TestMethod]
     public void WindSpeedRendersSelectedUnit()

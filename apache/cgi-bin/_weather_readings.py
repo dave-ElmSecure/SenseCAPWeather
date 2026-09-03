@@ -317,6 +317,18 @@ MEASUREMENT_UNIT_CATEGORY = {
 RAIN_ACCUMULATION_MEASUREMENT_ID = "4213"
 
 
+# Measurement ids whose tile value is always rendered with exactly one
+# decimal place, rather than `format_value()`'s general `%g` (significant
+# digits) treatment: Rainfall (hourly) and Rain (Last 24h). A rain figure
+# is a sum of tipping-bucket increments (0.254 mm apiece), so `%g` renders
+# it as a long tail of digits ("3.048", "0.762") that reads as precision
+# the measurement doesn't have, and sheds decimals as the figure crosses
+# each order of magnitude. Mirrored by the native apps' own tile
+# formatters (e.g. ios/SenseCAP_Weather/Formatting/UnitConversion.swift's
+# ReadingFormatter.displayString).
+RAIN_ONE_DECIMAL_MEASUREMENT_IDS = ("4113", RAIN_ACCUMULATION_MEASUREMENT_ID)
+
+
 def _category_converter(measurement_id, units):
     """Looks up the (convert_fn, display_unit) for one measurement, per `units`.
 
@@ -357,6 +369,16 @@ def format_reading(measurement_id, value, unit, units):
         "<value> <unit>" via `format_value` if `measurement_id` has no
         registered category or `value` isn't numeric.
     """
+    # Rain has no unit conversion to apply (no MEASUREMENT_UNIT_CATEGORY
+    # entry), just a fixed decimal place — see
+    # RAIN_ONE_DECIMAL_MEASUREMENT_IDS. A non-numeric value falls through
+    # to the general handling below rather than being forced into a float
+    # format it may not fit.
+    if measurement_id in RAIN_ONE_DECIMAL_MEASUREMENT_IDS:
+        numeric = as_float(value)
+        if numeric is not None:
+            return f"{numeric:.1f} {unit}".rstrip()
+
     converter = _category_converter(measurement_id, units)
     if not converter:
         return f"{format_value(value)} {unit}".rstrip()
