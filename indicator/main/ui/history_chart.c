@@ -7,6 +7,7 @@
 #include "../net/history_cache.h"
 #include "../sensor/onboard_sensor_history.h"
 #include "../format/measurement.h"
+#include "../format/rain_accumulation.h"
 #include "../format/unit_preferences.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
@@ -205,6 +206,18 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
             if (points[i].value < min_value) min_value = points[i].value;
             if (points[i].value > max_value) max_value = points[i].value;
         }
+        // Rainfall is a quantity, not a level: "no rain" is a meaningful
+        // zero, and a 24-hour rain total fitted to its own min/max would
+        // make a dry-ish day's hundredths of a millimeter fill the chart
+        // as though it were a downpour. Anchored at 0 instead, matching
+        // the other platforms' rain charts.
+        if (strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
+            min_value = 0;
+            if (max_value <= 0) {
+                max_value = 1; // a bone-dry window still needs a non-degenerate range
+            }
+        }
+
         if (max_value <= min_value) {
             // All points equal (or only one point) — pad symmetrically so
             // the range below isn't degenerate (zero-width).

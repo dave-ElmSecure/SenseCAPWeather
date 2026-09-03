@@ -145,6 +145,41 @@ reading is simply omitted from the result that refresh cycle — same
 degrade-by-omission approach as the Air Quality tile above — rather than
 falling back to SenseCAP's misleading raw value.
 
+### The Rain Accumulation chart
+
+Tapping that tile has the same problem to solve, and solves it the same way.
+Every other measurement charts the values SenseCAP reports; `4213` would
+chart as a line that only ever climbs, at a magnitude and baseline unrelated
+to the tile it was opened from. So each plotted point is instead **the rain
+that fell in the 24 hours ending at that point** —
+`RainAccumulation.trailingTotals(from:window:displayStart:)`, applied in
+`HistoryChartView.load()`. Every point then answers the same question the
+tile does, just asked at that point's own moment rather than at "now", and
+the newest point equals the tile's own figure. This applies to all three
+ranges: on "1 Week" and "1 Month" the line shows how the last-24h figure
+moved over those days, not a total that only accumulates.
+
+Two details worth knowing:
+
+- **The fetch reaches back further than the chart plots.** The leftmost
+  point needs a full 24 hours of readings behind it too, so the load passes
+  `fetchHistory(measurementID:range:leadInSeconds:)` a lead-in of
+  `RainAccumulation.trailingWindowSeconds` — a "1 Month" chart fetches 31
+  days — and `trailingTotals` drops those lead-in points. The record-count
+  cap is scaled by the same proportion so the lead-in can't crowd out the
+  range's own points.
+- **Each window's total is computed against a reset-safe cumulative**, not by
+  subtracting two raw readings (a raw subtraction across a station reset
+  would report *negative* rainfall), and it baselines on the first reading
+  *inside* each window — the same convention `rollingTotal(from:)` uses,
+  which is what keeps the newest point equal to the tile. Where the history
+  doesn't reach a full window back, the total is computed from whatever is
+  there, under-reporting rather than counting the raw accumulator as rain.
+
+The chart's y-axis is anchored at 0 for this measurement (see
+`paddedYDomain`): rainfall is a quantity, not a level, so the filled area
+under the line should be read against zero.
+
 ## Dashboard title
 
 The title bar shows "SenseCAP Weather" as the large title, with the

@@ -14,6 +14,7 @@ idf_component_register(
         "sensor/onboard_sensor.c"
         "sensor/onboard_sensor_history.c"
         "format/measurement.c"
+        "format/rain_accumulation.c"
         "format/unit_conversion.c"
         "format/unit_preferences.c"
         "format/local_time.c"

@@ -5,7 +5,7 @@ the units-aware display-string formatter (format_reading()) and
 chart-value converter (convert_value()), fetch_current_readings()'s
 success/error/unknown-measurement paths (including its rolling-24h Rain
 Accumulation replacement), latest_time()'s max-time selection,
-fetch_history()'s range validation, error propagation, and successful
+fetch_history()'s range validation, lead-in window, error propagation, and successful
 conversion/sorting of chart points, rolling_rain_total_mm()'s delta-sum/
 reset-handling/never-negative behavior, and _rain_last_24h_mm()'s
 fetch-and-cache round trip.
@@ -362,6 +362,79 @@ class FetchHistoryTests(unittest.TestCase):
             result = wr.fetch_history(self._config(), "EUI", "9999", "7d", DEFAULT_UNITS)
         self.assertEqual(result["label"], "Measurement 9999")
         self.assertEqual(result["points"], [[wr.parse_iso_to_epoch_ms("2024-01-01T00:00:00Z"), 5.0]])
+
+
+    def test_lead_in_widens_the_window_and_scales_the_limit(self):
+        """`lead_in_ms` must extend the request's window backwards and scale `limit` by the same proportion, so the lead-in can't crowd out the range's own points."""
+        body = b'{"code": "0", "data": {"list": [[[0, "4213"]], [[]]]}}'
+        captured = {}
+
+        def fake_fetch(endpoint, query, config):
+            captured.update(query)
+            return 200, body
+
+        with mock.patch.object(wr.common, "fetch_sensecap", side_effect=fake_fetch):
+            wr.fetch_history(self._config(), "EUI", "4213", "24h", DEFAULT_UNITS, lead_in_ms=wr.RAIN_TRAILING_WINDOW_MS)
+        span_ms, limit = wr.HISTORY_RANGES["24h"]
+        self.assertEqual(captured["time_end"] - captured["time_start"], span_ms + wr.RAIN_TRAILING_WINDOW_MS)
+        self.assertEqual(captured["limit"], limit * 2)  # a 24h lead-in on a 24h range is twice the window
+
+
+
+
+class RainTrailingTotalsTests(unittest.TestCase):
+    """Unit tests for _weather_readings.rain_trailing_totals()."""
+
+    # The worked example this chart shape was specified with: an
+    # accumulator reading 1, 3, 3, 5, 10, 10, 10, 10, 11, 11, one reading
+    # per hour. With a 3-hour trailing window, each point should report
+    # its own value minus the value three readings back.
+    EXAMPLE_VALUES = [1, 3, 3, 5, 10, 10, 10, 10, 11, 11]
+    HOUR_MS = 3600 * 1000
+
+    def _history(self, values=None):
+        """Build a `fetch_history`-shaped dict from `values`, one reading per hour starting at epoch 0."""
+        values = self.EXAMPLE_VALUES if values is None else values
+        return {
+            "label": "Rain (Last 24h)",
+            "unit": "mm",
+            "points": [[index * self.HOUR_MS, float(value)] for index, value in enumerate(values)],
+        }
+
+    def test_each_point_is_its_own_trailing_window_total(self):
+        """Each returned value must be the rain that fell in the window ending at that point."""
+        result = wr.rain_trailing_totals(self._history(), window_ms=3 * self.HOUR_MS, display_start_ms=3 * self.HOUR_MS)
+        self.assertEqual([value for _, value in result["points"]], [4.0, 7.0, 7.0, 5.0, 0.0, 1.0, 1.0])
+
+    def test_lead_in_points_are_used_but_not_returned(self):
+        """Readings before `display_start_ms` must still count toward later points' windows without being returned themselves."""
+        result = wr.rain_trailing_totals(self._history(), window_ms=3 * self.HOUR_MS, display_start_ms=8 * self.HOUR_MS)
+        self.assertEqual(result["points"], [[8 * self.HOUR_MS, 1.0], [9 * self.HOUR_MS, 1.0]])
+
+    def test_newest_point_matches_rolling_rain_total_over_the_same_window(self):
+        """The newest point must agree with rolling_rain_total_mm() over that same window — that's what keeps the chart's last point equal to the tile."""
+        result = wr.rain_trailing_totals(self._history(), window_ms=3 * self.HOUR_MS)
+        self.assertEqual(result["points"][-1][1], wr.rolling_rain_total_mm([10, 11, 11]))
+
+    def test_points_without_a_full_window_under_report(self):
+        """A point without a full window behind it must report only what it can see, not the raw since-reset accumulator value."""
+        result = wr.rain_trailing_totals(self._history(), window_ms=3 * self.HOUR_MS)
+        self.assertEqual([value for _, value in result["points"]], [0.0, 2.0, 2.0, 4.0, 7.0, 7.0, 5.0, 0.0, 1.0, 1.0])
+
+    def test_station_reset_inside_a_window_never_goes_negative(self):
+        """A counter reset inside a window must count the post-reset reading whole rather than reporting negative rainfall."""
+        result = wr.rain_trailing_totals(self._history([100, 120, 5, 6]), window_ms=2 * self.HOUR_MS)
+        self.assertEqual([value for _, value in result["points"]], [0.0, 20.0, 25.0, 6.0])
+
+    def test_label_and_unit_are_preserved(self):
+        """The label/unit from the underlying fetch_history result must pass through unchanged."""
+        result = wr.rain_trailing_totals(self._history())
+        self.assertEqual(result["label"], "Rain (Last 24h)")
+        self.assertEqual(result["unit"], "mm")
+
+    def test_empty_history_returns_no_points(self):
+        """An empty point list must produce an empty point list rather than failing."""
+        self.assertEqual(wr.rain_trailing_totals(self._history([]))["points"], [])
 
 
 class RollingRainTotalMmTests(unittest.TestCase):

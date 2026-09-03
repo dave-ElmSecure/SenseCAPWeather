@@ -23,6 +23,98 @@ enum RainAccumulation {
     /// SenseCAP measurement_id for Rain Accumulation.
     static let measurementID = "4213"
 
+    /// Width of the trailing window each point of a Rain Accumulation
+    /// *chart* covers: 24 hours, in seconds. Matches the window
+    /// `rollingTotal(from:)` is used for on the dashboard tile, so the
+    /// newest point on any of the chart's ranges is the same figure the
+    /// "Rain (Last 24h)" tile shows.
+    static let trailingWindowSeconds: TimeInterval = 24 * 3600
+
+    /// Re-expresses an ascending series of raw Rain Accumulation readings as
+    /// a *trailing-window* rainfall series: each point's value is the rain
+    /// that fell in the 24 hours ending at that point's own time.
+    ///
+    /// Exists because SenseCAP reports "4213" as a running total since the
+    /// station was last reset, so plotting it raw — the way every other
+    /// measurement is plotted — draws a line that only ever climbs, at a
+    /// magnitude and baseline unrelated to the "Rain (Last 24h)" tile the
+    /// chart was opened from. Plotted this way, every point answers the same
+    /// question the tile does ("how much rain in the last 24 hours?"), just
+    /// asked at that point's own moment rather than at "now", and the
+    /// newest point equals the tile's own figure.
+    ///
+    /// Each point's total is computed against a reset-safe running
+    /// cumulative (the same per-reading delta rule as `rollingTotal(from:)`,
+    /// including its treatment of a mid-window station reset) rather than by
+    /// subtracting two raw readings directly — a raw subtraction across a
+    /// reset would report *negative* rainfall.
+    ///
+    /// `pointsAscending` is expected to reach back a full `window` *before*
+    /// `displayStart`, so that the very first plotted point already has a
+    /// complete window behind it — that's why the callers fetch more history
+    /// than they display. Where that lead-in isn't available anyway (a
+    /// station newer than the window, say), the total is computed from
+    /// whatever history there is, which under-reports rather than failing.
+    ///
+    /// - Parameters:
+    ///   - pointsAscending: Raw "4213" points, in SenseCAP's own unit (mm),
+    ///     sorted ascending by time — i.e. what
+    ///     `SenseCAPClient.fetchHistory(measurementID:range:leadInSeconds:)`
+    ///     returns.
+    ///   - window: Width of the trailing window each point covers, in
+    ///     seconds. Defaults to `trailingWindowSeconds` (24 hours); must be
+    ///     `> 0`.
+    ///   - displayStart: Points earlier than this are used only as lead-in
+    ///     for later points' windows, and aren't returned.
+    /// - Returns: One point per input point at or after `displayStart`, in
+    ///   the same order, each carrying its trailing-window total in
+    ///   millimeters (always `>= 0`). Empty if no input point is that
+    ///   recent.
+    static func trailingTotals(
+        from pointsAscending: [HistoryPoint],
+        window: TimeInterval = trailingWindowSeconds,
+        displayStart: Date
+    ) -> [HistoryPoint] {
+        // Pass 1: a monotonically non-decreasing "rain so far" figure for
+        // each reading, summing only non-negative deltas — the series a
+        // window total can safely be taken as a difference of.
+        var cumulative: [Double] = []
+        cumulative.reserveCapacity(pointsAscending.count)
+        var runningTotal = 0.0
+        var previousValue: Double?
+        for point in pointsAscending {
+            if let previous = previousValue {
+                runningTotal += max(0, point.value >= previous ? point.value - previous : point.value)
+            }
+            cumulative.append(runningTotal)
+            previousValue = point.value
+        }
+
+        // Pass 2: each point's total is its own cumulative minus the
+        // cumulative at the first reading inside its window — the same
+        // baseline `rollingTotal(from:)` effectively uses (the earliest
+        // reading in a window contributes nothing to that window's total),
+        // which is what makes the newest point here equal the tile's figure
+        // exactly. Rain that fell between the last reading before the window
+        // and the first one inside it is therefore left out rather than
+        // counted whole. `windowIndex` only ever moves forward, so this
+        // stays O(n) overall rather than searching back from every point.
+        var totals: [HistoryPoint] = []
+        var windowIndex = 0
+        for index in pointsAscending.indices {
+            let point = pointsAscending[index]
+            let windowStart = point.date.addingTimeInterval(-window)
+            while windowIndex < index, pointsAscending[windowIndex].date < windowStart {
+                windowIndex += 1
+            }
+            // windowIndex == 0 with history that doesn't reach a full window
+            // back means a baseline of 0 — see this function's doc comment.
+            guard point.date >= displayStart else { continue }
+            totals.append(HistoryPoint(date: point.date, value: max(0, cumulative[index] - cumulative[windowIndex])))
+        }
+        return totals
+    }
+
     /// Sums the rain that fell across an ascending series of raw Rain
     /// Accumulation readings.
     ///

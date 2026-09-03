@@ -18,6 +18,12 @@ enum ChartSource {
 /// a 24h/7d/30d range picker and a smoothed line+area chart with a
 /// crosshair/tooltip, except here it's native Swift Charts instead of a
 /// hand-rolled SVG (chartXSelection gives us the crosshair for free).
+///
+/// One measurement isn't plotted as the values SenseCAP reports: Rain
+/// Accumulation ("4213") is a since-station-reset running counter, so each
+/// of its points is instead the rain that fell in the 24 hours ending at
+/// that point — the same figure its tile shows, asked at each point's own
+/// moment. See `load()`.
 struct HistoryChartView: View {
     /// Supplies the credentials used to build a `SenseCAPClient` for the
     /// `.sensecap` chart source.
@@ -142,10 +148,27 @@ struct HistoryChartView: View {
     /// blanket default.
     private static let paddedYAxisMeasurementIDs: Set<String> = ["4097", "4101"]
 
-    /// This chart's y-axis domain: the data range padded 10% above and
+    /// True when this chart is showing SenseCAP's Rain Accumulation
+    /// measurement, whose points are trailing 24-hour totals rather than the
+    /// raw readings SenseCAP reports — see `load()`.
+    private var isRainAccumulation: Bool {
+        guard case .sensecap(let measurementID) = source else { return false }
+        return measurementID == RainAccumulation.measurementID
+    }
+
+    /// This chart's y-axis domain: zero to 10% above the highest plotted
+    /// value for Rain Accumulation, the data range padded 10% above and
     /// below for `paddedYAxisMeasurementIDs`, or nil to let Swift Charts
     /// pick its own automatic domain for everything else.
     private var paddedYDomain: ClosedRange<Double>? {
+        // Rainfall is a quantity, not a level: "no rain" is a meaningful
+        // zero and the filled area under the line should be read against it,
+        // so this axis is anchored at 0 rather than fitted to the data's own
+        // (possibly all-zero) range.
+        if isRainAccumulation {
+            let upperBound = convertedPoints.map(\.value).max() ?? 0
+            return 0...(upperBound > 0 ? upperBound * 1.1 : 1)
+        }
         guard case .sensecap(let measurementID) = source,
               Self.paddedYAxisMeasurementIDs.contains(measurementID),
               var lowerBound = convertedPoints.map(\.value).min(),
@@ -251,6 +274,25 @@ struct HistoryChartView: View {
         defer { isLoading = false }
         do {
             switch source {
+            case .sensecap(let measurementID) where measurementID == RainAccumulation.measurementID:
+                // Rain Accumulation can't be plotted as the series SenseCAP
+                // reports (a running total since the station was last reset,
+                // which only ever climbs). Every point is instead the rain
+                // that fell in the 24 hours ending at that point — which is
+                // why this fetches a further 24 hours of lead-in history
+                // beyond the charted range, and then drops it: the leftmost
+                // plotted point needs a full window behind it too. See
+                // RainAccumulation.trailingTotals(from:window:displayStart:).
+                guard let client else { return }
+                let raw = try await client.fetchHistory(
+                    measurementID: measurementID,
+                    range: range,
+                    leadInSeconds: RainAccumulation.trailingWindowSeconds
+                )
+                points = RainAccumulation.trailingTotals(
+                    from: raw,
+                    displayStart: Date().addingTimeInterval(-range.spanSeconds)
+                )
             case .sensecap(let measurementID):
                 guard let client else { return }
                 points = try await client.fetchHistory(measurementID: measurementID, range: range)

@@ -274,17 +274,28 @@ public sealed class SenseCAPClient
     /// <returns>History points ascending by time, in SenseCAP's own raw unit.</returns>
     /// <exception cref="SenseCAPException">On any request/decode/API-level failure.</exception>
     public async Task<IReadOnlyList<HistoryPoint>> FetchHistoryAsync(
-        string measurementID, HistoryRange range, CancellationToken cancellationToken = default)
+        string measurementID, HistoryRange range, CancellationToken cancellationToken = default,
+        TimeSpan leadIn = default)
     {
         var now = DateTimeOffset.UtcNow;
-        var start = now - range.Span();
+        // leadIn is extra history from *before* the range's own window, for a
+        // caller that needs earlier readings to compute the values it plots.
+        // Rain Accumulation is the one caller that passes it: each of its
+        // plotted points is a 24-hour trailing total, so it needs a further
+        // 24 hours of readings behind the window it draws — see
+        // RainAccumulation.TrailingTotals. The record-count cap is scaled by
+        // the same proportion, so the lead-in can't push the range's own
+        // points past the limit.
+        var span = range.Span() + (leadIn > TimeSpan.Zero ? leadIn : TimeSpan.Zero);
+        var start = now - span;
+        var limit = (int)Math.Round(range.Limit() * span.TotalSeconds / range.Span().TotalSeconds);
         var data = await FetchAsync("list_telemetry_data", new Dictionary<string, string>
         {
             ["device_eui"] = _credentials.DeviceEUI,
             ["measurement_id"] = measurementID,
             ["time_start"] = start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
             ["time_end"] = now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
-            ["limit"] = range.Limit().ToString(CultureInfo.InvariantCulture),
+            ["limit"] = limit.ToString(CultureInfo.InvariantCulture),
         }, cancellationToken).ConfigureAwait(false);
 
         JsonDocument document;

@@ -247,6 +247,40 @@ byte-for-byte SenseCAP passthroughs, exactly like every other raw-JSON
 endpoint; this computed figure only ever appears on the two human-readable
 pages.
 
+### The Rain Accumulation chart
+
+The same "a since-reset counter isn't a rainfall figure" problem applies to
+the history chart behind that tile, and is fixed the same way. Every other
+measurement charts the values SenseCAP reports; `4213` would chart as a line
+that only ever climbs, at a magnitude and baseline unrelated to the tile it
+was opened from. So `weather_history.py` returns, for each point, **the rain
+that fell in the 24 hours ending at that point** — `rain_trailing_totals()`
+in `_weather_readings.py`. Every point then answers the same question the
+tile does, just asked at that point's own moment rather than at "now", and
+the newest point equals the tile's own figure exactly.
+
+Two details worth knowing:
+
+- **The fetch reaches back further than the chart draws.** The leftmost
+  plotted point needs a full 24 hours of readings behind it too, so
+  `weather_history.py` passes `fetch_history()` a `lead_in_ms` of
+  `RAIN_TRAILING_WINDOW_MS` (24h) — a "1 Month" chart fetches 31 days — and
+  `rain_trailing_totals()` drops those lead-in points from what it returns.
+  The `limit` cap is scaled by the same proportion so the lead-in can't crowd
+  out the range's own points.
+- **Each window's total is computed against a reset-safe cumulative**, not by
+  subtracting two raw readings (a raw subtraction across a station reset
+  would report *negative* rainfall), and it baselines on the first reading
+  *inside* each window — the same convention `rolling_rain_total_mm()` uses,
+  which is what keeps the chart's newest point equal to the tile. Where the
+  history doesn't reach a full window back (a station newer than 24 hours,
+  say), the total is computed from whatever is there, under-reporting rather
+  than failing.
+
+`rain_trailing_totals()` is deliberately kept out of `fetch_history()` itself
+so that `_rain_last_24h_mm()` still sees the raw since-reset series it
+computes the tile's total from; only the chart endpoint applies it.
+
 ## Testing without Apache
 
 Each script is a normal CGI program, so it can be run directly by setting

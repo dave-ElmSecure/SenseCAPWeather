@@ -1,11 +1,13 @@
 #include "history_cache.h"
 
 #include <string.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "air_quality_client.h"
+#include "../format/rain_accumulation.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -96,6 +98,66 @@ static history_cache_entry_t *find_or_create_slot(const char *measurement_id)
     return first_empty;
 }
 
+// Fetches Rain Accumulation history and converts it into the trailing
+// 24-hour totals this app charts for that measurement — the
+// refresh_one() path for "4213" only.
+//
+// SenseCAP reports "4213" as a running total since the station was last
+// reset, so caching (and later charting) it raw would draw a line that
+// only ever climbs, unrelated to the rain figure on its own tile. Every
+// cached point is instead the rain that fell in the 24 hours ending at
+// that point — see format/rain_accumulation.h. That needs readings from
+// before the charted window as well as inside it, so this fetches with a
+// RAIN_TRAILING_WINDOW_SECONDS lead-in into a scratch buffer twice the
+// cache's own size, then keeps only the charted window's worth of
+// converted points.
+//
+// The scratch buffer comes from PSRAM rather than this task's stack: at
+// two points' worth of HISTORY_CACHE_MAX_POINTS it is several KB, and
+// this app has already been bitten once by a stack-sized assumption like
+// that (see indicator/README.md's "Fixed after first hardware test" bug
+// 3).
+//
+// creds: pointer to this device's saved SenseCAP credentials; must not be
+// NULL. Passed through unchanged to sensecap_client_fetch_history().
+// out_points: caller-owned array the converted points are written to;
+// must not be NULL, and must have room for HISTORY_CACHE_MAX_POINTS
+// entries.
+// out_count: set to the number of converted points written (0 ..
+// HISTORY_CACHE_MAX_POINTS); must not be NULL.
+// Returns: ESP_OK on success, ESP_ERR_NO_MEM if the scratch allocation
+// failed, or whatever error sensecap_client_fetch_history() returned.
+static esp_err_t fetch_rain_trailing_totals(const sensecap_credentials_t *creds,
+                                            sensecap_history_point_t *out_points, size_t *out_count)
+{
+    *out_count = 0;
+    // 48 hours at SenseCAP's densest ~5-minute reporting cadence — the
+    // charted 24 hours plus the 24-hour lead-in each of its points needs.
+    // Deliberately sized off that cadence rather than off
+    // HISTORY_CACHE_MAX_POINTS (which assumes the ~15-minute resolution a
+    // station typically reports at): if a station does report every five
+    // minutes, a buffer sized for the coarser assumption would be filled
+    // by part of the window and silently drop the rest, leaving every
+    // total computed against too little history.
+    const size_t raw_capacity = 576;
+    sensecap_history_point_t *raw =
+        heap_caps_malloc(raw_capacity * sizeof(sensecap_history_point_t), MALLOC_CAP_SPIRAM);
+    if (raw == NULL) {
+        ESP_LOGE(TAG, "history_cache_refresh: failed to allocate rain scratch buffer");
+        return ESP_ERR_NO_MEM;
+    }
+
+    size_t raw_count = 0;
+    esp_err_t err = sensecap_client_fetch_history(creds, RAIN_ACCUMULATION_MEASUREMENT_ID, raw, raw_capacity,
+                                                  &raw_count, RAIN_TRAILING_WINDOW_SECONDS);
+    if (err == ESP_OK) {
+        rain_trailing_totals(raw, raw_count, time(NULL) - RAIN_TRAILING_WINDOW_SECONDS,
+                             RAIN_TRAILING_WINDOW_SECONDS, out_points, HISTORY_CACHE_MAX_POINTS, out_count);
+    }
+    heap_caps_free(raw);
+    return err;
+}
+
 // Fetches history for one measurement_id and, on success, stores it
 // into that measurement_id's cache slot (creating one if needed).
 // measurement_id: NUL-terminated key to fetch/cache; must not be NULL.
@@ -108,7 +170,12 @@ static void refresh_one(const char *measurement_id, const sensecap_credentials_t
 {
     sensecap_history_point_t points[HISTORY_CACHE_MAX_POINTS];
     size_t count = 0;
-    esp_err_t err = sensecap_client_fetch_history(creds, measurement_id, points, HISTORY_CACHE_MAX_POINTS, &count);
+    esp_err_t err;
+    if (strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
+        err = fetch_rain_trailing_totals(creds, points, &count);
+    } else {
+        err = sensecap_client_fetch_history(creds, measurement_id, points, HISTORY_CACHE_MAX_POINTS, &count, 0);
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "history_cache_refresh: fetch for %s failed: %s", measurement_id, esp_err_to_name(err));
         return;
