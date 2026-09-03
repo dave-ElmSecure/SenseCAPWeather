@@ -96,6 +96,21 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt)
     return ESP_OK;
 }
 
+// Buffer sizes for build_basic_auth_header() below, derived from
+// sensecap_credentials_t's own field limits rather than picked by eye, so
+// they can't fall behind a future credential-length change.
+//
+// Longest "<api_id>:<api_key>" string the struct can hold, plus its NUL:
+// each field already includes room for its own terminator, so the two
+// maxima plus one covers the ':' and the single trailing NUL.
+#define AUTH_PLAIN_BUF_LEN (CREDS_API_ID_MAX_LEN + CREDS_API_KEY_MAX_LEN + 1)
+// Base64 expands 3 input bytes to 4 output bytes; mbedtls_base64_encode()
+// additionally writes a NUL terminator and refuses to write anything at
+// all unless the destination has room for both.
+#define AUTH_B64_BUF_LEN (4 * ((AUTH_PLAIN_BUF_LEN + 2) / 3) + 1)
+// "Basic " prefix + the base64 blob + NUL.
+#define AUTH_HEADER_BUF_LEN (sizeof("Basic ") + AUTH_B64_BUF_LEN)
+
 // Builds the "Basic <base64(apiID:apiKey)>" header value — mirrors
 // SenseCAPClient.swift's authorize(_:).
 // creds: pointer to the credential set to encode; must not be NULL, and
@@ -104,21 +119,41 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt)
 // (guaranteed by sensecap_credentials_t's field sizes).
 // out: caller-owned buffer the resulting "Basic ..." header value is
 // written into (NUL-terminated); must not be NULL.
-// out_size: capacity of `out` in bytes. Must be large enough for
-// "Basic " + the base64-encoded credential pair + NUL; every call site
-// in this file passes a 256-byte buffer, comfortably large enough for
-// this struct's field-size limits. A too-small out_size truncates the
-// result via snprintf()'s own truncation behavior (no explicit error is
-// raised).
-// Returns: nothing (void).
+// out_size: capacity of `out` in bytes. Must be at least
+// AUTH_HEADER_BUF_LEN, which is sized for the longest credential pair
+// sensecap_credentials_t can hold; every call site in this file declares
+// its buffer as char[AUTH_HEADER_BUF_LEN]. A too-small out_size truncates
+// the result via snprintf()'s own truncation behavior (no explicit error
+// is raised) — which would produce an Authorization header SenseCAP
+// rejects, hence the fixed-size buffers.
+// Returns: nothing (void). On any base64 failure `out` is set to the
+// empty string rather than left holding stack garbage, so a caller that
+// ignores the (absent) return value still sends a well-formed — if
+// unauthorized — request rather than leaking uninitialized memory.
 static void build_basic_auth_header(const sensecap_credentials_t *creds, char *out, size_t out_size)
 {
-    char plain[CREDS_API_ID_MAX_LEN + CREDS_API_KEY_MAX_LEN + 2];
+    char plain[AUTH_PLAIN_BUF_LEN];
     snprintf(plain, sizeof(plain), "%s:%s", creds->api_id, creds->api_key);
 
-    unsigned char encoded[256];
+    unsigned char encoded[AUTH_B64_BUF_LEN];
     size_t encoded_len = 0;
-    mbedtls_base64_encode(encoded, sizeof(encoded) - 1, &encoded_len, (const unsigned char *)plain, strlen(plain));
+    // The full sizeof(encoded) is passed, not sizeof(encoded) - 1:
+    // mbedtls_base64_encode() writes its own NUL terminator and needs
+    // room for it, and on a too-small destination it writes *nothing*
+    // while setting encoded_len to the size it would have needed — so
+    // shaving a byte off here used to risk both a truncated header and an
+    // out-of-bounds `encoded[encoded_len] = 0` write past the buffer.
+    // AUTH_B64_BUF_LEN makes that impossible for any credential pair the
+    // struct can hold, and the status check below covers the rest.
+    int status = mbedtls_base64_encode(encoded, sizeof(encoded), &encoded_len,
+                                       (const unsigned char *)plain, strlen(plain));
+    if (status != 0 || encoded_len >= sizeof(encoded)) {
+        ESP_LOGE(TAG, "failed to base64-encode SenseCAP credentials (mbedtls status %d)", status);
+        if (out_size > 0) {
+            out[0] = '\0';
+        }
+        return;
+    }
     encoded[encoded_len] = '\0';
 
     snprintf(out, out_size, "Basic %s", (const char *)encoded);
@@ -198,7 +233,7 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
     char url[256];
     snprintf(url, sizeof(url), "%s/view_latest_telemetry_data?device_eui=%s", HOST, creds->device_eui);
 
-    char auth_header[256];
+    char auth_header[AUTH_HEADER_BUF_LEN];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
     char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
@@ -304,7 +339,7 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
              HOST, creds->device_eui, measurement_id,
              (long long)start * 1000LL, (long long)now * 1000LL, limit);
 
-    char auth_header[256];
+    char auth_header[AUTH_HEADER_BUF_LEN];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
     char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
@@ -396,7 +431,7 @@ esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds,
     char post_body[96];
     snprintf(post_body, sizeof(post_body), "{\"device_euis\":[\"%s\"]}", creds->device_eui);
 
-    char auth_header[256];
+    char auth_header[AUTH_HEADER_BUF_LEN];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
 
     char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);

@@ -86,6 +86,26 @@ class DewpointTests(unittest.TestCase):
         self.assertIsNone(uc.dewpoint_celsius(None, 50))
         self.assertIsNone(uc.dewpoint_celsius(20, None))
 
+    def test_dewpoint_celsius_none_at_the_magnus_pole(self):
+        """A temperature of exactly -237.7 degC zeroes the Magnus denominator; it must return None, not raise ZeroDivisionError."""
+        self.assertIsNone(uc.dewpoint_celsius(-237.7, 50))
+
+    def test_dewpoint_fahrenheit_none_at_the_magnus_pole(self):
+        """The Fahrenheit wrapper must degrade the same way rather than propagating the division."""
+        self.assertIsNone(uc.dewpoint_fahrenheit(-237.7, 50))
+
+    def test_a_glitched_temperature_does_not_lose_the_other_fields(self):
+        """One unusable temperature must not take the whole publish cycle down — every other convertible field still comes through."""
+        data = [
+            {"points": [{"measurement_id": "4097", "measurement_value": -237.7}]},
+            {"points": [{"measurement_id": "4098", "measurement_value": 50}]},
+            {"points": [{"measurement_id": "4101", "measurement_value": 101325}]},
+        ]
+        fields = uc.convert_readings_to_pws_fields(data)
+        self.assertIn("humidity", fields)
+        self.assertIn("baromin", fields)
+        self.assertNotIn("dewptf", fields)
+
     def test_dewpoint_fahrenheit_converts_the_celsius_result(self):
         """dewpoint_fahrenheit() must equal celsius_to_fahrenheit() applied to dewpoint_celsius()'s result."""
         celsius = uc.dewpoint_celsius(20, 50)

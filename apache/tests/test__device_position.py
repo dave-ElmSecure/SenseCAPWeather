@@ -65,6 +65,35 @@ class GetDeviceRecordTests(unittest.TestCase):
                 device_position._get_device_record("EUI", self._config())
 
 
+    def test_sensecap_error_code_is_not_cached(self):
+        """An HTTP 200 carrying a SenseCAP application-level error must not be written to the cache — doing so pinned the failure for the full 24-hour CACHE_MS."""
+        body = b'{"code": "1", "msg": "bad device"}'
+        with mock.patch.object(device_position.cache, "read", return_value=None), \
+             mock.patch.object(device_position, "_fetch_raw", return_value=(200, body)), \
+             mock.patch.object(device_position.cache, "write") as cache_write:
+            with self.assertRaises(ApiError):
+                device_position._get_device_record("EUI", self._config())
+        cache_write.assert_not_called()
+
+    def test_empty_devices_list_is_not_cached(self):
+        """An HTTP 200 with no device record must not be written to the cache either, for the same reason."""
+        body = b'{"code": "0", "data": []}'
+        with mock.patch.object(device_position.cache, "read", return_value=None), \
+             mock.patch.object(device_position, "_fetch_raw", return_value=(200, body)), \
+             mock.patch.object(device_position.cache, "write") as cache_write:
+            with self.assertRaises(ApiError):
+                device_position._get_device_record("EUI", self._config())
+        cache_write.assert_not_called()
+
+    def test_cached_error_body_still_raises_rather_than_being_returned(self):
+        """A pre-existing cache entry holding an error body (written by an older build) must still be rejected, not handed back as a record."""
+        body = b'{"code": "1", "msg": "bad device"}'
+        with mock.patch.object(device_position.cache, "read", return_value=(200, body)):
+            with self.assertRaises(ApiError) as ctx:
+                device_position._get_device_record("EUI", self._config())
+        self.assertEqual(ctx.exception.message, "bad device")
+
+
 class GetDevicePositionTests(unittest.TestCase):
     """Unit tests for _device_position.get_device_position()."""
 

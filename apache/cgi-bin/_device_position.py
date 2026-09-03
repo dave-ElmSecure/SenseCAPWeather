@@ -116,13 +116,44 @@ def _get_device_record(device_eui, config):
     if cached is not None:
         _, body = cached
         data = json.loads(body)
-    else:
-        status, body = _fetch_raw(device_eui, config)
-        if status != 200:
-            raise ApiError(status, f"SenseCAP returned HTTP {status}")
-        data = json.loads(body)
-        cache.write(CACHE_ENDPOINT, query, status, body, round(time.time() * 1000), CACHE_MS)
+        # A cached body is only ever written below, after it has already
+        # passed both checks that follow — so re-validating it here is
+        # belt-and-braces against a hand-edited/stale-format cache file
+        # rather than something a well-behaved entry can trip.
+        return _validate_device_record(data, device_eui)
 
+    status, body = _fetch_raw(device_eui, config)
+    if status != 200:
+        raise ApiError(status, f"SenseCAP returned HTTP {status}")
+    data = json.loads(body)
+
+    # Validated *before* the response is cached, not after. SenseCAP reports
+    # application-level failures (rate limiting, a transient auth problem)
+    # as an HTTP 200 whose body carries a non-"0" `code`, so caching first
+    # pinned one of those error bodies in the cache for the full CACHE_MS
+    # (24 hours) — every later request replayed it and re-raised the same
+    # 502, leaving the Air Quality tile and the device name broken for a
+    # day after SenseCAP itself had recovered.
+    record = _validate_device_record(data, device_eui)
+    cache.write(CACHE_ENDPOINT, query, status, body, round(time.time() * 1000), CACHE_MS)
+    return record
+
+
+def _validate_device_record(data, device_eui):
+    """Check a view_devices response body and pull out its device record.
+
+    Args:
+        data: parsed JSON body of a view_devices response.
+        device_eui: the SenseCAP device EUI that was requested; used only
+            in the error message.
+
+    Returns:
+        The raw devices[0] dict from the response.
+
+    Raises:
+        ApiError: status 502 if the body reports an application-level
+            error (`code` != "0"), or carries no device record at all.
+    """
     if str(data.get("code")) != "0":
         raise ApiError(502, data.get("msg") or "SenseCAP returned an error")
 

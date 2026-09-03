@@ -6,6 +6,7 @@ record_request_result()/record_error()'s state updates and persistence
 permissions), load_status()'s missing/corrupt-file handling, and
 format_report()'s rendering for both an empty and a populated state.
 """
+import datetime
 import tempfile
 import unittest
 
@@ -126,6 +127,16 @@ class FormatReportTests(unittest.TestCase):
         self.assertIn("Succeeded:           4", report)
         self.assertIn("Failed:              1", report)
         self.assertIn("ago", report)
+
+
+    def test_a_future_timestamp_renders_as_zero_rather_than_negative(self):
+        """A clock that stepped backwards leaves a recorded time in the future; the elapsed figure must floor at zero rather than render as "-1d 23:59:55"."""
+        future = (
+            datetime.datetime.now().astimezone() + datetime.timedelta(minutes=5)
+        ).isoformat(timespec="seconds")
+        report = daemon_status.format_report("d", {"last_success_time": future})
+        self.assertIn("Time since last success: 00:00:00 ago", report)
+        self.assertNotIn("-1d", report)
 
 
 class FormatReportPathsTests(unittest.TestCase):

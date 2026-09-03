@@ -233,7 +233,13 @@ def _format_timedelta(delta):
         str: A compact, human-readable duration string. Days are omitted
         entirely when zero.
     """
-    total_seconds = int(delta.total_seconds())
+    # A negative delta means the recorded timestamp is in the future
+    # relative to "now" — the host's clock stepped backwards (an NTP
+    # correction, a VM resume, a manual `date` set) since the daemon wrote
+    # it. divmod() on a negative total renders that as nonsense like
+    # "-1d 23:59:55", so it's floored at zero: "00:00:00 ago" reads as
+    # "just now", which is the closest true statement available.
+    total_seconds = max(0, int(delta.total_seconds()))
     days, remainder = divmod(total_seconds, 86400)
     hours, remainder = divmod(remainder, 3600)
     minutes, seconds = divmod(remainder, 60)

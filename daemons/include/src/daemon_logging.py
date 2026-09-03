@@ -141,8 +141,19 @@ class DailyRotatingLogger:
         self._lock = threading.Lock()
 
         os.makedirs(log_dir, exist_ok=True)
-        self._current_date = datetime.date.today()
+        # Seeded from the *existing* active file's last-modified date, not
+        # blindly from today: a daemon stopped before midnight and started
+        # again after it would otherwise adopt today's date for a file whose
+        # contents belong to an earlier day, so yesterday's lines would end
+        # up appended to today's and the eventual rotated file would carry
+        # the wrong date on both — breaking requirement 4 ("the file for a
+        # day that has finished is renamed to include that day's date").
+        # _rotate_if_new_day_locked() below then rotates it immediately if
+        # that date has already passed.
+        self._current_date = self._active_file_date() or datetime.date.today()
         self._handle = open(self.active_path, "a", encoding="utf-8")
+        with self._lock:
+            self._rotate_if_new_day_locked()
         self._purge_old_logs()
 
     # -- Public logging methods --------------------------------------------
@@ -254,11 +265,48 @@ class DailyRotatingLogger:
 
         self._handle.flush()
         self._handle.close()
-        os.rename(self.active_path, rotated_path)
-
-        self._current_date = today
-        self._handle = open(self.active_path, "a", encoding="utf-8")
+        try:
+            if os.path.exists(rotated_path):
+                # A rotated file for this date already exists — the daemon
+                # was restarted one or more times during that day, so each
+                # run left its own active file behind. Append rather than
+                # os.rename over it, which would silently discard the
+                # earlier run's lines for that same day.
+                with open(rotated_path, "a", encoding="utf-8") as rotated:
+                    with open(self.active_path, encoding="utf-8") as active:
+                        rotated.write(active.read())
+                os.remove(self.active_path)
+            else:
+                os.rename(self.active_path, rotated_path)
+        except OSError:
+            # Rotation is bookkeeping, not the point of logging: if the
+            # rename/merge fails (a permissions change, a full disk), carry
+            # on writing to the active file under today's date rather than
+            # leaving self._handle closed and taking the daemon down on its
+            # very next log line.
+            pass
+        finally:
+            self._current_date = today
+            self._handle = open(self.active_path, "a", encoding="utf-8")
         self._purge_old_logs()
+
+    def _active_file_date(self):
+        """Returns the local calendar date the existing active log belongs to.
+
+        Read from the file's own modification time, which is the last moment
+        anything was written to it — i.e. the day its final line belongs to.
+
+        Returns:
+            datetime.date | None: The date of the last write to
+            ``active_path``, or ``None`` if that file doesn't exist yet (a
+            daemon's very first run) or its mtime can't be read (in which
+            case the caller falls back to today, the old behavior).
+        """
+        try:
+            mtime = os.path.getmtime(self.active_path)
+        except OSError:
+            return None
+        return datetime.date.fromtimestamp(mtime)
 
     def _purge_old_logs(self):
         """Delete rotated log files older than ``self.retention_days``.
