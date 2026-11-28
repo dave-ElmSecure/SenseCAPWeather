@@ -3,6 +3,7 @@
 #include "lvgl.h"
 #include "dashboard_tileview.h"
 #include "idle_screen.h"
+#include "tile_order_screen.h"
 #include "../board/display_init.h"
 #include "../storage/theme_store.h"
 #include "../storage/screen_timeout_store.h"
@@ -265,6 +266,17 @@ static void back_btn_cb(lv_event_t *e)
     lv_obj_del_async(to_delete); // deferred: the screen we're deleting may still be mid-event-dispatch
 }
 
+// LV_EVENT_CLICKED handler for the "Tile Order" button — opens
+// ui/tile_order_screen.h's page, which returns here on its own Back.
+// e: the click event; unused.
+// Returns: nothing (void) — matches lv_obj_add_event_cb()'s callback
+// signature.
+static void tile_order_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    tile_order_screen_show();
+}
+
 // Creates one category's label + row of option buttons.
 // parent: the container these become children of; must not be NULL.
 // category_label: NUL-terminated section title (e.g. "Temperature");
@@ -356,6 +368,19 @@ void settings_screen_show(void)
     add_category(s_screen, "Wind Speed", kSpeedLabels, SPEED_OPTION_COUNT, s_speed_buttons, speed_btn_cb);
     add_category(s_screen, "Screen Timeout", kScreenTimeoutLabels, SCREEN_TIMEOUT_OPTION_COUNT,
                  s_screen_timeout_buttons, screen_timeout_btn_cb);
+
+    // "Tile Order": a single button opening its own page (a list doesn't
+    // fit the one-row-of-options shape add_category() builds).
+    lv_obj_t *order_section = lv_obj_create(s_screen);
+    lv_obj_set_size(order_section, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_border_width(order_section, 0, 0);
+    lv_obj_set_flex_flow(order_section, LV_FLEX_FLOW_COLUMN);
+    lv_obj_t *order_label = lv_label_create(order_section);
+    lv_label_set_text(order_label, "Dashboard");
+    lv_obj_set_style_text_font(order_label, &lv_font_montserrat_14, 0);
+    lv_obj_t *order_btn = lv_btn_create(order_section);
+    lv_obj_add_event_cb(order_btn, tile_order_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_label_set_text(lv_label_create(order_btn), "Tile Order " LV_SYMBOL_RIGHT);
 
     // Sync each category's button styling to the currently-saved
     // preference — without this, a returning user would see no option

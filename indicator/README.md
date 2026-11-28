@@ -1067,6 +1067,26 @@ stand-in is gone now that real credential provisioning exists, see
 "Credential provisioning" above, so a regen today only affects
 in-flash settings like this font choice.)
 
+## Tile order
+
+Settings → **Tile Order** (`ui/tile_order_screen.c`) lists every dashboard
+tile in its current order — SenseCAP readings, Air Quality, and the four
+onboard-sensor tiles — with ▲/▼ buttons on each row and a **Reset** button.
+Buttons rather than drag handles (as the iOS/macOS apps use): dragging a row
+on this small touchscreen is much less reliable than tapping. Each move is
+saved at once and the dashboard is rebuilt behind the page, so it's already
+rearranged on Back.
+
+The order lives in NVS (`storage/tile_order_store.c`, namespace
+`sensecap_order`, key `order`) as comma-joined tile IDs — the same form and
+rules as the other apps' `TileOrder`: tiles in the saved order first, any
+others after them in the default order (readings by
+`measurement_priority_rank()`, then Air Quality, then the onboard tiles),
+and IDs of tiles that are temporarily missing are kept so those tiles return
+to their place. It's loaded once at boot (`tile_order_store_init()`) and
+applied by `ui/dashboard_tileview.c`'s `rebuild_tiles()`. The order is this
+device's own — it isn't pushed from the iPhone app.
+
 ## Layout
 
 ```
@@ -1121,6 +1141,8 @@ indicator/
       screen_timeout_store.c/.h — NVS wrapper for the inactivity screen's
                                   timeout choice (see "Inactivity screen" above's
                                   "Screen timeout is configurable")
+      tile_order_store.c/.h    — NVS wrapper + in-memory copy of the saved
+                                  dashboard tile order (see "Tile order" above)
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
@@ -1147,7 +1169,10 @@ indicator/
       settings_screen.c/.h     — on-device Settings page: Appearance +
                                   Temperature/Pressure/Wind Speed + Screen Timeout
                                   (see "Display units", "Light/Dark appearance",
-                                  and "Inactivity screen" above)
+                                  and "Inactivity screen" above), plus a
+                                  Tile Order button
+      tile_order_screen.c/.h   — Settings → Tile Order: ▲/▼ rows + Reset (see
+                                  "Tile order" above)
       idle_screen.c/.h         — configurable-timeout inactivity screen (10s
                                   default): large time, smaller date, large
                                   temperature (see "Inactivity screen" above)

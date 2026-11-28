@@ -95,6 +95,27 @@ void dashboard_tileview_refresh_display(void);
 // LVGL task or with display_lvgl_lock() held.
 void dashboard_tileview_refresh_extremes(void);
 
+// Number of tiles currently on the dashboard (as of its last rebuild), for
+// Settings → Tile Order's list. Takes no arguments. Must be called from the
+// LVGL task (or with display_lvgl_lock() held).
+// Returns: the tile count, in [0, MAX_CACHED_READINGS + 5].
+size_t dashboard_tileview_tile_count(void);
+
+// The ID of the dashboard's `index`-th tile in display order (see
+// ui/tile.h's tile_measurement_id()). Same threading rule as
+// dashboard_tileview_tile_count().
+// index: 0-based display position; valid range [0, tile count).
+// Returns: a NUL-terminated string owned by that tile (copy it if keeping
+// it past the next rebuild), or NULL if `index` is out of range.
+const char *dashboard_tileview_tile_id(size_t index);
+
+// The title (icon glyph + name) of the dashboard's `index`-th tile in
+// display order (see ui/tile.h's tile_title()). Same threading and
+// ownership rules as dashboard_tileview_tile_id().
+// index: 0-based display position; valid range [0, tile count).
+// Returns: the title string, or NULL if `index` is out of range.
+const char *dashboard_tileview_tile_title(size_t index);
+
 // Looks up the dashboard's most recently cached Air Temperature reading
 // (measurement_id "4097"), converted into the user's currently-selected
 // display unit (see format/unit_preferences.h) — used by
