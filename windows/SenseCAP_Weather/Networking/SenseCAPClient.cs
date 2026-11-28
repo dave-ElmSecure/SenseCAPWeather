@@ -363,25 +363,26 @@ public sealed class SenseCAPClient
         return points;
     }
 
-    /// <summary>Measurement IDs the dashboard's 24-hour low/high line is never computed for in the shared all-measurements pass: Wind Direction ("4104") is a compass bearing, so a numeric min/max (e.g. 3° and 358° for a steady northerly) is meaningless; Rain Accumulation ("4213") is computed separately in <see cref="FetchDailyExtremesAsync"/> from the trailing-24h series its tile and chart show, not SenseCAP's raw since-reset counter. Mirrors SenseCAPClient.swift's <c>extremesExcludedMeasurementIDs</c>.</summary>
+    /// <summary>Measurement IDs the dashboard's 24-hour low/high line is never computed for in the shared all-measurements pass: Wind Direction ("4104") is a compass bearing, so a numeric min/max (e.g. 3° and 358° for a steady northerly) is meaningless; Rain Accumulation ("4213") is computed separately in <see cref="FetchDailySummaryAsync"/> from the trailing-24h series its tile and chart show, not SenseCAP's raw since-reset counter. Mirrors SenseCAPClient.swift's <c>extremesExcludedMeasurementIDs</c>.</summary>
     public static readonly IReadOnlySet<string> ExtremesExcludedMeasurementIDs = new HashSet<string> { "4104", RainAccumulation.MeasurementID };
 
-    /// <summary>Record cap for <see cref="FetchDailyExtremesAsync"/>'s single all-measurements request. SenseCAP applies <c>limit</c> to the total across every measurement (verified: limit=600 over 10 measurements returned only ~5 hours of each), and a station reports about every 5 minutes (288 readings per measurement per day), so 4,000 covers 24 hours for up to 13 measurements.</summary>
+    /// <summary>Record cap for <see cref="FetchDailySummaryAsync"/>'s single all-measurements request. SenseCAP applies <c>limit</c> to the total across every measurement (verified: limit=600 over 10 measurements returned only ~5 hours of each), and a station reports about every 5 minutes (288 readings per measurement per day), so 4,000 covers 24 hours for up to 13 measurements.</summary>
     public const int DailyExtremesLimit = 4000;
 
     /// <summary>
-    /// Each measurement's lowest and highest value over the last 24 hours, for
-    /// the dashboard tiles' low/high line — in SenseCAP's raw units. One
+    /// Everything the dashboard tiles derive from the last 24 hours, in
+    /// SenseCAP's raw units: each measurement's low/high, and the 3-hour trend
+    /// for the measurements in <see cref="Trend.SteadyThresholds"/>. One
     /// <c>list_telemetry_data</c> request with no <c>measurement_id</c> returns
     /// every measurement's history at once; Rain Accumulation's range instead
     /// comes from its trailing-24h totals (a second request with 24 hours of
-    /// lead-in), and if only that second request fails the other ranges are
-    /// still returned. Mirrors SenseCAPClient.swift's <c>fetchDailyExtremes()</c>.
+    /// lead-in), and if only that second request fails everything else is
+    /// still returned. Mirrors SenseCAPClient.swift's <c>fetchDailySummary()</c>.
     /// </summary>
     /// <param name="cancellationToken">Cancels the requests.</param>
-    /// <returns>measurement_id → its 24-hour range; measurements with no readings in the window, or in <see cref="ExtremesExcludedMeasurementIDs"/> (other than Rain's separately computed one), have no entry.</returns>
+    /// <returns>The day's ranges and trends; measurements with no readings in the window, or in <see cref="ExtremesExcludedMeasurementIDs"/> (other than Rain's separately computed one), have no range.</returns>
     /// <exception cref="SenseCAPException">If the all-measurements request fails.</exception>
-    public async Task<IReadOnlyDictionary<string, ValueRange>> FetchDailyExtremesAsync(CancellationToken cancellationToken = default)
+    public async Task<DailySummary> FetchDailySummaryAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
         var start = now - HistoryRange.Day.Span();
@@ -392,7 +393,8 @@ public sealed class SenseCAPClient
             ["time_end"] = now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
             ["limit"] = DailyExtremesLimit.ToString(CultureInfo.InvariantCulture),
         }, cancellationToken).ConfigureAwait(false);
-        var extremes = ParseExtremes(data);
+        var summary = ParseDailySummary(data);
+        var extremes = summary.Extremes;
 
         try
         {
@@ -411,14 +413,20 @@ public sealed class SenseCAPClient
         {
             // Rain's range is optional — the other tiles still get theirs.
         }
-        return extremes;
+        return summary;
     }
 
-    /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's value range — split out of <see cref="FetchDailyExtremesAsync"/> so it can be unit-tested directly. Mirrors SenseCAPClient.swift's <c>parseExtremes(from:)</c>.</summary>
+    /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's value range — kept for callers/tests that only need the ranges; see <see cref="ParseDailySummary"/>.</summary>
+    /// <param name="data">The raw response body.</param>
+    /// <returns><see cref="ParseDailySummary"/>'s <c>Extremes</c>.</returns>
+    /// <exception cref="SenseCAPException">Whatever <see cref="ParseDailySummary"/> throws.</exception>
+    public static Dictionary<string, ValueRange> ParseExtremes(byte[] data) => ParseDailySummary(data).Extremes;
+
+    /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's value range and (for <see cref="Trend.SteadyThresholds"/>' measurements) its 3-hour trend — split out of <see cref="FetchDailySummaryAsync"/> so it can be unit-tested directly. Mirrors SenseCAPClient.swift's <c>parseDailySummary(from:)</c>.</summary>
     /// <param name="data">The raw response body; shape <c>data.list = [ [[channel, measurement_id], ...], [[[value, iso_time], ...], ...] ]</c>, one values-array per metadata entry, aligned by index.</param>
-    /// <returns>measurement_id → range of its values, skipping <see cref="ExtremesExcludedMeasurementIDs"/> and series with no numeric values; two channels reporting the same measurement_id are merged. Empty if the response has no list.</returns>
+    /// <returns>Ranges keyed by measurement_id, skipping <see cref="ExtremesExcludedMeasurementIDs"/> and series with no numeric values (two channels reporting the same measurement_id are merged); and trends for the measurements with enough history (see <see cref="Trend.From"/>). Both empty if the response has no list.</returns>
     /// <exception cref="SenseCAPException">MalformedResponse if the body isn't a SenseCAP JSON envelope; Api on a non-"0" code.</exception>
-    public static Dictionary<string, ValueRange> ParseExtremes(byte[] data)
+    public static DailySummary ParseDailySummary(byte[] data)
     {
         JsonDocument document;
         try
@@ -445,15 +453,17 @@ public sealed class SenseCAPClient
         }
 
         var result = new Dictionary<string, ValueRange>();
+        var trends = new Dictionary<string, ValueTrend>();
         if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Object
             || !dataElement.TryGetProperty("list", out var listElement) || listElement.ValueKind != JsonValueKind.Array
             || listElement.GetArrayLength() <= 1 || listElement[0].ValueKind != JsonValueKind.Array
             || listElement[1].ValueKind != JsonValueKind.Array)
         {
-            return result;
+            return new DailySummary(result, trends);
         }
 
         var valuesByID = new Dictionary<string, List<double>>();
+        var pointsByID = new Dictionary<string, List<HistoryPoint>>();
         var metadata = listElement[0];
         var seriesLists = listElement[1];
         var count = Math.Min(metadata.GetArrayLength(), seriesLists.GetArrayLength());
@@ -466,14 +476,19 @@ public sealed class SenseCAPClient
             }
             var idElement = meta[1];
             var measurementID = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : idElement.ToString();
-            if (string.IsNullOrEmpty(measurementID) || ExtremesExcludedMeasurementIDs.Contains(measurementID)
-                || seriesLists[i].ValueKind != JsonValueKind.Array)
+            if (string.IsNullOrEmpty(measurementID) || seriesLists[i].ValueKind != JsonValueKind.Array)
             {
                 continue;
             }
+            var wantsRange = !ExtremesExcludedMeasurementIDs.Contains(measurementID);
+            var wantsTrend = Trend.SteadyThresholds.ContainsKey(measurementID);
             foreach (var entry in seriesLists[i].EnumerateArray())
             {
-                if (entry.ValueKind == JsonValueKind.Array && entry.GetArrayLength() == 2 && entry[0].TryGetDouble(out var value))
+                if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2 || !entry[0].TryGetDouble(out var value))
+                {
+                    continue;
+                }
+                if (wantsRange)
                 {
                     if (!valuesByID.TryGetValue(measurementID, out var list))
                     {
@@ -481,6 +496,23 @@ public sealed class SenseCAPClient
                     }
                     list.Add(value);
                 }
+                if (wantsTrend && entry[1].ValueKind == JsonValueKind.String
+                    && DateTimeOffset.TryParse(entry[1].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date))
+                {
+                    if (!pointsByID.TryGetValue(measurementID, out var points))
+                    {
+                        pointsByID[measurementID] = points = [];
+                    }
+                    points.Add(new HistoryPoint(date, value));
+                }
+            }
+        }
+        foreach (var (measurementID, points) in pointsByID)
+        {
+            points.Sort((a, b) => a.Date.CompareTo(b.Date));
+            if (Trend.From(points) is { } trend)
+            {
+                trends[measurementID] = trend;
             }
         }
         foreach (var (measurementID, values) in valuesByID)
@@ -490,7 +522,65 @@ public sealed class SenseCAPClient
                 result[measurementID] = range;
             }
         }
-        return result;
+        return new DailySummary(result, trends);
+    }
+
+    /// <summary>The station's own health — online state, battery, report interval — from the Device Management API's <c>view_device_running_status</c> (POST + JSON body, like <see cref="FetchDeviceInfoAsync"/>), for the dashboard's warning banner. Mirrors SenseCAPClient.swift's <c>fetchStationStatus()</c>.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The station's status.</returns>
+    /// <exception cref="SenseCAPException">On any request/decode/API-level failure.</exception>
+    public async Task<StationStatus> FetchStationStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var data = await PostFetchAsync(
+            "view_device_running_status", new { device_euis = new[] { _credentials.DeviceEUI } }, cancellationToken).ConfigureAwait(false);
+        return ParseStationStatus(data);
+    }
+
+    /// <summary>Parses a <c>view_device_running_status</c> response (split out for unit tests). Shape: <c>{"code":"0","data":[{"online_status":1,"battery_status":1,"battery_digit":100,"report_frequency":5,...}]}</c> — <c>online_status</c> 1 = online, <c>battery_status</c> 0 = low, <c>report_frequency</c> in minutes (-1 or 0 when unknown).</summary>
+    /// <param name="data">The raw response body.</param>
+    /// <returns>The first device's status.</returns>
+    /// <exception cref="SenseCAPException">MalformedResponse for an unexpected shape (including no device entry); Api on a non-"0" code.</exception>
+    public static StationStatus ParseStationStatus(byte[] data)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        using var _ = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("code", out var codeElement)
+            || codeElement.ValueKind != JsonValueKind.String)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        if (codeElement.GetString() != "0")
+        {
+            var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
+                ? msgElement.GetString()
+                : null;
+            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+        }
+        if (!root.TryGetProperty("data", out var devices) || devices.ValueKind != JsonValueKind.Array
+            || devices.GetArrayLength() == 0 || devices[0].ValueKind != JsonValueKind.Object)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        var device = devices[0];
+        int? Int(string name) =>
+            device.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number)
+                ? number
+                : null;
+        var frequency = Int("report_frequency") ?? 0;
+        return new StationStatus(
+            IsOnline: Int("online_status") != 0,
+            IsBatteryLow: Int("battery_status") == 0,
+            BatteryPercent: Int("battery_digit"),
+            ReportIntervalMinutes: frequency > 0 ? frequency : null);
     }
 
     /// <summary>Attaches an HTTP Basic <c>Authorization</c> header built from <see cref="_credentials"/>.</summary>

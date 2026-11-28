@@ -62,14 +62,30 @@ public static class TileOrder
     /// <returns><paramref name="displayed"/>, followed by any previously saved IDs that aren't on screen now (kept, in their saved order, so a temporarily missing tile keeps its place).</returns>
     public static List<string> Saving(IReadOnlyList<string> displayed, IEnumerable<string> previouslySaved) =>
         displayed.Concat(previouslySaved.Where(id => !displayed.Contains(id))).ToList();
+
+    /// <summary>The hidden-tiles list (<see cref="AppSettings.HiddenTilesStorage"/>, decoded) after switching one tile on or off. Hidden tiles keep their place in the order, so showing one again puts it back where it was.</summary>
+    /// <param name="id">The tile's ID.</param>
+    /// <param name="hidden">true to hide it, false to show it.</param>
+    /// <param name="current">The decoded hidden list before the change.</param>
+    /// <returns><paramref name="current"/> with <paramref name="id"/> added (once) or removed.</returns>
+    public static List<string> SettingHidden(string id, bool hidden, IEnumerable<string> current)
+    {
+        var others = current.Where(other => other != id).ToList();
+        if (hidden)
+        {
+            others.Add(id);
+        }
+        return others;
+    }
 }
 
 /// <summary>One row of Settings → Tile Order: a dashboard tile's ID, title, and icon, as shown on the tile itself.</summary>
 /// <param name="ID">The tile's ID — a measurement_id, or <see cref="TileOrder.AirQualityTileID"/>.</param>
 /// <param name="Label">The tile's title, e.g. "Air Temperature".</param>
 /// <param name="Icon">The tile's emoji icon.</param>
-public sealed record TileOrderItem(string ID, string Label, string Icon)
+/// <param name="Hidden">Whether the tile is switched off on the dashboard.</param>
+public sealed record TileOrderItem(string ID, string Label, string Icon, bool Hidden = false)
 {
-    /// <summary>The row's text in the Settings list: icon, two spaces, title.</summary>
-    public override string ToString() => $"{Icon}  {Label}";
+    /// <summary>The row's text in the Settings list: icon, two spaces, title, and "(hidden)" for a hidden tile.</summary>
+    public override string ToString() => Hidden ? $"{Icon}  {Label}  (hidden)" : $"{Icon}  {Label}";
 }

@@ -1,0 +1,21 @@
+[pwsweather]
+# Obtain these from your station's page on https://www.pwsweather.com
+# after registering a Personal Weather Station: the Station ID, and the
+# API Key (station_key — sent as the upload's PASSWORD parameter).
+station_id = YOUR_STATION_ID
+station_key = YOUR_STATION_KEY
+
+# PWSWeather's upload endpoint. There is only the one (global)
+# endpoint for PWSWeather, unlike SenseCAP's separate global/
+# China portals — this is here mainly so a local test double can override
+# it (see daemons/publishers/pwsweather/README.md).
+host = https://www.pwsweather.com/pwsupdate/pwsupdate.php
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum allowed value is 10 —
+# publisher.py refuses to start with anything lower. Unlike the poller's
+# poll_interval_seconds, this isn't rate-limiting a remote API call — it's
+# just how often a cheap local file read happens — so it can safely be
+# much lower than the poller's own 360-second minimum.
+check_interval_seconds = 60

@@ -28,6 +28,25 @@ enum TileOrder {
     /// "air_quality" key DashboardView already uses for its chart sheet.
     static let airQualityTileID = "air_quality"
 
+    /// UserDefaults key for the tiles the user has switched off on Settings →
+    /// Tile Order — the same comma-joined form as `storageKey` (see
+    /// `decode(_:)`/`encode(_:)`); "" = every tile shown. Hidden tiles keep
+    /// their place in the order, so switching one back on puts it where it
+    /// was.
+    static let hiddenStorageKey = "hiddenTiles"
+
+    /// The hidden-tiles list after switching one tile on or off.
+    ///
+    /// - Parameters:
+    ///   - id: The tile's ID.
+    ///   - hidden: true to hide it, false to show it.
+    ///   - current: The decoded hidden list before the change.
+    /// - Returns: `current` with `id` added (once) or removed.
+    static func settingHidden(_ id: String, hidden: Bool, in current: [String]) -> [String] {
+        let others = current.filter { $0 != id }
+        return hidden ? others + [id] : others
+    }
+
     /// Parses the stored form into tile IDs.
     ///
     /// - Parameter stored: The `@AppStorage` string; any value, `""` included.

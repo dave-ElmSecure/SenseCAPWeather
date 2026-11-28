@@ -1,4 +1,5 @@
 #include "idle_screen.h"
+#include "night_dim.h"
 
 #include <stdio.h>
 #include <time.h>
@@ -142,6 +143,7 @@ static void enter_idle(void)
     update_idle_content();
     lv_scr_load(s_idle_screen);
     s_is_idle = true;
+    night_dim_update(); // may dim now — see ui/night_dim.h
 }
 
 // Restores whatever screen was active before enter_idle() switched away
@@ -155,6 +157,7 @@ static void exit_idle(void)
         s_previous_screen = NULL;
     }
     s_is_idle = false;
+    night_dim_update(); // back to the normal brightness — see ui/night_dim.h
 }
 
 // lv_timer callback — polls LVGL's own built-in inactivity tracking and
@@ -233,6 +236,9 @@ void idle_screen_init(void)
     update_idle_content(); // populate before the first timer tick, in case anything ever inspects it early
 
     lv_timer_create(idle_timer_cb, IDLE_POLL_INTERVAL_MS, NULL);
+    // The saved timeout was just loaded; Off changes when night dimming
+    // applies (all night) — see ui/night_dim.h.
+    night_dim_update();
 }
 
 // See idle_screen.h for this function's full argument/return-value
@@ -243,6 +249,14 @@ void idle_screen_set_timeout(screen_timeout_t timeout)
     if (timeout == SCREEN_TIMEOUT_OFF && s_is_idle) {
         exit_idle();
     }
+    night_dim_update(); // Off means "dim all night" — see ui/night_dim.h
+}
+
+// See idle_screen.h for this function's full argument/return-value
+// contract.
+bool idle_screen_is_idle(void)
+{
+    return s_is_idle;
 }
 
 // See idle_screen.h for this function's full argument/return-value

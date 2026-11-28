@@ -166,12 +166,39 @@ const char *tile_onboard_sensor_id(onboard_sensor_kind_t kind);
 // airQualityTileID on iOS/macOS/Windows.
 #define TILE_AIR_QUALITY_ID "air_quality"
 
+// The Air Quality tile's title (icon glyph + name), as drawn on the tile
+// and listed on Settings → Tile Order. Fixed string.
+#define TILE_AIR_QUALITY_TITLE LV_SYMBOL_WARNING "  Air Quality"
+
+// Title text (icon glyph + label) for one onboard_sensor_kind_t — what
+// tile_create_onboard_sensor() draws, and what Settings → Tile Order lists
+// for a hidden onboard tile (which has no card to read its title from).
+// Every label starts with "Indoor " — see onboard_sensor_kind_t's doc
+// comment for why that prefix matters.
+// kind: which onboard reading to title; any onboard_sensor_kind_t value.
+// Returns: a non-NULL, NUL-terminated static string constant.
+const char *tile_onboard_sensor_title(onboard_sensor_kind_t kind);
+
+// Sets (or clears) the Air Temperature tile's "Feels like …" line and
+// redraws its secondary lines. Called by ui/dashboard_tileview.c right
+// after creating the "4097" tile, with the value it computed from the
+// latest temperature/humidity/wind readings (format/feels_like.h).
+// tile: a card returned by tile_create(); must not be NULL. Must be
+// called from the LVGL task (or with display_lvgl_lock() held).
+// has_feels_like: false to show no feels-like line.
+// feels_like_c: the feels-like temperature, °C; ignored unless
+// has_feels_like.
+// Returns: nothing (void).
+void tile_set_feels_like(lv_obj_t *tile, bool has_feels_like, double feels_like_c);
+
 // Re-reads this tile's 24-hour low/high from the right history source
 // (sensor/onboard_sensor_history.h for an onboard tile, otherwise
 // net/history_cache.h — the same data its chart plots) and redraws the
-// low/high line under its value; clears the line if there's no cached
-// history yet, and always for Wind Direction ("4104"), whose numeric
-// min/max is meaningless. Called by every tile_update*() function, and by
+// secondary lines under its value: the low/high line (left off when
+// there's no cached history yet, and always for Wind Direction ("4104"),
+// whose numeric min/max is meaningless), the 3-hour trend for Air
+// Temperature/Barometric Pressure (format/trend.h, from the same cached
+// history), and the feels-like line set by tile_set_feels_like(). Called by every tile_update*() function, and by
 // dashboard_tileview_refresh_extremes() right after each history refresh.
 // tile: a card returned by one of the tile_create*() functions; must not
 // be NULL. Must be called from the LVGL task (or with display_lvgl_lock()

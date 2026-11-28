@@ -70,6 +70,7 @@ class MainTests(unittest.TestCase):
         with mock.patch.object(common, "load_config", return_value=dict(testutil.FAKE_CONFIG)), \
              mock.patch("urllib.request.urlopen", return_value=testutil.fake_urlopen(200, body)), \
              mock.patch.object(endpoint, "get_device_name", return_value="Backyard"), \
+             mock.patch.object(endpoint, "fetch_station_status", side_effect=common.ApiError(502, "down")), \
              mock.patch.dict(os.environ, {"QUERY_STRING": "device_eui=X"}):
             raw = testutil.run_capturing_stdout(endpoint.main)
         status_line, headers, response_body = testutil.split_response(raw)
@@ -84,6 +85,7 @@ class MainTests(unittest.TestCase):
         with mock.patch.object(common, "load_config", return_value=dict(testutil.FAKE_CONFIG)), \
              mock.patch("urllib.request.urlopen", return_value=testutil.fake_urlopen(200, body)), \
              mock.patch.object(endpoint, "get_device_name", side_effect=RuntimeError("down")), \
+             mock.patch.object(endpoint, "fetch_station_status", side_effect=common.ApiError(502, "down")), \
              mock.patch.dict(os.environ, {"QUERY_STRING": "device_eui=X"}):
             raw = testutil.run_capturing_stdout(endpoint.main)
         status_line, _, response_body = testutil.split_response(raw)

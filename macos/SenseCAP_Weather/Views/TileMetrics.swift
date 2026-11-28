@@ -11,7 +11,9 @@ import SwiftUI
 /// uniformly, rather than being cut off.
 enum TileMetrics {
     /// TileView/AirQualityTileView (the dashboard grid).
-    static let height: CGFloat = 186
+    /// 200pt fits the Air Temperature tile with all three secondary lines
+    /// (24-hour low/high, 3-hour trend, feels-like).
+    static let height: CGFloat = 200
     /// ForecastView's daily forecast cards.
     static let forecastDayCardHeight: CGFloat = 190
     /// ForecastView's hourly forecast cards.

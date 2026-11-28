@@ -95,18 +95,18 @@ void dashboard_tileview_refresh_display(void);
 // LVGL task or with display_lvgl_lock() held.
 void dashboard_tileview_refresh_extremes(void);
 
-// Number of tiles currently on the dashboard (as of its last rebuild), for
-// Settings → Tile Order's list. Takes no arguments. Must be called from the
-// LVGL task (or with display_lvgl_lock() held).
+// Number of tiles the dashboard has (as of its last rebuild) — shown and
+// hidden alike — for Settings → Tile Order's list. Takes no arguments.
+// Must be called from the LVGL task (or with display_lvgl_lock() held).
 // Returns: the tile count, in [0, MAX_CACHED_READINGS + 5].
 size_t dashboard_tileview_tile_count(void);
 
-// The ID of the dashboard's `index`-th tile in display order (see
-// ui/tile.h's tile_measurement_id()). Same threading rule as
-// dashboard_tileview_tile_count().
-// index: 0-based display position; valid range [0, tile count).
-// Returns: a NUL-terminated string owned by that tile (copy it if keeping
-// it past the next rebuild), or NULL if `index` is out of range.
+// The ID of the dashboard's `index`-th tile in display order, hidden
+// tiles included (see ui/tile.h's tile_measurement_id()). Same threading
+// rule as dashboard_tileview_tile_count().
+// index: 0-based position; valid range [0, tile count).
+// Returns: a NUL-terminated string owned by the dashboard (copy it if
+// keeping it past the next rebuild), or NULL if `index` is out of range.
 const char *dashboard_tileview_tile_id(size_t index);
 
 // The title (icon glyph + name) of the dashboard's `index`-th tile in
@@ -115,6 +115,22 @@ const char *dashboard_tileview_tile_id(size_t index);
 // index: 0-based display position; valid range [0, tile count).
 // Returns: the title string, or NULL if `index` is out of range.
 const char *dashboard_tileview_tile_title(size_t index);
+
+// Whether the dashboard's `index`-th tile is switched off (and so not
+// drawn) — see storage/tile_order_store.h's tile_order_is_hidden(). Same
+// threading rule as dashboard_tileview_tile_count().
+// index: 0-based position; valid range [0, tile count).
+// Returns: true if hidden; false if shown or `index` is out of range.
+bool dashboard_tileview_tile_hidden(size_t index);
+
+// Records the station's latest SenseCAP status (online/battery — see
+// net/sensecap_client.h's sensecap_station_status_t) and refreshes the
+// dashboard's warning banner. Called by app_main.c's refresh_task after
+// each successful status fetch; a failed fetch just keeps the last one.
+// status: the new status; must not be NULL (copied).
+// Must be called from the LVGL task, or with display_lvgl_lock() held.
+// Returns: nothing (void).
+void dashboard_tileview_set_station_status(const sensecap_station_status_t *status);
 
 // Looks up the dashboard's most recently cached Air Temperature reading
 // (measurement_id "4097"), converted into the user's currently-selected

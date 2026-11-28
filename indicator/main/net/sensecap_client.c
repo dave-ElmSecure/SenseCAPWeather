@@ -484,3 +484,70 @@ esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds,
     cJSON_Delete(root);
     return ESP_OK;
 }
+
+// Reads an integer field of a cJSON object.
+// object: the object to read from; may be NULL (then `fallback` is returned).
+// name: the field name; must not be NULL.
+// fallback: the value returned when the field is missing or not a number.
+// Returns: the field's value truncated to int, or `fallback`.
+static int json_int_field(const cJSON *object, const char *name, int fallback)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+    return cJSON_IsNumber(item) ? (int)item->valuedouble : fallback;
+}
+
+// See sensecap_client.h for this function's full contract.
+esp_err_t sensecap_client_fetch_station_status(const sensecap_credentials_t *creds,
+                                                sensecap_station_status_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->battery_percent = -1;
+
+    char url[256];
+    snprintf(url, sizeof(url), "%s/view_device_running_status", HOST);
+
+    char post_body[96];
+    snprintf(post_body, sizeof(post_body), "{\"device_euis\":[\"%s\"]}", creds->device_eui);
+
+    char auth_header[AUTH_HEADER_BUF_LEN];
+    build_basic_auth_header(creds, auth_header, sizeof(auth_header));
+
+    char *resp_buf = heap_caps_malloc(RESPONSE_BUF_SIZE, MALLOC_CAP_SPIRAM);
+    if (resp_buf == NULL) {
+        ESP_LOGE(TAG, "failed to allocate %u-byte PSRAM response buffer", (unsigned)RESPONSE_BUF_SIZE);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = perform_request(url, auth_header, post_body, resp_buf, RESPONSE_BUF_SIZE);
+    if (err != ESP_OK) {
+        heap_caps_free(resp_buf);
+        return err;
+    }
+
+    cJSON *root = cJSON_Parse(resp_buf);
+    heap_caps_free(resp_buf);
+    if (root == NULL) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
+    if (!cJSON_IsString(code) || strcmp(code->valuestring, "0") != 0) {
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    const cJSON *first = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(root, "data"), 0);
+    if (!cJSON_IsObject(first)) {
+        cJSON_Delete(root);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    // online_status 1 = online; a missing field counts as online, so a
+    // shape change can't raise a false "offline" warning.
+    out->online = json_int_field(first, "online_status", 1) != 0;
+    out->battery_low = json_int_field(first, "battery_status", 1) == 0;
+    out->battery_percent = json_int_field(first, "battery_digit", -1);
+    int frequency = json_int_field(first, "report_frequency", 0);
+    out->report_interval_minutes = frequency > 0 ? frequency : 0;
+
+    cJSON_Delete(root);
+    return ESP_OK;
+}

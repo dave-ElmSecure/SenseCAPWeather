@@ -538,6 +538,8 @@ class FetchDailyExtremesTests(unittest.TestCase):
             first = wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
             second = wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
         self.assertEqual(first, {"4097": [10.0, 14.0], "4213": [0.0, 3.0]})
+        # The summary carries the trends too (none here: the fixture's times don't parse).
+        self.assertEqual(wr.fetch_daily_summary(dict(testutil.FAKE_CONFIG), "EUI")["trends"], {})
         self.assertEqual(second, first)
         self.assertEqual(fetch_sensecap.call_count, 2)
         all_query = fetch_sensecap.call_args_list[0].args[1]
@@ -557,6 +559,64 @@ class FetchDailyExtremesTests(unittest.TestCase):
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(502, b"{}")):
             with self.assertRaises(wr.common.ApiError):
                 wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
+
+
+class TrendTests(unittest.TestCase):
+    """Unit tests for the 3-hour trend helpers in _weather_readings."""
+
+    HOUR = 3600 * 1000
+
+    def test_trend_uses_reading_three_hours_before_newest(self):
+        """The trend pairs the newest value with the one closest to 3 hours before it."""
+        points = [(i * self.HOUR // 2, float(i)) for i in range(13)]  # every 30 min for 6 h
+        self.assertEqual(wr.trend_from_points(points), [6.0, 12.0])
+
+    def test_no_trend_without_history_within_tolerance(self):
+        """Too little history, or only readings more than 45 min off the mark: no trend."""
+        self.assertIsNone(wr.trend_from_points([]))
+        self.assertIsNone(wr.trend_from_points([(0, 1.0), (2 * self.HOUR, 2.0)]))
+        newest = (4 * self.HOUR, 10.0)
+        self.assertEqual(wr.trend_from_points([(self.HOUR - 40 * 60000, 7.0), newest]), [7.0, 10.0])
+        self.assertIsNone(wr.trend_from_points([(self.HOUR - 50 * 60000, 7.0), newest]))
+
+    def test_trends_from_list_payload(self):
+        """Only Air Temperature/Pressure get trends, from parsed ISO times."""
+        payload = {"code": "0", "data": {"list": [
+            [[1, "4097"], [1, "4101"], [1, "4098"]],
+            [[[18.0, "2026-01-01T09:00:00.000Z"], [19.0, "2026-01-01T10:30:00.000Z"], [21.5, "2026-01-01T12:00:00.000Z"]],
+             [[101500, "2026-01-01T12:00:00.000Z"]],
+             [[50, "2026-01-01T09:00:00.000Z"], [60, "2026-01-01T12:00:00.000Z"]]],
+        ]}}
+        self.assertEqual(wr.trends_from_list_payload(payload), {"4097": [18.0, 21.5]})
+        self.assertEqual(wr.trends_from_list_payload(None), {})
+
+    def test_direction_and_format(self):
+        """Steady thresholds apply; the text converts both ends before subtracting."""
+        self.assertEqual(wr.trend_direction("4101", [101000, 101050]), "steady")
+        self.assertEqual(wr.trend_direction("4101", [101000, 101200]), "rising")
+        self.assertEqual(wr.trend_direction("4097", [20, 19.2]), "falling")
+        units = {"temperature": "fahrenheit", "pressure": "hPa", "speed": "knots"}
+        self.assertEqual(wr.format_trend("4101", [101000, 101120], "Pa", units), "+1.2 hPa in 3h")
+        self.assertEqual(wr.format_trend("4097", [20, 18], "°C", units), "\u22123.6 °F in 3h")
+        self.assertEqual(wr.format_trend("4101", [101325, 101325], "Pa", dict(units, pressure="inHg")), "0.00 inHg in 3h")
+
+
+class FeelsLikeTests(unittest.TestCase):
+    """Unit tests for _weather_readings.feels_like_c() (expected values from the NWS formulas, matching FeelsLikeTests.swift)."""
+
+    def test_wind_chill_and_heat_index(self):
+        """Wind chill when cold and windy; heat index when hot."""
+        self.assertEqual(wr.feels_like_c(-10, 80, 10), -20.3)
+        self.assertEqual(wr.feels_like_c(35, 50, 1), 40.7)
+        self.assertEqual(wr.feels_like_c(30, 90, 2), 40.8)
+        self.assertEqual(wr.feels_like_c(40, 10, 1), 36.7)
+
+    def test_not_applicable(self):
+        """Mild weather, too little wind, or missing data: None."""
+        self.assertIsNone(wr.feels_like_c(20, 50, 5))
+        self.assertIsNone(wr.feels_like_c(5, 90, 0.5))
+        self.assertIsNone(wr.feels_like_c(35, None, 1))
+        self.assertIsNone(wr.feels_like_c(None, 50, 1))
 
 
 class RainLast24hMmTests(unittest.TestCase):

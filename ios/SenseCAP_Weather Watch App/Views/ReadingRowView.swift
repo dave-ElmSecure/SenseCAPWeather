@@ -14,6 +14,12 @@ struct ReadingRowView: View {
     /// failed, or a measurement that never gets one, like Wind Direction:
     /// see `SenseCAPClient.extremesExcludedMeasurementIDs`).
     var extremes: ValueRange? = nil
+    /// This measurement's 3-hour trend (raw unit) — only Air Temperature and
+    /// Barometric Pressure get one (see `Trend`); nil for no line.
+    var trend: ValueTrend? = nil
+    /// The feels-like temperature in °C (see `FeelsLike`) — only for the Air
+    /// Temperature row, and only when wind chill or heat index applies.
+    var feelsLikeC: Double? = nil
 
     /// The unit preferences pushed from the paired iPhone app (it has the
     /// picker; this app just receives — see README.md and
@@ -76,6 +82,26 @@ struct ReadingRowView: View {
 
                 if let extremes {
                     ExtremesLine(low: numberOnly(extremes.min), high: numberOnly(extremes.max))
+                }
+
+                if let trend {
+                    Label(Trend.displayString(of: trend, measurementID: reading.measurementID, unit: reading.unit,
+                                              preferences: UnitPreferences(temperature: temperatureUnit,
+                                                                           pressure: pressureUnit, speed: speedUnit)),
+                          systemImage: Trend.direction(of: trend, measurementID: reading.measurementID).systemImage)
+                        .labelStyle(CompactLabelStyle())
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+
+                if let feelsLikeC {
+                    Text("Feels like \(format(feelsLikeC))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 if reading.measurementID == "4104" {

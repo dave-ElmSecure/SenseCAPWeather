@@ -202,3 +202,31 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
 // ESP_ERR_NOT_FOUND.
 esp_err_t sensecap_client_fetch_device_info(const sensecap_credentials_t *creds,
                                              sensecap_device_info_t *out);
+
+// The station's own health, as SenseCAP's view_device_running_status
+// reports it — feeds the dashboard's "no new readings / offline / battery
+// low" banner (see format/station_health.h). Mirrors StationStatus.swift.
+typedef struct {
+    // Whether SenseCAP considers the station online (online_status 1).
+    bool online;
+    // Whether SenseCAP flags the battery as low (battery_status 0).
+    bool battery_low;
+    // Battery level 0–100 (battery_digit), or -1 if not reported.
+    int battery_percent;
+    // How often the station reports, in minutes (report_frequency), or 0
+    // when SenseCAP doesn't know (it sends -1 or 0 then).
+    int report_interval_minutes;
+} sensecap_station_status_t;
+
+// Fetches the station's status via SenseCAP's Device Management API
+// (POST /view_device_running_status with {"device_euis":[eui]}, the same
+// request shape as sensecap_client_fetch_device_info()). Blocking — call
+// from a worker task (refresh_task), never lvgl_task.
+// creds: the saved credentials; must not be NULL.
+// out: caller-owned struct filled in on success; must not be NULL. Zeroed
+// first (battery_percent then set to -1).
+// Returns: ESP_OK on success; ESP_ERR_NO_MEM, an HTTP-layer esp_err_t,
+// ESP_ERR_INVALID_RESPONSE (unparseable body or a non-"0" code), or
+// ESP_ERR_NOT_FOUND (no device entry) on failure.
+esp_err_t sensecap_client_fetch_station_status(const sensecap_credentials_t *creds,
+                                                sensecap_station_status_t *out);

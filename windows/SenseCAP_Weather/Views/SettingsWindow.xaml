@@ -31,7 +31,7 @@
                 <TextBlock Text="WIND SPEED" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,6" />
                 <ComboBox x:Name="SpeedCombo" Margin="0,0,0,20" Padding="8" SelectionChanged="SpeedCombo_SelectionChanged" />
 
-                <!-- Tile Order: mirrors ios/macOS's TileOrderSettingsView. Move Up/Down buttons rather than drag-and-drop, which a WPF ListBox doesn't support out of the box; each move is saved immediately (see TileOrder.cs). -->
+                <!-- Tile Order: mirrors ios/macOS's TileOrderSettingsView. Move Up/Down buttons rather than drag-and-drop, which a WPF ListBox doesn't support out of the box, and a Hide/Show button in place of the per-row switches; each change is saved immediately (see TileOrder.cs). -->
                 <TextBlock Text="TILE ORDER" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,6" />
                 <TextBlock x:Name="TileOrderEmptyText" Text="The dashboard's tiles will appear here once its readings have loaded." TextWrapping="Wrap"
                            Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,20" Visibility="Collapsed" />
@@ -45,7 +45,9 @@
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                         <Button x:Name="MoveUpButton" Content="Move Up" Padding="10,6" Margin="0,0,0,6" Click="MoveUpButton_Click" IsEnabled="False" />
                         <Button x:Name="MoveDownButton" Content="Move Down" Padding="10,6" Margin="0,0,0,6" Click="MoveDownButton_Click" IsEnabled="False" />
-                        <Button x:Name="ResetOrderButton" Content="Reset" Padding="10,6" Click="ResetOrderButton_Click" ToolTip="Reset to Default Order" />
+                        <!-- Hide/Show switches the selected tile off or on (a hidden tile stays listed, marked "(hidden)", and keeps its place). -->
+                        <Button x:Name="HideTileButton" Content="Hide" Padding="10,6" Margin="0,0,0,6" Click="HideTileButton_Click" IsEnabled="False" />
+                        <Button x:Name="ResetOrderButton" Content="Reset" Padding="10,6" Click="ResetOrderButton_Click" ToolTip="Restore the default order and show every tile" />
                     </StackPanel>
                 </Grid>
 

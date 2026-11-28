@@ -26,6 +26,8 @@
 
         <StackPanel Grid.Row="1" Margin="0,6,0,14">
             <TextBlock x:Name="AsOfText" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" Visibility="Collapsed" />
+            <!-- Station warnings (no new readings, offline, low battery) — filled by DashboardView.xaml.cs's UpdateWarnings(), re-checked every minute. Mirrors DashboardView.swift's warning banner. -->
+            <TextBlock x:Name="WarningText" FontSize="12" Foreground="{DynamicResource Brush.Warning}" Visibility="Collapsed" Margin="0,4,0,0" TextWrapping="Wrap" />
             <TextBlock x:Name="ErrorText" FontSize="12" Foreground="{DynamicResource Brush.Error}" Visibility="Collapsed" Margin="0,4,0,0" TextWrapping="Wrap" />
             <TextBlock x:Name="EmptyText" Text="No readings available yet." FontSize="13" Foreground="{DynamicResource Brush.TextSecondary}" Visibility="Collapsed" Margin="0,8,0,0" />
         </StackPanel>

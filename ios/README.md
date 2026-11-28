@@ -413,10 +413,14 @@ on a theme change, the same clean-slate path a fresh launch already took.
 
 Settings → **Tile Order** (`TileOrderSettingsView`, in `SettingsView.swift`)
 lists the dashboard's tiles, Air Quality included, with drag handles (the
-list is held in edit mode so they're always showing). Each drag is saved at
-once to `@AppStorage(TileOrder.storageKey)` (`"tileOrder"`), and DashboardView
-reads the same key, so the grid behind the sheet rearranges as you go and the
-order survives relaunches. **Reset to Default Order** clears it.
+list is held in edit mode so they're always showing) and a switch on each
+row to show or hide that tile. Each change is saved at once, the order to
+`@AppStorage(TileOrder.storageKey)` (`"tileOrder"`) and the hidden tiles to
+`@AppStorage(TileOrder.hiddenStorageKey)` (`"hiddenTiles"`, comma-joined
+IDs). DashboardView reads the same keys, so the grid behind the sheet
+rearranges as you go, and both survive relaunches. A hidden tile stays
+listed and keeps its place, so switching it back on returns it where it
+was. **Reset to Default** restores the default order and shows every tile.
 
 `Models/TileOrder.swift` holds the rules: the saved value is the tile IDs
 (measurement_ids, plus `"air_quality"`) joined by commas; tiles are shown
@@ -427,6 +431,52 @@ for tiles that aren't on screen at the moment, so a tile that's briefly
 missing (e.g. Air Quality while Open-Meteo is down) comes back in its chosen
 place. The order is per device — it isn't shared with the watch, the
 Indicator, or the web page, which keep the default order.
+
+## Trends and feels-like
+
+The Air Temperature and Barometric Pressure tiles carry a third line under
+their 24-hour low/high: the change over the last 3 hours, with an arrow
+(`arrow.up.right` / `arrow.down.right` / `arrow.right`), e.g. "↗ +1.2 hPa in
+3h". Three hours is the WMO's standard "pressure tendency" window, and a
+falling barometer is the classic home-station forecasting signal.
+`Models/Trend.swift` compares the newest reading with the one closest to 3
+hours before it. That reading must be within 45 minutes of the 3-hour mark,
+or no line is shown, so a gap in the history can't pass a 6-hour change off
+as a 3-hour one. A change under 0.5 °C or 70 Pa (0.7 hPa) counts as steady.
+Both ends are converted to the user's units before subtracting, so a
+temperature change has no +32 offset. inHg gets two decimals, everything
+else one, and a change that rounds to zero shows no sign. The trend comes
+from the same all-measurements 24-hour history request the low/high line
+already makes (`SenseCAPClient.fetchDailySummary()` returns both), so it
+costs no extra requests.
+
+The Air Temperature tile also shows "Feels like 41 °F" when it's cold and
+windy or hot and humid. `Models/FeelsLike.swift` uses the National Weather
+Service formulas: wind chill at or below 50 °F with wind of at least 3 mph,
+and the heat index (Rothfusz regression with NWS's adjustments) at or above
+80 °F. It uses the station's own humidity and wind, and the line is left
+out when it would differ from the actual temperature by less than 1 °F.
+
+## Station warnings
+
+An orange banner above the tiles warns when the station has a problem.
+`Models/StationStatus.swift`'s `StationHealth.warnings()` decides which
+warnings apply:
+
+- **No new readings.** The newest reading is older than 30 minutes, or 3
+  report intervals if the station reports less often than every 10
+  minutes. The banner says when the last reading arrived and how long ago.
+  It's re-checked every minute (a `TimelineView`), so it appears even while
+  every fetch is failing.
+- **Offline.** SenseCAP reports the station offline. This shows only when
+  the readings aren't already stale, so the two never both appear.
+- **Battery low.** SenseCAP flags the battery low, with the percentage when
+  it's known.
+
+The online, battery and report-interval values come from SenseCAP's
+`view_device_running_status` (`SenseCAPClient.fetchStationStatus()`),
+fetched alongside the readings on each refresh. If that request fails, the
+staleness check still works, because it needs only the readings.
 
 ## Unit preferences
 

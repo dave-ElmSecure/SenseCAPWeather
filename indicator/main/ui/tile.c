@@ -6,6 +6,7 @@
 #include "../format/unit_conversion.h"
 #include "../format/unit_preferences.h"
 #include "../format/rain_accumulation.h"
+#include "../format/trend.h"
 #include "../net/history_cache.h"
 #include "../sensor/onboard_sensor_history.h"
 
@@ -28,11 +29,23 @@ typedef struct {
     // "AQI 42") — the only part tile_update()/tile_update_air_quality()
     // rewrite on each refresh.
     lv_obj_t *label_value;
-    // The tile's 24-hour low/high line under the value ("v36 ^50" with
-    // LVGL's down/up glyphs, no unit — the value above already shows it,
-    // and a ~150px grid cell has no room to repeat it twice more).
-    // Rewritten by tile_refresh_extremes(); empty when there's no range.
+    // The tile's secondary lines under the value, one label with up to
+    // three lines: the 24-hour low/high ("v36 ^50" with LVGL's down/up
+    // glyphs, no unit — the value above already shows it, and a ~150px
+    // grid cell has no room to repeat it twice more); for Air Temperature
+    // and Barometric Pressure the 3-hour trend ("+1.2 hPa in 3h", see
+    // format/trend.h); and for Air Temperature the feels-like temperature
+    // (see has_feels_like). One label rather than three so the extra lines
+    // add only their text height, not the card's flex row gap, and still
+    // fit the 3x3 grid cell. Rewritten by tile_refresh_extremes(); empty
+    // when there's nothing to show.
     lv_obj_t *label_extremes;
+    // Whether feels_like_c holds a feels-like temperature to show (set by
+    // tile_set_feels_like(); only ever true for the Air Temperature tile).
+    bool has_feels_like;
+    // The feels-like temperature, °C (format/feels_like.h); meaningful
+    // only when has_feels_like.
+    double feels_like_c;
 } tile_data_t;
 
 // Sentinel measurement_id for the Air Quality tile, which isn't a real
@@ -201,6 +214,26 @@ static void format_extreme_into(char *out, size_t out_size, const char *measurem
     if (len > 0 && out[len - 1] == ' ') out[len - 1] = '\0';
 }
 
+// Scratch buffer for one measurement's cached history while working out
+// its trend in tile_refresh_extremes() — static rather than stack-local
+// because of its ~4.8KB size; only ever used on lvgl_task (or under
+// display_lvgl_lock()), like every other function in this file.
+static sensecap_history_point_t s_trend_points[HISTORY_CACHE_MAX_POINTS];
+
+// Appends one line to a tile's secondary-lines text, with a newline before
+// every line but the first.
+// text, text_size: the buffer being built and its capacity; must not be
+// NULL.
+// line: the NUL-terminated line to append; must not be NULL.
+// Returns: nothing (void). A line that doesn't fit is truncated.
+static void append_detail_line(char *text, size_t text_size, const char *line)
+{
+    size_t used = strlen(text);
+    if (used + 1 < text_size) {
+        snprintf(text + used, text_size - used, "%s%s", used > 0 ? "\n" : "", line);
+    }
+}
+
 // See tile.h for this function's full argument/return-value contract.
 void tile_refresh_extremes(lv_obj_t *tile)
 {
@@ -208,26 +241,60 @@ void tile_refresh_extremes(lv_obj_t *tile)
     if (data == NULL || data->label_extremes == NULL) {
         return;
     }
-    // Wind Direction is a compass bearing: a numeric min/max of it
-    // (e.g. 3 and 358 for a steady northerly) is meaningless.
-    if (strcmp(data->measurement_id, "4104") == 0) {
-        lv_label_set_text(data->label_extremes, "");
-        return;
-    }
+    const char *id = data->measurement_id;
+    const char *fallback_unit = measurement_info_for(id)->unit;
+    char text[128];
+    text[0] = '\0';
+    char line[48];
+
+    // 24-hour low/high. Wind Direction is a compass bearing: a numeric
+    // min/max of it (e.g. 3 and 358 for a steady northerly) is meaningless.
     double low = 0;
     double high = 0;
-    bool found = onboard_sensor_history_get_range(data->measurement_id, &low, &high) ||
-                 history_cache_get_range(data->measurement_id, &low, &high);
-    if (!found) {
-        lv_label_set_text(data->label_extremes, "");
+    if (strcmp(id, "4104") != 0 &&
+        (onboard_sensor_history_get_range(id, &low, &high) || history_cache_get_range(id, &low, &high))) {
+        char low_text[24];
+        char high_text[24];
+        format_extreme_into(low_text, sizeof(low_text), id, low, fallback_unit);
+        format_extreme_into(high_text, sizeof(high_text), id, high, fallback_unit);
+        snprintf(line, sizeof(line), LV_SYMBOL_DOWN "%s  " LV_SYMBOL_UP "%s", low_text, high_text);
+        append_detail_line(text, sizeof(text), line);
+    }
+
+    // 3-hour trend (Air Temperature / Barometric Pressure only).
+    size_t point_count = 0;
+    double from = 0;
+    double to = 0;
+    if (trend_applies(id) && history_cache_get(id, s_trend_points, HISTORY_CACHE_MAX_POINTS, &point_count) &&
+        trend_compute(s_trend_points, point_count, &from, &to)) {
+        trend_format(line, sizeof(line), id, from, to, fallback_unit);
+        append_detail_line(text, sizeof(text), line);
+    }
+
+    // Feels-like (Air Temperature only, when wind chill/heat index applies).
+    if (data->has_feels_like) {
+        double display_value;
+        const char *display_unit;
+        unit_preferences_apply("4097", data->feels_like_c, "\xC2\xB0" "C", &display_value, &display_unit);
+        char value_text[24];
+        format_value_into(value_text, sizeof(value_text), display_value, display_unit, -1);
+        snprintf(line, sizeof(line), "Feels like %s", value_text);
+        append_detail_line(text, sizeof(text), line);
+    }
+
+    lv_label_set_text(data->label_extremes, text);
+}
+
+// See tile.h for this function's full argument/return-value contract.
+void tile_set_feels_like(lv_obj_t *tile, bool has_feels_like, double feels_like_c)
+{
+    tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
+    if (data == NULL) {
         return;
     }
-    const char *fallback_unit = measurement_info_for(data->measurement_id)->unit;
-    char low_text[24];
-    char high_text[24];
-    format_extreme_into(low_text, sizeof(low_text), data->measurement_id, low, fallback_unit);
-    format_extreme_into(high_text, sizeof(high_text), data->measurement_id, high, fallback_unit);
-    lv_label_set_text_fmt(data->label_extremes, LV_SYMBOL_DOWN "%s  " LV_SYMBOL_UP "%s", low_text, high_text);
+    data->has_feels_like = has_feels_like;
+    data->feels_like_c = feels_like_c;
+    tile_refresh_extremes(tile);
 }
 
 // See tile.h for this function's full argument/return-value contract.
@@ -291,7 +358,7 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
     strncpy(data->measurement_id, AIR_QUALITY_ID, sizeof(data->measurement_id) - 1);
 
     data->label_title = lv_label_create(card);
-    lv_label_set_text(data->label_title, LV_SYMBOL_WARNING "  Air Quality");
+    lv_label_set_text(data->label_title, TILE_AIR_QUALITY_TITLE);
     style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
@@ -313,14 +380,8 @@ void tile_update_air_quality(lv_obj_t *tile, const air_quality_reading_t *readin
     tile_refresh_extremes(tile);
 }
 
-// Title text (icon glyph + label) for one onboard_sensor_kind_t — used
-// once, at tile_create_onboard_sensor() time (the title never changes
-// afterward, same as tile_create()'s own label_title). Every label
-// starts with "Indoor " — see tile.h's onboard_sensor_kind_t doc comment
-// for why that prefix matters here specifically.
-// kind: which onboard reading to title; any onboard_sensor_kind_t value.
-// Returns: a non-NULL, NUL-terminated static string constant.
-static const char *onboard_sensor_title(onboard_sensor_kind_t kind)
+// See tile.h for this function's full argument/return-value contract.
+const char *tile_onboard_sensor_title(onboard_sensor_kind_t kind)
 {
     switch (kind) {
     case ONBOARD_SENSOR_CO2: return LV_SYMBOL_WARNING "  Indoor CO2";
@@ -396,7 +457,7 @@ lv_obj_t *tile_create_onboard_sensor(lv_obj_t *parent, onboard_sensor_kind_t kin
     strncpy(data->measurement_id, ONBOARD_SENSOR_IDS[kind], sizeof(data->measurement_id) - 1);
 
     data->label_title = lv_label_create(card);
-    lv_label_set_text(data->label_title, onboard_sensor_title(kind));
+    lv_label_set_text(data->label_title, tile_onboard_sensor_title(kind));
     style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);

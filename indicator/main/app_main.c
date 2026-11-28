@@ -76,6 +76,7 @@
 #include "storage/theme_store.h"
 #include "storage/screen_timeout_store.h"
 #include "storage/tile_order_store.h"
+#include "storage/brightness_store.h"
 #include "format/unit_preferences.h"
 #include "format/local_time.h"
 #include "format/rain_accumulation.h"
@@ -84,11 +85,13 @@
 #include "net/history_cache.h"
 #include "net/provisioning.h"
 #include "board/display_init.h"
+#include "board/backlight.h"
 #include "sensor/onboard_sensor.h"
 #include "sensor/onboard_sensor_history.h"
 #include "ui/dashboard_tileview.h"
 #include "ui/history_chart.h"
 #include "ui/idle_screen.h"
+#include "ui/night_dim.h"
 #include "ui/provisioning_choice_screen.h"
 #include "ui/manual_entry_screen.h"
 
@@ -433,8 +436,17 @@ static void refresh_task(void *arg)
     // running total, which isn't what this app displays for it.
     substitute_rain_rolling_total(readings, &reading_count);
 
+    // The station's own health (online/battery) for the dashboard's warning
+    // banner — optional: on failure the banner just keeps the last status
+    // (the "no new readings" check needs only the readings).
+    sensecap_station_status_t station_status;
+    bool have_station_status = sensecap_client_fetch_station_status(&s_credentials, &station_status) == ESP_OK;
+
     display_lvgl_lock();
     dashboard_tileview_update(readings, reading_count, &air_quality, have_air_quality);
+    if (have_station_status) {
+        dashboard_tileview_set_station_status(&station_status);
+    }
     display_lvgl_unlock();
     ESP_LOGI(TAG, "refresh: updated %u tile(s)%s", (unsigned)reading_count, have_air_quality ? " + air quality" : "");
 
@@ -776,6 +788,7 @@ void app_main(void)
     ESP_ERROR_CHECK(theme_store_init());
     ESP_ERROR_CHECK(screen_timeout_store_init());
     ESP_ERROR_CHECK(tile_order_store_init()); // saved dashboard tile order — see ui/tile_order_screen.h
+    ESP_ERROR_CHECK(brightness_store_init()); // Brightness / Night Dimming — see ui/night_dim.h
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it
@@ -802,6 +815,16 @@ void app_main(void)
     display_lvgl_lock();
     display_set_theme(saved_theme);
     display_lvgl_unlock();
+
+    // Takes the backlight pin over for PWM (board/backlight.h) and applies
+    // the saved brightness right away, so a dimmed setting doesn't flash
+    // full brightness through onboarding/boot. Not ESP_ERROR_CHECK'd: on
+    // failure the backlight just stays at the BSP's full-on level.
+    if (backlight_init() == ESP_OK) {
+        display_lvgl_lock();
+        night_dim_init();
+        display_lvgl_unlock();
+    }
 
     // Starts the RP2040 UART link (see sensor/onboard_sensor.h) as early
     // as possible — deliberately before wifi_init_common() below, since

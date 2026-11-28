@@ -304,4 +304,22 @@ public sealed class SenseCAPClientTests
         Assert.IsNull(ValueRange.Of([]));
         Assert.AreEqual(new ValueRange(-1.5, 7.25), ValueRange.Of([3.0, -1.5, 7.25]));
     }
+
+    /// <summary>ParseDailySummary gives Air Temperature a 3-hour trend from the same all-measurements response (Pressure has too little history here, so none). Mirrors the iOS testParseDailySummaryComputesTrends.</summary>
+    [TestMethod]
+    public void ParseDailySummaryComputesTrends()
+    {
+        var body = Encoding.UTF8.GetBytes("""
+        {"code":"0","data":{"list":[
+          [[1,"4097"],[1,"4101"],[1,"4098"]],
+          [[[18.0,"2026-01-01T09:00:00.000Z"],[19.0,"2026-01-01T10:30:00.000Z"],[21.5,"2026-01-01T12:00:00.000Z"]],
+           [[101500,"2026-01-01T12:00:00.000Z"]],
+           [[50,"2026-01-01T09:00:00.000Z"],[60,"2026-01-01T12:00:00.000Z"]]]
+        ]}}
+        """);
+        var summary = SenseCAPClient.ParseDailySummary(body);
+        Assert.AreEqual(1, summary.Trends.Count);
+        Assert.AreEqual(new ValueTrend(18.0, 21.5), summary.Trends["4097"]);
+        Assert.AreEqual(new ValueRange(50, 60), summary.Extremes["4098"]);
+    }
 }

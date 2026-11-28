@@ -191,7 +191,21 @@ Settings → **Tile Order**: the dashboard's tiles in a list, with **Move Up**
 the dashboard rearranges its existing tiles when Settings closes.
 `Models/TileOrder.cs` is a line-for-line port of macOS's `TileOrder.swift` —
 same stored form and ordering rules; see [`ios/README.md`](../ios/README.md)'s
-"Tile order" section.
+"Tile order" section. **Hide** / **Show** switches the selected tile off or
+on (in place of iOS/macOS's per-row switches). A hidden tile stays listed,
+marked "(hidden)", and keeps its place. Hidden tiles are saved as
+`HiddenTiles` in `settings.json` (`AppSettings.HiddenTilesStorage`), and
+**Reset** also shows every tile again.
+
+## Trends, feels-like, and station warnings
+
+`Models/Trend.cs`, `Models/FeelsLike.cs`, and `Models/StationStatus.cs` are
+line-for-line ports of the macOS models, with the same rules. They give the
+same 3-hour trend line on the Air Temperature and Barometric Pressure tiles,
+the same "Feels like" line, and the same orange banner for no new readings,
+offline, or battery low. The banner is re-checked every minute by a
+`DispatcherTimer`. See [`ios/README.md`](../ios/README.md)'s "Trends and
+feels-like" and "Station warnings" sections.
 
 ## Unit tests
 

@@ -15,6 +15,16 @@ public partial class DashboardView : UserControl
     // the cadence the Apache backend's own cache uses (see _cache.py).
     /// <summary>Fires every 5 minutes to trigger a background refresh, matching how often SenseCAP's own "latest telemetry" data actually changes.</summary>
     private readonly DispatcherTimer _autoRefreshTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    /// <summary>Re-checks the station warnings every minute, so "no new readings" appears on time even between refreshes.</summary>
+    private readonly DispatcherTimer _warningTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    /// <summary>The newest reading's time, or null before any readings — for the staleness warning.</summary>
+    private DateTimeOffset? _latestReadingTime;
+    /// <summary>The station's SenseCAP health, or null until that fetch first succeeds; kept on a failed refresh.</summary>
+    private StationStatus? _stationStatus;
+    /// <summary>Air Temperature's and Barometric Pressure's 3-hour trends (raw units), from the same fetch as <see cref="_dailyExtremes"/> and kept the same way.</summary>
+    private IReadOnlyDictionary<string, ValueTrend> _dailyTrends = new Dictionary<string, ValueTrend>();
+    /// <summary>The latest readings, for the feels-like calculation (it needs temperature, humidity, and wind together).</summary>
+    private IReadOnlyList<Reading> _readings = [];
     /// <summary>Cancels the in-flight refresh when a newer one supersedes it (e.g. the auto-refresh timer firing mid-fetch).</summary>
     private CancellationTokenSource? _refreshCts;
     /// <summary>The station's position, used both for the Air Quality tile's fetch and its history-chart source.</summary>
@@ -29,10 +39,13 @@ public partial class DashboardView : UserControl
         Unloaded += (_, _) =>
         {
             _autoRefreshTimer.Stop();
+            _warningTimer.Stop();
             _refreshCts?.Cancel();
         };
         _autoRefreshTimer.Tick += async (_, _) => await RefreshAllAsync();
         _autoRefreshTimer.Start();
+        _warningTimer.Tick += (_, _) => UpdateWarnings();
+        _warningTimer.Start();
     }
 
     /// <summary>Each measurement's 24-hour low/high (raw units), keyed by measurement_id, for the tiles' low/high line. Empty until the first fetch succeeds; a failed refresh keeps the previous values rather than blanking them.</summary>
@@ -58,8 +71,9 @@ public partial class DashboardView : UserControl
         {
             var readingsTask = RefreshReadingsAsync(cts.Token);
             var extremesTask = RefreshDailyExtremesAsync(cts.Token);
+            var statusTask = RefreshStationStatusAsync(cts.Token);
             var airQualityTask = RefreshAirQualityAsync(cts.Token);
-            await Task.WhenAll(readingsTask, extremesTask, airQualityTask);
+            await Task.WhenAll(readingsTask, extremesTask, statusTask, airQualityTask);
         }
         finally
         {
@@ -113,7 +127,7 @@ public partial class DashboardView : UserControl
         }
     }
 
-    /// <summary>Fetches every measurement's 24-hour low/high and applies it to the tiles already on screen (RenderReadings applies it to tiles built later). Never surfaces an error: the line is supplementary, so on failure the tiles keep whatever they last showed. Mirrors DashboardView.swift's <c>refreshDailyExtremes()</c>.</summary>
+    /// <summary>Fetches every measurement's 24-hour low/high and the 3-hour trends, and applies them to the tiles already on screen (RenderReadings applies them to tiles built later). Never surfaces an error: the lines are supplementary, so on failure the tiles keep whatever they last showed. Mirrors DashboardView.swift's <c>refreshDailyExtremes()</c>.</summary>
     private async Task RefreshDailyExtremesAsync(CancellationToken cancellationToken)
     {
         if (Client is not { } client)
@@ -122,21 +136,63 @@ public partial class DashboardView : UserControl
         }
         try
         {
-            var extremes = await client.FetchDailyExtremesAsync(cancellationToken);
+            var summary = await client.FetchDailySummaryAsync(cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
-            _dailyExtremes = extremes;
+            _dailyExtremes = summary.Extremes;
+            _dailyTrends = summary.Trends;
             foreach (var tile in TilesPanel.Children.OfType<TileControl>())
             {
                 tile.SetExtremes(tile.MeasurementID is { } id ? _dailyExtremes.GetValueOrDefault(id) : null);
+                tile.SetTrend(tile.MeasurementID is { } trendID ? _dailyTrends.GetValueOrDefault(trendID) : null);
             }
         }
         catch
         {
             // Cancelled or failed — leave the previous values in place.
         }
+    }
+
+    /// <summary>Fetches the station's SenseCAP health for the warning banner. Never surfaces an error of its own: on failure the previous status is kept (the readings-based staleness warning still works without it). Mirrors DashboardView.swift's <c>refreshStationStatus()</c>.</summary>
+    private async Task RefreshStationStatusAsync(CancellationToken cancellationToken)
+    {
+        if (Client is not { } client)
+        {
+            return;
+        }
+        try
+        {
+            var status = await client.FetchStationStatusAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            _stationStatus = status;
+            UpdateWarnings();
+        }
+        catch
+        {
+            // Cancelled or failed — leave the previous status in place.
+        }
+    }
+
+    /// <summary>Re-evaluates the station warnings (see <see cref="StationHealth.Warnings"/>) and shows them, one per line, or hides the banner when there are none.</summary>
+    private void UpdateWarnings()
+    {
+        var now = DateTimeOffset.Now;
+        var warnings = StationHealth.Warnings(_latestReadingTime, _stationStatus, now);
+        WarningText.Text = string.Join("\n", warnings.Select(warning => $"\u26A0 {StationHealth.Message(warning, now)}"));
+        WarningText.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The Air Temperature tile's feels-like temperature (°C) from the latest temperature, humidity, and wind readings — see <see cref="FeelsLike"/>.</summary>
+    /// <returns>The feels-like °C, or null when it doesn't apply.</returns>
+    private double? FeelsLikeC()
+    {
+        double? Value(string id) => _readings.FirstOrDefault(reading => reading.MeasurementID == id)?.Value;
+        return Value("4097") is { } air ? FeelsLike.TemperatureC(air, Value("4098"), Value("4105")) : null;
     }
 
     /// <summary>Never surfaces an error to the UI — mirrors render_air_quality_tile() on the web (no tile at all on any failure, including no position on file for this device). A single missing tile is low-friction enough not to need its own error banner on top of the SenseCAP one.</summary>
@@ -207,6 +263,8 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void RenderReadings(IReadOnlyList<Reading> readings)
     {
+        _readings = readings;
+        var feelsLikeC = FeelsLikeC();
         var airQualityTile = TilesPanel.Children.OfType<AirQualityTileControl>().FirstOrDefault();
         TilesPanel.Children.Clear();
         foreach (var reading in readings)
@@ -214,6 +272,8 @@ public partial class DashboardView : UserControl
             var tile = new TileControl { Margin = new Thickness(6), Width = 170 };
             tile.SetReading(reading);
             tile.SetExtremes(_dailyExtremes.GetValueOrDefault(reading.MeasurementID));
+            tile.SetTrend(_dailyTrends.GetValueOrDefault(reading.MeasurementID));
+            tile.SetFeelsLike(reading.MeasurementID == "4097" ? feelsLikeC : null);
             tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForSenseCAP(reading.MeasurementID), reading.Label);
             TilesPanel.Children.Add(tile);
         }
@@ -226,6 +286,7 @@ public partial class DashboardView : UserControl
         if (readings.Count > 0)
         {
             var latest = readings.Max(r => r.Time);
+            _latestReadingTime = latest;
             AsOfText.Text = $"As of {latest.ToLocalTime():f}";
             AsOfText.Visibility = Visibility.Visible;
             EmptyText.Visibility = Visibility.Collapsed;
@@ -234,7 +295,9 @@ public partial class DashboardView : UserControl
         {
             AsOfText.Visibility = Visibility.Collapsed;
             EmptyText.Visibility = Visibility.Visible;
+            _latestReadingTime = null;
         }
+        UpdateWarnings();
     }
 
     private void AddAirQualityTile(AirQualityReading reading)
@@ -264,12 +327,20 @@ public partial class DashboardView : UserControl
     /// <summary>
     /// Rearranges TilesPanel's existing tiles into the user's saved order
     /// (<see cref="AppSettings.TileOrderStorage"/>, via <see cref="TileOrder.Ordered"/>)
-    /// without rebuilding them. Called whenever tiles are added (both fetches
-    /// finish independently, so each re-applies it) and after Settings closes.
+    /// without rebuilding them, and collapses the ones switched off
+    /// (<see cref="AppSettings.HiddenTilesStorage"/>) — they stay in the panel
+    /// so Settings → Tile Order still lists them. Called whenever tiles are
+    /// added (both fetches finish independently, so each re-applies it) and
+    /// after Settings closes.
     /// </summary>
     private void ApplyTileOrder()
     {
         var tiles = TilesPanel.Children.Cast<UIElement>().ToList();
+        var hidden = TileOrder.Decode(AppSettings.Instance.HiddenTilesStorage).ToHashSet();
+        foreach (var tile in tiles)
+        {
+            tile.Visibility = hidden.Contains(TileID(tile)) ? Visibility.Collapsed : Visibility.Visible;
+        }
         var order = TileOrder.Ordered(tiles.Select(TileID), TileOrder.Decode(AppSettings.Instance.TileOrderStorage));
         var sorted = tiles.OrderBy(tile => order.IndexOf(TileID(tile))).ToList();
         if (sorted.SequenceEqual(tiles))
@@ -283,19 +354,22 @@ public partial class DashboardView : UserControl
         }
     }
 
-    /// <summary>The dashboard's tiles as Settings → Tile Order rows, in their current display order.</summary>
+    /// <summary>The dashboard's tiles as Settings → Tile Order rows, in their current display order (hidden ones included and marked, so they can be switched back on).</summary>
     /// <returns>One <see cref="TileOrderItem"/> per tile in TilesPanel.</returns>
-    private List<TileOrderItem> CurrentTileOrderItems() =>
-        TilesPanel.Children.Cast<UIElement>().Select(tile =>
+    private List<TileOrderItem> CurrentTileOrderItems()
+    {
+        var hidden = TileOrder.Decode(AppSettings.Instance.HiddenTilesStorage).ToHashSet();
+        return TilesPanel.Children.Cast<UIElement>().Select(tile =>
         {
             var id = TileID(tile);
             if (id == TileOrder.AirQualityTileID)
             {
-                return new TileOrderItem(id, "Air Quality", "🫁");
+                return new TileOrderItem(id, "Air Quality", "🫁", hidden.Contains(id));
             }
             var info = MeasurementInfo.InfoFor(id);
-            return new TileOrderItem(id, (tile as TileControl)?.Label ?? info.Label, info.Icon);
+            return new TileOrderItem(id, (tile as TileControl)?.Label ?? info.Label, info.Icon, hidden.Contains(id));
         }).ToList();
+    }
 
     private void RemoveAirQualityTile()
     {

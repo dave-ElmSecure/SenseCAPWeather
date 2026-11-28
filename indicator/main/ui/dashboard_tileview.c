@@ -1,5 +1,6 @@
 #include "dashboard_tileview.h"
 
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <limits.h>
@@ -9,6 +10,8 @@
 #include "../format/measurement.h"
 #include "../format/unit_preferences.h"
 #include "../format/local_time.h"
+#include "../format/feels_like.h"
+#include "../format/station_health.h"
 #include "../sensor/onboard_sensor.h"
 #include "../storage/tile_order_store.h"
 
@@ -78,6 +81,65 @@ static bool s_cached_has_air_quality = false;
 static lv_obj_t *s_tile_cards[MAX_TILE_CARDS];
 static size_t s_tile_card_count = 0;
 
+// One row of Settings → Tile Order's list: every tile the last
+// rebuild_tiles() placed *or* left off because it's hidden, in display
+// order — hidden tiles have no card to read their ID/title from, so they
+// are copied here. Capacity and count as s_tile_cards'.
+typedef struct {
+    // The tile's ID (measurement_id, TILE_AIR_QUALITY_ID, or an onboard
+    // "indoor_..." sentinel), NUL-terminated.
+    char id[SENSECAP_MEASUREMENT_ID_MAX];
+    // Its title as drawn on the tile (icon glyph, two spaces, name),
+    // NUL-terminated.
+    char title[SENSECAP_READING_LABEL_MAX + 16];
+    // Whether it's switched off (storage/tile_order_store.h).
+    bool hidden;
+} listed_tile_t;
+static listed_tile_t s_listed_tiles[MAX_TILE_CARDS];
+static size_t s_listed_tile_count = 0;
+
+// The station's most recent SenseCAP status (online/battery), and whether
+// one has arrived yet — set by dashboard_tileview_set_station_status(),
+// read by update_station_warnings().
+static sensecap_station_status_t s_station_status;
+static bool s_has_station_status = false;
+
+// The floating station-warning banner (bottom-center), its label, or NULL
+// before dashboard_tileview_create(). Hidden while there's nothing to warn
+// about. A sibling of s_tileview like the date/time box, so it survives
+// tile rebuilds.
+static lv_obj_t *s_warning_box = NULL;
+static lv_obj_t *s_warning_label = NULL;
+
+// Recomputes the station warnings (format/station_health.h) from the
+// newest cached reading's time and the last station status, and shows or
+// hides the banner. Called on every dashboard update, every status
+// update, and every DATETIME_LABEL_REFRESH_MS (so "no new readings"
+// appears on time between refreshes — and also when refreshes are
+// failing outright, since the cached readings then simply age).
+// Takes no arguments. LVGL task (or display_lvgl_lock() held).
+// Returns: nothing (void).
+static void update_station_warnings(void)
+{
+    if (s_warning_label == NULL) {
+        return;
+    }
+    time_t latest = 0;
+    for (size_t i = 0; i < s_cached_reading_count; i++) {
+        if (s_cached_readings[i].time > latest) latest = s_cached_readings[i].time;
+    }
+    time_t now = time(NULL);
+    char text[160];
+    size_t count = station_health_format(text, sizeof(text), latest, s_has_station_status ? &s_station_status : NULL,
+                                         now, (long)(local_time_now() - now));
+    if (count == 0) {
+        lv_obj_add_flag(s_warning_box, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_label_set_text(s_warning_label, text);
+        lv_obj_clear_flag(s_warning_box, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 // Records a just-created tile card in s_tile_cards (silently ignored if
 // somehow full — it would only miss a low/high refresh, never crash).
 // card: the tile card; must not be NULL.
@@ -135,6 +197,7 @@ static void update_datetime_label(lv_timer_t *timer)
     char text[16]; // "mm/dd/yy HH:MM" is 14 chars + NUL, with headroom
     strftime(text, sizeof(text), "%m/%d/%y %H:%M", &now_tm);
     lv_label_set_text(s_datetime_label, text);
+    update_station_warnings(); // same cadence — see that function's doc comment
 }
 
 // The four onboard-sensor tiles' card objects, indexed by
@@ -350,6 +413,23 @@ static void rebuild_tiles(void)
 {
     lv_obj_clean(s_tileview);
     s_tile_card_count = 0; // the cards it listed were just deleted
+    s_listed_tile_count = 0;
+    // Also just deleted; a hidden onboard tile stays NULL below, which
+    // onboard_sensor_refresh_cb() already skips.
+    for (int i = 0; i < 4; i++) s_onboard_tiles[i] = NULL;
+
+    // The Air Temperature tile's feels-like temperature, from the latest
+    // temperature/humidity/wind readings (format/feels_like.h).
+    bool has_air = false, has_humidity = false, has_wind = false;
+    double air_c = 0, humidity = 0, wind_mps = 0;
+    for (size_t i = 0; i < s_cached_reading_count; i++) {
+        const sensecap_reading_t *r = &s_cached_readings[i];
+        if (strcmp(r->measurement_id, "4097") == 0) { has_air = true; air_c = r->value; }
+        else if (strcmp(r->measurement_id, "4098") == 0) { has_humidity = true; humidity = r->value; }
+        else if (strcmp(r->measurement_id, "4105") == 0) { has_wind = true; wind_mps = r->value; }
+    }
+    double feels_c = 0;
+    bool has_feels = has_air && feels_like_c(air_c, has_humidity, humidity, has_wind, wind_mps, &feels_c);
 
     // Onboard-sensor readings (see sensor/onboard_sensor.h) — always shown
     // regardless of what SenseCAP reports or whether a position is on
@@ -428,14 +508,44 @@ static void rebuild_tiles(void)
     int column = 0;
     int slot_in_page = 0;
     for (size_t i = 0; i < count; i++) {
+        const tile_entry_t *entry = &entries[i];
+
+        // Listed on Settings → Tile Order whether shown or hidden.
+        bool hidden = tile_order_is_hidden(entry->id);
+        if (s_listed_tile_count < MAX_TILE_CARDS) {
+            listed_tile_t *listed = &s_listed_tiles[s_listed_tile_count++];
+            strncpy(listed->id, entry->id, sizeof(listed->id) - 1);
+            listed->id[sizeof(listed->id) - 1] = '\0';
+            listed->hidden = hidden;
+            switch (entry->kind) {
+            case TILE_KIND_READING:
+                snprintf(listed->title, sizeof(listed->title), "%s  %s", measurement_lv_symbol(entry->id),
+                         s_cached_readings[entry->index].label);
+                break;
+            case TILE_KIND_AIR_QUALITY:
+                snprintf(listed->title, sizeof(listed->title), "%s", TILE_AIR_QUALITY_TITLE);
+                break;
+            case TILE_KIND_ONBOARD:
+            default:
+                snprintf(listed->title, sizeof(listed->title), "%s",
+                         tile_onboard_sensor_title(onboard_kinds[entry->index]));
+                break;
+            }
+        }
+        if (hidden) {
+            continue; // no card, and no grid slot used
+        }
+
         if (slot_in_page == 0) {
             page = create_grid_page(s_tileview, column++);
         }
-        const tile_entry_t *entry = &entries[i];
         lv_obj_t *card;
         switch (entry->kind) {
         case TILE_KIND_READING:
             card = tile_create(page, &s_cached_readings[entry->index]);
+            if (has_feels && strcmp(entry->id, "4097") == 0) {
+                tile_set_feels_like(card, true, feels_c);
+            }
             break;
         case TILE_KIND_AIR_QUALITY:
             card = tile_create_air_quality(page, &s_cached_air_quality);
@@ -496,8 +606,27 @@ lv_obj_t *dashboard_tileview_create(void)
     lv_obj_align(datetime_box, LV_ALIGN_TOP_LEFT, 4, 4);
     s_datetime_label = lv_label_create(datetime_box);
     lv_obj_set_style_text_font(s_datetime_label, &lv_font_montserrat_14, 0);
-    update_datetime_label(NULL); // render immediately — don't wait for the first timer tick
     lv_timer_create(update_datetime_label, DATETIME_LABEL_REFRESH_MS, NULL);
+
+    // Floating station-warning banner, bottom-center — same "sibling of
+    // s_tileview" reasoning as the two corner widgets above. Solid orange
+    // with dark text so it reads in both Light and Dark appearance; hidden
+    // until update_station_warnings() has something to say.
+    s_warning_box = lv_obj_create(root);
+    lv_obj_set_size(s_warning_box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_clear_flag(s_warning_box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_pad_all(s_warning_box, 6, 0);
+    lv_obj_set_style_radius(s_warning_box, 6, 0);
+    lv_obj_set_style_border_width(s_warning_box, 0, 0);
+    lv_obj_set_style_bg_color(s_warning_box, lv_palette_main(LV_PALETTE_ORANGE), 0);
+    lv_obj_set_style_bg_opa(s_warning_box, LV_OPA_90, 0);
+    lv_obj_align(s_warning_box, LV_ALIGN_BOTTOM_MID, 0, -4);
+    s_warning_label = lv_label_create(s_warning_box);
+    lv_obj_set_style_text_font(s_warning_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_warning_label, lv_color_hex(0x1A1A19), 0);
+    lv_obj_add_flag(s_warning_box, LV_OBJ_FLAG_HIDDEN);
+
+    update_datetime_label(NULL); // render immediately — don't wait for the first timer tick
 
     // Onboard-sensor tiles don't exist yet at this point (rebuild_tiles()
     // hasn't run — see s_onboard_tiles' own doc comment for why this
@@ -526,27 +655,44 @@ void dashboard_tileview_update(const sensecap_reading_t *readings, size_t readin
     }
 
     rebuild_tiles();
+    update_station_warnings();
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+void dashboard_tileview_set_station_status(const sensecap_station_status_t *status)
+{
+    s_station_status = *status;
+    s_has_station_status = true;
+    update_station_warnings();
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value
 // contract.
 size_t dashboard_tileview_tile_count(void)
 {
-    return s_tile_card_count;
+    return s_listed_tile_count;
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value
 // contract.
 const char *dashboard_tileview_tile_id(size_t index)
 {
-    return index < s_tile_card_count ? tile_measurement_id(s_tile_cards[index]) : NULL;
+    return index < s_listed_tile_count ? s_listed_tiles[index].id : NULL;
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value
 // contract.
 const char *dashboard_tileview_tile_title(size_t index)
 {
-    return index < s_tile_card_count ? tile_title(s_tile_cards[index]) : NULL;
+    return index < s_listed_tile_count ? s_listed_tiles[index].title : NULL;
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+bool dashboard_tileview_tile_hidden(size_t index)
+{
+    return index < s_listed_tile_count && s_listed_tiles[index].hidden;
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value

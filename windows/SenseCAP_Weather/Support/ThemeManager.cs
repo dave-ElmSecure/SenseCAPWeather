@@ -44,6 +44,8 @@ public static class ThemeManager
         ("Brush.Accent", Color.FromRgb(0x2F, 0x7D, 0xE1), Color.FromRgb(0x5B, 0x9B, 0xF2)),
         ("Brush.AccentSoft", Color.FromArgb(0x24, 0x2F, 0x7D, 0xE1), Color.FromArgb(0x30, 0x5B, 0x9B, 0xF2)),
         ("Brush.Error", Color.FromRgb(0xD0, 0x3B, 0x3B), Color.FromRgb(0xEB, 0x6A, 0x6A)),
+        // The dashboard's station-warning banner (stale readings, offline, low battery) — orange, darker in light mode for contrast.
+        ("Brush.Warning", Color.FromRgb(0xB3, 0x5A, 0x00), Color.FromRgb(0xF0, 0x9A, 0x3E)),
         ("Brush.TabStripBackground", Color.FromRgb(0xE8, 0xE8, 0xED), Color.FromRgb(0x14, 0x14, 0x15)),
         ("Brush.TabSelectedBackground", Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x2C, 0x2C, 0x2E)),
         // Badge palette — matches the .badge CSS classes in apache/cgi-bin/current_weather.py, same hex values as the iOS/macOS apps' SeverityBadge; identical in both themes (a badge's color communicates a risk tier, not light/dark chrome).

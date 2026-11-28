@@ -1,0 +1,20 @@
+[windy]
+# Obtain these from https://stations.windy.com after adding your station
+# under My Stations: the Station ID, and the station password Windy
+# generates for it (shown on the station's detail page). The password is
+# sent as an "Authorization: Bearer" header, never in the URL.
+station_id = YOUR_STATION_ID
+station_password = YOUR_STATION_PASSWORD
+
+# Windy's observation-upload endpoint (Stations API v2). This is here
+# mainly so a local test double can override it (see
+# daemons/publishers/windy/README.md).
+host = https://stations.windy.com/api/v2/observation/update
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum allowed value is 10 —
+# publisher.py refuses to start with anything lower. This is just how
+# often a cheap local file read happens; Windy's own limit of one upload
+# per 5 minutes is enforced separately by publisher.py, whatever this is.
+check_interval_seconds = 60

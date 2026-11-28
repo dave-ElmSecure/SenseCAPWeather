@@ -34,6 +34,15 @@ struct DashboardView: View {
     /// fetch succeeds; a failed refresh keeps the previous values rather
     /// than blanking them.
     @State private var dailyExtremes: [String: ValueRange] = [:]
+    /// Air Temperature's and Barometric Pressure's 3-hour trends (raw
+    /// units), keyed by measurement_id — from the same fetch as
+    /// `dailyExtremes`, and kept on failure the same way.
+    @State private var dailyTrends: [String: ValueTrend] = [:]
+    /// The station's SenseCAP health (online, battery), or nil until that
+    /// fetch first succeeds — feeds the warning banner.
+    @State private var stationStatus: StationStatus?
+    /// Tiles switched off on Settings → Tile Order (see TileOrder.swift).
+    @AppStorage(TileOrder.hiddenStorageKey) private var hiddenTilesStorage = ""
     /// The Air Quality tile's 24-hour AQI low/high, or nil if unavailable.
     @State private var airQualityExtremes: ValueRange?
     /// Whether a refresh is currently in flight.
@@ -98,7 +107,22 @@ struct DashboardView: View {
         return TileOrder.ordered(ids, saved: TileOrder.decode(tileOrderStorage))
     }
 
-    /// The dashboard's tiles as Settings → Tile Order rows, in display order.
+    /// The tiles actually drawn: `orderedTileIDs` minus the hidden ones.
+    private var visibleTileIDs: [String] {
+        let hidden = Set(TileOrder.decode(hiddenTilesStorage))
+        return orderedTileIDs.filter { !hidden.contains($0) }
+    }
+
+    /// The Air Temperature tile's feels-like temperature (°C), from the
+    /// latest temperature, humidity, and wind readings — see FeelsLike.swift.
+    private var feelsLikeC: Double? {
+        func value(_ id: String) -> Double? { readings.first { $0.measurementID == id }?.value }
+        guard let air = value("4097") else { return nil }
+        return FeelsLike.temperatureC(airC: air, humidity: value("4098"), windMetersPerSecond: value("4105"))
+    }
+
+    /// The dashboard's tiles as Settings → Tile Order rows, in display order
+    /// (hidden ones included, so they can be switched back on).
     private var tileOrderItems: [TileOrderItem] {
         orderedTileIDs.map { id in
             if id == TileOrder.airQualityTileID {
@@ -125,13 +149,30 @@ struct DashboardView: View {
                             .font(.footnote)
                     }
 
+                    // Re-evaluated every minute, so the "no new readings"
+                    // warning appears on time even between refreshes.
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let warnings = StationHealth.warnings(
+                            latestReading: readings.map(\.time).max(), status: stationStatus, now: context.date)
+                        if !warnings.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                                    Label(StationHealth.message(for: warning, now: context.date),
+                                          systemImage: warning.systemImage)
+                                }
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                        }
+                    }
+
                     if readings.isEmpty && !isLoading && errorMessage == nil {
                         Text("No readings available yet.")
                             .foregroundStyle(.secondary)
                     }
 
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(orderedTileIDs, id: \.self) { id in
+                        ForEach(visibleTileIDs, id: \.self) { id in
                             if id == TileOrder.airQualityTileID {
                                 if let airQualityReading, let devicePosition {
                                     Button {
@@ -145,7 +186,9 @@ struct DashboardView: View {
                                 Button {
                                     selectedTile = .reading(reading)
                                 } label: {
-                                    TileView(reading: reading, extremes: dailyExtremes[reading.measurementID])
+                                    TileView(reading: reading, extremes: dailyExtremes[reading.measurementID],
+                                             trend: dailyTrends[reading.measurementID],
+                                             feelsLikeC: reading.measurementID == "4097" ? feelsLikeC : nil)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -203,8 +246,9 @@ struct DashboardView: View {
     private func refreshAll() async {
         async let weather: () = refreshReadings()
         async let extremes: () = refreshDailyExtremes()
+        async let status: () = refreshStationStatus()
         async let air: () = refreshAirQuality()
-        _ = await (weather, extremes, air)
+        _ = await (weather, extremes, status, air)
     }
 
     /// `refreshReadings()` sets `isLoading = true` before its first `await`,
@@ -246,15 +290,30 @@ struct DashboardView: View {
         }
     }
 
-    /// Fetches every measurement's 24-hour low/high for the tiles. Never
-    /// surfaces an error: the low/high line is supplementary, so on failure
-    /// the tiles keep whatever they last showed (or simply have no line).
+    /// Fetches every measurement's 24-hour low/high and the 3-hour trends
+    /// for the tiles. Never surfaces an error: these lines are
+    /// supplementary, so on failure the tiles keep whatever they last
+    /// showed (or simply have no line).
     private func refreshDailyExtremes() async {
         guard let client else { return }
         do {
-            dailyExtremes = try await client.fetchDailyExtremes()
+            let summary = try await client.fetchDailySummary()
+            dailyExtremes = summary.extremes
+            dailyTrends = summary.trends
         } catch {
             // Cancelled or failed — leave the previous values in place.
+        }
+    }
+
+    /// Fetches the station's SenseCAP health for the warning banner. Never
+    /// surfaces an error of its own: on failure the previous status is kept
+    /// (the readings-based "no new readings" warning still works without it).
+    private func refreshStationStatus() async {
+        guard let client else { return }
+        do {
+            stationStatus = try await client.fetchStationStatus()
+        } catch {
+            // Cancelled or failed — leave the previous status in place.
         }
     }
 

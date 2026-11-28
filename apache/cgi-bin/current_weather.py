@@ -26,6 +26,7 @@ import html
 import json
 import os
 import sys
+import time
 from zoneinfo import ZoneInfo
 
 # Make sibling modules (the `_common`/`_air_quality`/`_device_position`/
@@ -39,7 +40,11 @@ from _forecast import format_day_label, format_hour_label, get_daily_forecast, g
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
 from _unit_preferences import current_units
-from _weather_readings import as_float, fetch_current_readings, fetch_daily_extremes, format_reading, format_time, latest_time
+from _station_status import fetch_station_status, station_warnings, warning_message
+from _weather_readings import (
+    as_float, feels_like_c, fetch_current_readings, fetch_daily_summary, format_reading, format_time, format_trend,
+    latest_time, parse_iso_to_epoch_ms, trend_direction,
+)
 
 # Full HTML document template for the dashboard: page chrome, CSS custom
 # properties (light palette on :root, dark overrides under
@@ -72,6 +77,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     --warning: #fab219;
     --serious: #ec835a;
     --critical: #d03b3b;
+    --warning-ink: #9a5200;
     --overlay: rgba(11,11,11,0.5);
   }}
   @media (prefers-color-scheme: dark) {{
@@ -87,6 +93,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       --axis: #383835;
       --accent: #3987e5;
       --accent-wash: rgba(57,135,229,0.16);
+      --warning-ink: #f09a3e;
       --overlay: rgba(0,0,0,0.6);
     }}
   }}
@@ -108,6 +115,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   }}
   .updated {{ color: var(--ink-secondary); font-size: 0.9em; margin: 0 0 1.5em; }}
   .error {{ color: var(--critical); }}
+  /* Station warnings (no new readings, offline, low battery), under "As of". */
+  .station-warning {{ color: var(--warning-ink); font-size: 0.9em; margin: -1em 0 1.5em; }}
+  .station-warning p {{ margin: 0 0 0.3em; }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }}
   .tile {{
     background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
@@ -126,6 +136,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .tile-sub {{ color: var(--ink-muted); font-size: 0.8em; }}
   /* "↓ low  ↑ high" for the last 24 hours, under a tile's value. */
   .tile-extremes {{ color: var(--ink-secondary); font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  /* The 3-hour trend ("↗ +1.2 hPa in 3h") and "Feels like" lines; they sit
+     tighter to the low/high line than the tile's 12px gap. */
+  .tile-trend, .tile-feels {{ color: var(--ink-secondary); font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -8px; }}
   .badge {{
     display: inline-flex; align-items: center; font-size: 0.78em; font-weight: 600;
     padding: 2px 9px; border-radius: 999px; width: fit-content;
@@ -810,6 +823,51 @@ def render_extremes_line(low, high):
     )
 
 
+# Arrow shown for each trend direction ("rising"/"falling"/"steady") — see
+# `_weather_readings.trend_direction`.
+TREND_ARROWS = {"rising": "\u2197", "falling": "\u2198", "steady": "\u2192"}
+
+
+def render_trend_line(direction, text):
+    """Render a tile's 3-hour trend line, e.g. "↗ +1.2 hPa in 3h".
+
+    Args:
+        direction: "rising", "falling", or "steady".
+        text: the already-formatted change (see `_weather_readings.format_trend`).
+
+    Returns:
+        An HTML `<div class="tile-trend">` string with a spelled-out
+        title/aria-label.
+    """
+    text = html.escape(text)
+    label = f"{direction.capitalize()}, {text}"
+    return (
+        f'<div class="tile-trend" title="{label}" aria-label="{label}">'
+        f"{TREND_ARROWS.get(direction, '')} {text}</div>"
+    )
+
+
+def render_station_warnings(warnings, now_ms, since_text):
+    """Render the station-warning banner.
+
+    Args:
+        warnings: the list from `_station_status.station_warnings`.
+        now_ms: the current epoch ms.
+        since_text: the newest reading's time, formatted for the page (used
+            by the "no new readings" warning).
+
+    Returns:
+        An HTML `<div class="station-warning" role="status">` with one
+        paragraph per warning, or "" when there are none.
+    """
+    if not warnings:
+        return ""
+    lines = "".join(
+        f"<p>&#9888; {html.escape(warning_message(w, now_ms, since_text))}</p>" for w in warnings
+    )
+    return f'<div class="station-warning" role="status">{lines}</div>'
+
+
 def render_tile(r):
     """Render one clickable stat tile for a SenseCAP reading.
 
@@ -819,7 +877,9 @@ def render_tile(r):
             measurement_id, label, unit, value, display, time), plus an
             optional "extremes_display" (low, high) pair of formatted
             strings added by `main()` — when present, a 24-hour low/high
-            line is shown under the value.
+            line is shown under the value — an optional "trend_display"
+            (direction, text) pair for the 3-hour trend line, and an
+            optional "feels_like_display" string for the feels-like line.
 
     Returns:
         An HTML `<div class="tile" ...>` string. Wind Direction
@@ -853,6 +913,12 @@ def render_tile(r):
 
     extremes_display = r.get("extremes_display")
     extremes = render_extremes_line(*extremes_display) if extremes_display else ""
+    trend_display = r.get("trend_display")
+    trend = render_trend_line(*trend_display) if trend_display else ""
+    feels_like_display = r.get("feels_like_display")
+    feels = (
+        f'<div class="tile-feels">Feels like {html.escape(feels_like_display)}</div>' if feels_like_display else ""
+    )
 
     return (
         f'<div class="tile" role="button" tabindex="0" '
@@ -860,7 +926,7 @@ def render_tile(r):
         f'<div class="tile-icon">{icon}</div>'
         f'<div class="tile-label">{label}</div>'
         f'<div class="tile-value">{value}</div>'
-        f"{extremes}{extra}{sub}"
+        f"{extremes}{trend}{feels}{extra}{sub}"
         "</div>"
     )
 
@@ -1187,7 +1253,8 @@ def render_units_row(units):
 
 
 def render_page(
-    readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None, units=None
+    readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None, units=None,
+    warnings_html="",
 ):
     """Render the full HTML dashboard page.
 
@@ -1216,6 +1283,9 @@ def render_page(
             when omitted (every real caller passes it explicitly; the
             default only matters for callers — e.g. tests — that don't care
             about the picker's exact contents).
+        warnings_html: pre-rendered station-warning banner from
+            `render_station_warnings`, shown under the "As of" line.
+            Defaults to "".
 
     Returns:
         A complete HTML document as a string, ready to hand to
@@ -1232,6 +1302,7 @@ def render_page(
         latest = latest_time(readings)
         if latest:
             parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
+        parts.append(warnings_html)
         parts.append('<div class="grid">')
         parts.extend(render_tile(r) for r in readings)
         parts.append(air_quality_html)
@@ -1254,18 +1325,42 @@ def render_page(
     )
 
 
-def add_extremes_display(readings, config, device_eui, units):
-    """Attach each reading's formatted 24-hour low/high, for `render_tile`.
+def add_feels_like_display(readings, units):
+    """Attach the Air Temperature reading's formatted feels-like temperature.
 
-    Best-effort: if `fetch_daily_extremes` fails for any reason the
-    readings are left untouched and the tiles simply have no low/high
-    line — it's supplementary, not worth failing or flagging the page for.
+    Args:
+        readings: list of reading dicts from `fetch_current_readings`;
+            modified in place — the "4097" reading gets a
+            "feels_like_display" string (e.g. "28.4 °F") when wind chill or
+            heat index applies (see `_weather_readings.feels_like_c`).
+        units: dict of category -> chosen unit string.
+
+    Returns:
+        None.
+    """
+    values = {r["measurement_id"]: as_float(r.get("value")) for r in readings}
+    feels = feels_like_c(values.get("4097"), values.get("4098"), values.get("4105"))
+    if feels is None:
+        return
+    for r in readings:
+        if r["measurement_id"] == "4097":
+            r["feels_like_display"] = format_reading("4097", feels, r["unit"], units)
+
+
+def add_daily_summary_display(readings, config, device_eui, units):
+    """Attach each reading's formatted 24-hour low/high and 3-hour trend, for `render_tile`.
+
+    Best-effort: if `fetch_daily_summary` fails for any reason the
+    readings are left untouched and the tiles simply have no low/high or
+    trend line — they're supplementary, not worth failing the page for.
 
     Args:
         readings: list of reading dicts from `fetch_current_readings`;
             modified in place — each one with a range gets an
             "extremes_display" (low, high) pair, formatted exactly like
-            its own "display" value (unit conversion, rain's one decimal).
+            its own "display" value (unit conversion, rain's one decimal),
+            and each one with a trend a "trend_display" (direction, text)
+            pair.
         config: dict of settings loaded from config.ini.
         device_eui: the SenseCAP device EUI the readings are for.
         units: dict of category -> chosen unit string (see
@@ -1275,15 +1370,47 @@ def add_extremes_display(readings, config, device_eui, units):
         None.
     """
     try:
-        extremes = fetch_daily_extremes(config, device_eui)
+        summary = fetch_daily_summary(config, device_eui)
     except Exception:
         return
+    extremes, trends = summary.get("extremes", {}), summary.get("trends", {})
     for r in readings:
         low_high = extremes.get(r["measurement_id"])
         if low_high:
             r["extremes_display"] = tuple(
                 format_reading(r["measurement_id"], value, r["unit"], units) for value in low_high
             )
+        trend = trends.get(r["measurement_id"])
+        if trend:
+            r["trend_display"] = (
+                trend_direction(r["measurement_id"], trend),
+                format_trend(r["measurement_id"], trend, r["unit"], units),
+            )
+
+
+def build_warnings_html(readings, config, device_eui, tz_name, now_ms=None):
+    """The station-warning banner for the page, best-effort.
+
+    Args:
+        readings: the page's reading dicts (for the newest reading time).
+        config: dict of settings loaded from config.ini.
+        device_eui: the station's device EUI.
+        tz_name: IANA timezone for the "since" time.
+        now_ms: the current epoch ms; defaults to now.
+
+    Returns:
+        `render_station_warnings`' HTML. A failed status fetch just means no
+        offline/battery warnings; the staleness check needs only the readings.
+    """
+    if now_ms is None:
+        now_ms = round(time.time() * 1000)
+    try:
+        status = fetch_station_status(device_eui, config)
+    except Exception:
+        status = None
+    latest = latest_time(readings)
+    warnings = station_warnings(parse_iso_to_epoch_ms(latest), status, now_ms)
+    return render_station_warnings(warnings, now_ms, format_time(latest, tz_name))
 
 
 def main():
@@ -1317,8 +1444,11 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui, units)
+        warnings_html = ""
         if not error:
-            add_extremes_display(readings, config, device_eui, units)
+            add_daily_summary_display(readings, config, device_eui, units)
+            add_feels_like_display(readings, units)
+            warnings_html = build_warnings_html(readings, config, device_eui, tz_name)
 
         lat = lon = None
         position_error = None
@@ -1341,7 +1471,7 @@ def main():
             status,
             render_page(
                 readings, tz_name, device_eui, forecast_html, air_quality_html,
-                error=error, device_name=device_name, units=units,
+                error=error, device_name=device_name, units=units, warnings_html=warnings_html,
             ),
         )
     except common.ApiError as exc:
