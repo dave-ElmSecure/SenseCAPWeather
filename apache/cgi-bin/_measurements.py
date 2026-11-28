@@ -39,8 +39,8 @@ MEASUREMENT_LABELS = {
 # Preferred display order for the common weather readings; anything not
 # listed here sorts after these, by measurement_id.
 _PRIORITY = [
-    "4097", "4098", "4101", "4105", "4104", "4191",
-    "4113", "4213", "4099", "4190", "4100", "4202",
+    "4097", "4113", "4105", "4213", "4191", "4098",
+    "4101", "4104", "4099", "4190", "4100", "4202",
 ]
 # Maps each measurement_id in `_PRIORITY` to its rank (0 = first), used by
 # `sort_key` below. Built once at import time rather than searching

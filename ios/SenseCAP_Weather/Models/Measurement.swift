@@ -44,8 +44,8 @@ enum MeasurementInfo {
 
     /// Preferred tile order; anything unlisted sorts after these, by measurement_id.
     private static let priority: [String] = [
-        "4097", "4098", "4101", "4105", "4104", "4191",
-        "4113", "4213", "4099", "4190", "4100", "4202",
+        "4097", "4113", "4105", "4213", "4191", "4098",
+        "4101", "4104", "4099", "4190", "4100", "4202",
     ]
 
     /// Sort key placing readings in the app's preferred display order.
