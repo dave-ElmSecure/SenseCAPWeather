@@ -14,6 +14,10 @@
 // scale/offset, so the normalized curve's shape is identical regardless
 // of display unit). No X-axis (time) scale is shown, by design.
 //
+// The header's "-"/"+" buttons zoom the time axis (up to 32x, i.e. ~45
+// minutes on screen); while zoomed the chart scrolls sideways by touch
+// drag, and the Min/Max label above it covers only the stretch in view.
+//
 // This screen does no fetching/sampling of its own — history is kept
 // continuously up to date in the background, either by
 // net/history_cache.h's history_cache_refresh() (a real SenseCAP/Air
