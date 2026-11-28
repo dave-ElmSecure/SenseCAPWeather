@@ -11,6 +11,32 @@ namespace SenseCAP_Weather.Models;
 public sealed record Reading(string MeasurementID, string Label, string Unit, double Value, DateTimeOffset Time);
 
 /// <summary>
+/// The lowest and highest value one measurement reached over a window (the
+/// dashboard tiles' "last 24 hours" low/high line), in the same raw unit as
+/// the readings it was computed from — converted for display at render time,
+/// like <see cref="Reading.Value"/>. Mirrors ValueRange in Models/Reading.swift.
+/// </summary>
+/// <param name="Min">The lowest value in the window; any finite double, &lt;= <paramref name="Max"/>.</param>
+/// <param name="Max">The highest value in the window; any finite double, &gt;= <paramref name="Min"/>.</param>
+public sealed record ValueRange(double Min, double Max)
+{
+    /// <summary>The range of <paramref name="values"/>, or null if it's empty.</summary>
+    /// <param name="values">Any sequence of finite doubles, in any order.</param>
+    /// <returns>A <see cref="ValueRange"/> spanning <paramref name="values"/>, or null when there are none.</returns>
+    public static ValueRange? Of(IEnumerable<double> values)
+    {
+        var low = double.PositiveInfinity;
+        var high = double.NegativeInfinity;
+        foreach (var value in values)
+        {
+            low = Math.Min(low, value);
+            high = Math.Max(high, value);
+        }
+        return low <= high ? new ValueRange(low, high) : null;
+    }
+}
+
+/// <summary>
 /// One point on a history chart, in SenseCAP's own raw unit — converted to
 /// the user's currently-selected display unit at render time (see
 /// Views/HistoryChartWindow.xaml.cs), rather than baked in at fetch time, so

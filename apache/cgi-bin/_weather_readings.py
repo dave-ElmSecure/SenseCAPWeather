@@ -763,6 +763,144 @@ _RAIN_LAST_24H_CACHE_ENDPOINT = "rain_last_24h"
 _RAIN_LAST_24H_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
 
 
+# --- 24-hour low/high for the dashboard tiles (current_weather.py). ---
+
+# Measurement IDs left out of `extremes_from_list_payload()`'s shared
+# all-measurements pass: Wind Direction ("4104") is a compass bearing, so a
+# numeric min/max (e.g. 3° and 358° for a steady northerly) is meaningless
+# and its tile shows no low/high line at all; Rain Accumulation is computed
+# separately in `fetch_daily_extremes()` from the trailing-24h series its
+# tile and chart show, not SenseCAP's raw since-reset counter. Mirrors the
+# native apps' extremesExcludedMeasurementIDs.
+DAILY_EXTREMES_EXCLUDED_IDS = frozenset({"4104", RAIN_ACCUMULATION_MEASUREMENT_ID})
+
+# Record cap for `fetch_daily_extremes()`'s single all-measurements
+# request. SenseCAP applies `limit` to the *total* across every
+# measurement (verified: limit=600 over 10 measurements returned only ~5
+# hours of each), and a station reports about every 5 minutes (288
+# readings per measurement per day), so 4000 covers 24 hours for up to 13
+# measurements.
+DAILY_EXTREMES_LIMIT = 4000
+
+# Span the tiles' low/high line covers, in milliseconds: 24 hours.
+DAILY_EXTREMES_SPAN_MS = 24 * 3600 * 1000
+
+# _cache.py "endpoint" key and freshness window for `fetch_daily_extremes()`'s
+# cached result. Cached for the same 5 minutes as "latest telemetry" (the
+# cadence SenseCAP refreshes at), so a page view doesn't re-fetch ~3,000
+# history records every time.
+_DAILY_EXTREMES_CACHE_ENDPOINT = "daily_extremes"
+_DAILY_EXTREMES_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
+
+
+def extremes_from_list_payload(payload):
+    """Each measurement's (min, max) from an all-measurements list_telemetry_data response.
+
+    Args:
+        payload: the parsed JSON response of a `list_telemetry_data`
+            request made *without* `measurement_id`. Shape:
+            data.list = [ [[channel, measurement_id], ...],
+                          [[[value, iso_time], ...], ...] ] — one
+            values-array per metadata entry, aligned by index. Anything
+            not of that shape yields {} rather than raising.
+
+    Returns:
+        dict of measurement_id (str) -> [min, max] in SenseCAP's raw unit,
+        skipping DAILY_EXTREMES_EXCLUDED_IDS and series with no numeric
+        values; two channels reporting the same measurement_id are merged.
+    """
+    data = payload.get("data") if isinstance(payload, dict) else None
+    raw_list = data.get("list") if isinstance(data, dict) else None
+    if not isinstance(raw_list, list) or len(raw_list) < 2:
+        return {}
+    metadata, series_lists = raw_list[0], raw_list[1]
+    if not isinstance(metadata, list) or not isinstance(series_lists, list):
+        return {}
+
+    extremes = {}
+    for meta, series in zip(metadata, series_lists):
+        if not isinstance(meta, list) or len(meta) < 2 or not isinstance(series, list):
+            continue
+        measurement_id = str(meta[1])
+        if measurement_id in DAILY_EXTREMES_EXCLUDED_IDS:
+            continue
+        for entry in series:
+            value = as_float(entry[0]) if isinstance(entry, list) and entry else None
+            if value is None:
+                continue
+            low_high = extremes.get(measurement_id)
+            if low_high is None:
+                extremes[measurement_id] = [value, value]
+            else:
+                low_high[0] = min(low_high[0], value)
+                low_high[1] = max(low_high[1], value)
+    return extremes
+
+
+def fetch_daily_extremes(config, device_eui):
+    """Each measurement's lowest/highest value over the last 24 hours, for the tiles.
+
+    One `list_telemetry_data` request with no `measurement_id` returns every
+    measurement's history at once (see `extremes_from_list_payload`). Rain
+    Accumulation's range instead comes from its trailing-24h totals (the
+    series its tile and chart show), which needs its own fetch with 24
+    hours of lead-in; if only that second fetch fails, every other range is
+    still returned. The result is cached on disk for
+    `_DAILY_EXTREMES_CACHE_MS`, in raw units, so a unit-picker change
+    re-formats it without a re-fetch.
+
+    Args:
+        config: dict of settings loaded from config.ini, forwarded to
+            `common.fetch_sensecap`.
+        device_eui: the SenseCAP device EUI to fetch for.
+
+    Returns:
+        dict of measurement_id (str) -> [min, max] in SenseCAP's raw unit.
+        Measurements with no readings in the window, or in
+        DAILY_EXTREMES_EXCLUDED_IDS (other than Rain's separately computed
+        range), have no entry.
+
+    Raises:
+        common.ApiError: if the all-measurements request fails (non-200,
+            or a SenseCAP application-level error) — left to the caller
+            (`current_weather.py`), which just omits the low/high lines.
+    """
+    query = {"device_eui": device_eui}
+    cached = cache.read(_DAILY_EXTREMES_CACHE_ENDPOINT, query)
+    if cached is not None:
+        _, body = cached
+        return json.loads(body)
+
+    now_ms = round(time.time() * 1000)
+    start_ms = now_ms - DAILY_EXTREMES_SPAN_MS
+    status, body = common.fetch_sensecap(
+        "list_telemetry_data",
+        {"device_eui": device_eui, "time_start": start_ms, "time_end": now_ms, "limit": DAILY_EXTREMES_LIMIT},
+        config,
+    )
+    if status != 200:
+        raise common.ApiError(status, f"SenseCAP returned HTTP {status}")
+    payload = json.loads(body)
+    if str(payload.get("code")) != "0":
+        raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+    extremes = extremes_from_list_payload(payload)
+
+    try:
+        history = fetch_history(
+            config, device_eui, RAIN_ACCUMULATION_MEASUREMENT_ID, "24h", {}, lead_in_ms=RAIN_TRAILING_WINDOW_MS
+        )
+        totals = [total for _, total in rain_trailing_totals(history, display_start_ms=start_ms)["points"]]
+        if totals:
+            extremes[RAIN_ACCUMULATION_MEASUREMENT_ID] = [min(totals), max(totals)]
+    except Exception:
+        pass  # Rain's range is optional — the other tiles still get theirs.
+
+    cache.write(
+        _DAILY_EXTREMES_CACHE_ENDPOINT, query, 200, json.dumps(extremes).encode("utf-8"), now_ms, _DAILY_EXTREMES_CACHE_MS
+    )
+    return extremes
+
+
 def _rain_last_24h_mm(config, device_eui, units):
     """Returns the rolling 24-hour rain total for `device_eui`, in mm.
 

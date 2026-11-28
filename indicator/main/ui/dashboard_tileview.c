@@ -66,6 +66,27 @@ static air_quality_reading_t s_cached_air_quality;
 // has_air_quality == true.
 static bool s_cached_has_air_quality = false;
 
+// Every tile card the last rebuild_tiles() created (SenseCAP readings, Air
+// Quality, onboard sensors), so dashboard_tileview_refresh_extremes() can
+// update their low/high lines without rebuilding the grid. Capacity:
+// every cached reading + Air Quality + the 4 onboard tiles. Cleared and
+// refilled by rebuild_tiles(); s_tile_card_count is in
+// [0, MAX_TILE_CARDS].
+#define MAX_TILE_CARDS (MAX_CACHED_READINGS + 1 + 4)
+static lv_obj_t *s_tile_cards[MAX_TILE_CARDS];
+static size_t s_tile_card_count = 0;
+
+// Records a just-created tile card in s_tile_cards (silently ignored if
+// somehow full — it would only miss a low/high refresh, never crash).
+// card: the tile card; must not be NULL.
+// Returns: nothing (void).
+static void track_tile_card(lv_obj_t *card)
+{
+    if (s_tile_card_count < MAX_TILE_CARDS) {
+        s_tile_cards[s_tile_card_count++] = card;
+    }
+}
+
 // Interval, in milliseconds, between refreshes of the floating date/time
 // label's text. Meaning/range: the label shows minute resolution (no
 // seconds — see update_datetime_label()'s doc comment), so anything
@@ -266,6 +287,7 @@ static void place_in_grid(lv_obj_t *card, int slot)
 static void rebuild_tiles(void)
 {
     lv_obj_clean(s_tileview);
+    s_tile_card_count = 0; // the cards it listed were just deleted
 
     // Sort indices by tile display order (measurement_priority_rank) —
     // insertion sort is plenty for the handful of channels a real device
@@ -304,6 +326,7 @@ static void rebuild_tiles(void)
         }
         lv_obj_t *card = tile_create(page, &s_cached_readings[order[i]]);
         lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
+        track_tile_card(card);
         place_in_grid(card, slot_in_page);
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
     }
@@ -314,6 +337,7 @@ static void rebuild_tiles(void)
         }
         lv_obj_t *card = tile_create_air_quality(page, &s_cached_air_quality);
         lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
+        track_tile_card(card);
         place_in_grid(card, slot_in_page);
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
     }
@@ -358,6 +382,7 @@ static void rebuild_tiles(void)
         }
         lv_obj_t *card = tile_create_onboard_sensor(page, onboard_kinds[i], onboard_values[i], onboard_valid[i]);
         lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
+        track_tile_card(card);
         place_in_grid(card, slot_in_page);
         s_onboard_tiles[onboard_kinds[i]] = card;
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
@@ -435,6 +460,15 @@ void dashboard_tileview_update(const sensecap_reading_t *readings, size_t readin
     }
 
     rebuild_tiles();
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+void dashboard_tileview_refresh_extremes(void)
+{
+    for (size_t i = 0; i < s_tile_card_count; i++) {
+        tile_refresh_extremes(s_tile_cards[i]);
+    }
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value

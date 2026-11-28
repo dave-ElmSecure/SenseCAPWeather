@@ -141,3 +141,16 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 // one of the "indoor_..." sentinels above. Owned by the tile's own
 // internal state; valid only until the tile itself is deleted.
 const char *tile_measurement_id(lv_obj_t *tile);
+
+// Re-reads this tile's 24-hour low/high from the right history source
+// (sensor/onboard_sensor_history.h for an onboard tile, otherwise
+// net/history_cache.h — the same data its chart plots) and redraws the
+// low/high line under its value; clears the line if there's no cached
+// history yet, and always for Wind Direction ("4104"), whose numeric
+// min/max is meaningless. Called by every tile_update*() function, and by
+// dashboard_tileview_refresh_extremes() right after each history refresh.
+// tile: a card returned by one of the tile_create*() functions; must not
+// be NULL. Must be called from the LVGL task (or with display_lvgl_lock()
+// held).
+// Returns: nothing (void).
+void tile_refresh_extremes(lv_obj_t *tile);

@@ -113,5 +113,15 @@ void onboard_sensor_history_sample(void);
 // cached yet — 0 cached points is not an error, same as
 // history_cache_get()'s own "fetched, but nothing to show yet" case);
 // false if measurement_id isn't one of the four this module tracks.
+// Looks up the lowest and highest value in one onboard series' rolling
+// 24-hour history — the onboard tiles' 24-hour low/high — without copying
+// the points out (computed under this module's own lock).
+// measurement_id: one of the four "indoor_..." sentinel ids; must not be
+// NULL. Any other id just returns false.
+// out_min / out_max: set to the series' minimum/maximum (raw unit) on a
+// true return; left untouched otherwise; must not be NULL.
+// Returns: true if the series exists and holds at least one point.
+bool onboard_sensor_history_get_range(const char *measurement_id, double *out_min, double *out_max);
+
 bool onboard_sensor_history_get(const char *measurement_id, sensecap_history_point_t *out_points, size_t max_points,
                                  size_t *out_count);

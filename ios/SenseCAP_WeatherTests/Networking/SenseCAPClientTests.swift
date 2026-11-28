@@ -256,4 +256,42 @@ final class SenseCAPClientTests: XCTestCase {
         let points = try await client.fetchHistory(measurementID: "4097", range: .day)
         XCTAssertTrue(points.isEmpty)
     }
+
+    /// An all-measurements list_telemetry_data response must yield each
+    /// measurement's min/max, merging a measurement reported on two
+    /// channels, and skipping Wind Direction (meaningless as a range) and
+    /// Rain Accumulation (computed separately from trailing totals).
+    func testParseExtremesComputesPerMeasurementRanges() throws {
+        let body = """
+        {"code": "0", "data": {"list": [
+            [[1, "4097"], [1, "4104"], [1, "4213"], [1, "4101"], [2, "4097"]],
+            [
+                [[20.5, "2024-01-01T00:00:00.000Z"], [18.0, "2024-01-01T00:05:00.000Z"], [22.0, "2024-01-01T00:10:00.000Z"]],
+                [[3, "2024-01-01T00:00:00.000Z"], [358, "2024-01-01T00:05:00.000Z"]],
+                [[100, "2024-01-01T00:00:00.000Z"], [105, "2024-01-01T00:05:00.000Z"]],
+                [[101325, "2024-01-01T00:00:00.000Z"]],
+                [[25.0, "2024-01-01T00:00:00.000Z"]]
+            ]
+        ]}}
+        """.data(using: .utf8)!
+
+        let extremes = try SenseCAPClient.parseExtremes(from: body)
+        XCTAssertEqual(extremes["4097"], ValueRange(min: 18.0, max: 25.0))
+        XCTAssertEqual(extremes["4101"], ValueRange(min: 101325, max: 101325))
+        XCTAssertNil(extremes["4104"])
+        XCTAssertNil(extremes["4213"])
+        XCTAssertEqual(extremes.count, 2)
+    }
+
+    /// A non-"0" SenseCAP code must surface as an API error, not an empty result.
+    func testParseExtremesApiErrorThrows() {
+        let body = #"{"code": "11", "msg": "bad key"}"#.data(using: .utf8)!
+        XCTAssertThrowsError(try SenseCAPClient.parseExtremes(from: body))
+    }
+
+    /// ValueRange(of:) must be nil for no values, else the true min/max.
+    func testValueRangeOfValues() {
+        XCTAssertNil(ValueRange(of: [Double]()))
+        XCTAssertEqual(ValueRange(of: [3.0, -1.5, 7.25]), ValueRange(min: -1.5, max: 7.25))
+    }
 }

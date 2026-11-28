@@ -263,4 +263,45 @@ public sealed class SenseCAPClientTests
         var points = await _client.FetchHistoryAsync("4097", HistoryRange.Day);
         Assert.AreEqual(0, points.Count);
     }
+
+    /// <summary>An all-measurements list_telemetry_data response must yield each measurement's min/max, merging a measurement reported on two channels, and skipping Wind Direction and Rain Accumulation (computed separately). Mirrors the iOS testParseExtremesComputesPerMeasurementRanges.</summary>
+    [TestMethod]
+    public void ParseExtremesComputesPerMeasurementRanges()
+    {
+        var body = System.Text.Encoding.UTF8.GetBytes("""
+        {"code": "0", "data": {"list": [
+            [[1, "4097"], [1, "4104"], [1, "4213"], [1, "4101"], [2, "4097"]],
+            [
+                [[20.5, "2024-01-01T00:00:00.000Z"], [18.0, "2024-01-01T00:05:00.000Z"], [22.0, "2024-01-01T00:10:00.000Z"]],
+                [[3, "2024-01-01T00:00:00.000Z"], [358, "2024-01-01T00:05:00.000Z"]],
+                [[100, "2024-01-01T00:00:00.000Z"], [105, "2024-01-01T00:05:00.000Z"]],
+                [[101325, "2024-01-01T00:00:00.000Z"]],
+                [[25.0, "2024-01-01T00:00:00.000Z"]]
+            ]
+        ]}}
+        """);
+
+        var extremes = SenseCAPClient.ParseExtremes(body);
+        Assert.AreEqual(new ValueRange(18.0, 25.0), extremes["4097"]);
+        Assert.AreEqual(new ValueRange(101325, 101325), extremes["4101"]);
+        Assert.IsFalse(extremes.ContainsKey("4104"));
+        Assert.IsFalse(extremes.ContainsKey("4213"));
+        Assert.AreEqual(2, extremes.Count);
+    }
+
+    /// <summary>A non-"0" SenseCAP code must surface as an API error, not an empty result.</summary>
+    [TestMethod]
+    public void ParseExtremesApiErrorThrows()
+    {
+        var body = System.Text.Encoding.UTF8.GetBytes("""{"code": "11", "msg": "bad key"}""");
+        Assert.ThrowsException<SenseCAPException>(() => SenseCAPClient.ParseExtremes(body));
+    }
+
+    /// <summary>ValueRange.Of must be null for no values, else the true min/max.</summary>
+    [TestMethod]
+    public void ValueRangeOfValues()
+    {
+        Assert.IsNull(ValueRange.Of([]));
+        Assert.AreEqual(new ValueRange(-1.5, 7.25), ValueRange.Of([3.0, -1.5, 7.25]));
+    }
 }

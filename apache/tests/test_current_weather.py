@@ -52,6 +52,22 @@ class RenderTileTests(unittest.TestCase):
         self.assertNotIn("tile-sub", html)
         self.assertNotIn("badge", html)
 
+    def test_extremes_display_renders_low_high_line(self):
+        """A reading carrying "extremes_display" must render its escaped 24-hour low/high line."""
+        reading = {
+            "measurement_id": "4097", "label": "Air Temperature", "value": 20, "display": "68 °F",
+            "extremes_display": ("61.2 °F", "<75 °F>"),
+        }
+        html = endpoint.render_tile(reading)
+        self.assertIn('class="tile-extremes"', html)
+        self.assertIn("&darr; 61.2 °F", html)
+        self.assertIn("&uarr; &lt;75 °F&gt;", html)
+
+    def test_no_extremes_display_omits_line(self):
+        """A reading without "extremes_display" (e.g. Wind Direction, or a failed fetch) must have no low/high line."""
+        reading = {"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %"}
+        self.assertNotIn("tile-extremes", endpoint.render_tile(reading))
+
     def test_label_and_value_are_escaped(self):
         """A reading's label/display containing HTML-significant characters must be escaped in the output."""
         reading = {"measurement_id": "9999", "label": "<x>", "value": 1, "display": "<y>"}
@@ -73,18 +89,56 @@ class RenderAirQualityTileTests(unittest.TestCase):
             self.assertEqual(endpoint.render_air_quality_tile(1.0, 2.0), "")
 
     def test_successful_fetch_renders_tile_with_badge(self):
-        """A successful fetch must render the tile with its severity badge and PM2.5 sub-line."""
-        with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": 5.5, "pm10": 10}):
+        """A successful fetch must render the tile with its severity badge, PM2.5 sub-line, and 24-hour AQI low/high."""
+        history = {"label": "Air Quality", "unit": "AQI", "points": [[1, 30.4], [2, 47.6], [3, 42]]}
+        with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": 5.5, "pm10": 10}), \
+             mock.patch.object(endpoint, "get_air_quality_history", return_value=history):
             html = endpoint.render_air_quality_tile(1.0, 2.0)
         self.assertIn("Air Quality", html)
         self.assertIn('badge good', html)
         self.assertIn("PM2.5 5.5", html)
+        self.assertIn("&darr; 30", html)
+        self.assertIn("&uarr; 48", html)
+
+    def test_history_failure_still_renders_tile_without_extremes(self):
+        """A failed 24-hour history fetch must keep the tile, just without its low/high line."""
+        with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": 5.5, "pm10": 10}), \
+             mock.patch.object(endpoint, "get_air_quality_history", side_effect=RuntimeError("down")):
+            html = endpoint.render_air_quality_tile(1.0, 2.0)
+        self.assertIn("Air Quality", html)
+        self.assertNotIn("tile-extremes", html)
 
     def test_missing_pm25_omits_sub_line(self):
         """A response with no PM2.5 value must omit the sub-line entirely."""
-        with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": None, "pm10": None}):
+        with mock.patch.object(endpoint, "get_air_quality", return_value={"aqi": 42, "pm2_5": None, "pm10": None}), \
+             mock.patch.object(endpoint, "get_air_quality_history", side_effect=RuntimeError("down")):
             html = endpoint.render_air_quality_tile(1.0, 2.0)
         self.assertNotIn("tile-sub", html)
+
+
+class AddExtremesDisplayTests(unittest.TestCase):
+    """Unit tests for current_weather.add_extremes_display()."""
+
+    def test_formats_ranges_like_the_tile_value(self):
+        """Each reading with a range must get a (low, high) pair formatted in the chosen units; others are left alone."""
+        readings = [
+            {"measurement_id": "4097", "unit": "°C"},
+            {"measurement_id": "4113", "unit": "mm/hour"},
+            {"measurement_id": "4104", "unit": "°"},
+        ]
+        extremes = {"4097": [0.0, 100.0], "4113": [0.0, 1.524]}
+        with mock.patch.object(endpoint, "fetch_daily_extremes", return_value=extremes):
+            endpoint.add_extremes_display(readings, {}, "EUI", DEFAULT_UNITS)
+        self.assertEqual(readings[0]["extremes_display"], ("32 °F", "212 °F"))
+        self.assertEqual(readings[1]["extremes_display"], ("0.0 mm/hour", "1.5 mm/hour"))
+        self.assertNotIn("extremes_display", readings[2])
+
+    def test_fetch_failure_leaves_readings_untouched(self):
+        """A failed fetch must not raise, and must add no low/high to any reading."""
+        readings = [{"measurement_id": "4097", "unit": "°C"}]
+        with mock.patch.object(endpoint, "fetch_daily_extremes", side_effect=common.ApiError(502, "down")):
+            endpoint.add_extremes_display(readings, {}, "EUI", DEFAULT_UNITS)
+        self.assertNotIn("extremes_display", readings[0])
 
 
 class RenderHourCardTests(unittest.TestCase):
@@ -318,6 +372,7 @@ class MainTests(unittest.TestCase):
              mock.patch("urllib.request.urlopen", return_value=testutil.fake_urlopen(200, body)), \
              mock.patch.object(endpoint, "get_device_position", return_value=(1.0, 2.0)), \
              mock.patch.object(endpoint, "get_device_name", return_value="Backyard"), \
+             mock.patch.object(endpoint, "fetch_daily_extremes", return_value={"4097": [18.5, 22.0]}), \
              mock.patch.object(endpoint, "render_forecast_section", return_value="<div>FC</div>"), \
              mock.patch.object(endpoint, "render_air_quality_tile", return_value="<div>AQ</div>"), \
              mock.patch.dict(os.environ, {"QUERY_STRING": "device_eui=X"}):
@@ -326,6 +381,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(status_line, "Status: 200 OK")
         self.assertEqual(headers["Content-Type"], "text/html; charset=utf-8")
         self.assertIn(b"Backyard", response_body)
+        self.assertIn("&darr; 65.3 °F".encode("utf-8"), response_body)
         self.assertIn(b"<div>FC</div>", response_body)
         self.assertIn(b"<div>AQ</div>", response_body)
 
@@ -340,6 +396,7 @@ class MainTests(unittest.TestCase):
              mock.patch("urllib.request.urlopen", return_value=testutil.fake_urlopen(200, body)), \
              mock.patch.object(endpoint, "get_device_position", side_effect=common.ApiError(502, "no position")), \
              mock.patch.object(endpoint, "get_device_name", return_value=None), \
+             mock.patch.object(endpoint, "fetch_daily_extremes", side_effect=common.ApiError(502, "down")), \
              mock.patch.dict(os.environ, {"QUERY_STRING": "device_eui=X"}):
             raw = testutil.run_capturing_stdout(endpoint.main)
         status_line, _, response_body = testutil.split_response(raw)

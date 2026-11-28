@@ -35,6 +35,9 @@ public partial class DashboardView : UserControl
         _autoRefreshTimer.Start();
     }
 
+    /// <summary>Each measurement's 24-hour low/high (raw units), keyed by measurement_id, for the tiles' low/high line. Empty until the first fetch succeeds; a failed refresh keeps the previous values rather than blanking them.</summary>
+    private IReadOnlyDictionary<string, ValueRange> _dailyExtremes = new Dictionary<string, ValueRange>();
+
     private SenseCAPClient? Client => App.CredentialsStore.Current is { } credentials ? new SenseCAPClient(credentials) : null;
 
     private async Task RefreshAllAsync()
@@ -54,8 +57,9 @@ public partial class DashboardView : UserControl
         try
         {
             var readingsTask = RefreshReadingsAsync(cts.Token);
+            var extremesTask = RefreshDailyExtremesAsync(cts.Token);
             var airQualityTask = RefreshAirQualityAsync(cts.Token);
-            await Task.WhenAll(readingsTask, airQualityTask);
+            await Task.WhenAll(readingsTask, extremesTask, airQualityTask);
         }
         finally
         {
@@ -109,6 +113,32 @@ public partial class DashboardView : UserControl
         }
     }
 
+    /// <summary>Fetches every measurement's 24-hour low/high and applies it to the tiles already on screen (RenderReadings applies it to tiles built later). Never surfaces an error: the line is supplementary, so on failure the tiles keep whatever they last showed. Mirrors DashboardView.swift's <c>refreshDailyExtremes()</c>.</summary>
+    private async Task RefreshDailyExtremesAsync(CancellationToken cancellationToken)
+    {
+        if (Client is not { } client)
+        {
+            return;
+        }
+        try
+        {
+            var extremes = await client.FetchDailyExtremesAsync(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            _dailyExtremes = extremes;
+            foreach (var tile in TilesPanel.Children.OfType<TileControl>())
+            {
+                tile.SetExtremes(tile.MeasurementID is { } id ? _dailyExtremes.GetValueOrDefault(id) : null);
+            }
+        }
+        catch
+        {
+            // Cancelled or failed — leave the previous values in place.
+        }
+    }
+
     /// <summary>Never surfaces an error to the UI — mirrors render_air_quality_tile() on the web (no tile at all on any failure, including no position on file for this device). A single missing tile is low-friction enough not to need its own error banner on top of the SenseCAP one.</summary>
     private async Task RefreshAirQualityAsync(CancellationToken cancellationToken)
     {
@@ -136,6 +166,25 @@ public partial class DashboardView : UserControl
             }
             _devicePosition = info.Position;
             AddAirQualityTile(reading);
+
+            // The 24-hour low/high line is optional — a failed history
+            // fetch just leaves it off rather than dropping the tile.
+            try
+            {
+                var history = await _airQualityClient.FetchHistoryAsync(info.Position.Latitude, info.Position.Longitude, HistoryRange.Day, cancellationToken);
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    TilesPanel.Children.OfType<AirQualityTileControl>().FirstOrDefault()?.SetExtremes(ValueRange.Of(history.Select(point => point.Value)));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // No low/high line this cycle.
+            }
         }
         catch (OperationCanceledException)
         {
@@ -164,6 +213,7 @@ public partial class DashboardView : UserControl
         {
             var tile = new TileControl { Margin = new Thickness(6), Width = 170 };
             tile.SetReading(reading);
+            tile.SetExtremes(_dailyExtremes.GetValueOrDefault(reading.MeasurementID));
             tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForSenseCAP(reading.MeasurementID), reading.Label);
             TilesPanel.Children.Add(tile);
         }

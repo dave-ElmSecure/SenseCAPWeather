@@ -363,6 +363,136 @@ public sealed class SenseCAPClient
         return points;
     }
 
+    /// <summary>Measurement IDs the dashboard's 24-hour low/high line is never computed for in the shared all-measurements pass: Wind Direction ("4104") is a compass bearing, so a numeric min/max (e.g. 3° and 358° for a steady northerly) is meaningless; Rain Accumulation ("4213") is computed separately in <see cref="FetchDailyExtremesAsync"/> from the trailing-24h series its tile and chart show, not SenseCAP's raw since-reset counter. Mirrors SenseCAPClient.swift's <c>extremesExcludedMeasurementIDs</c>.</summary>
+    public static readonly IReadOnlySet<string> ExtremesExcludedMeasurementIDs = new HashSet<string> { "4104", RainAccumulation.MeasurementID };
+
+    /// <summary>Record cap for <see cref="FetchDailyExtremesAsync"/>'s single all-measurements request. SenseCAP applies <c>limit</c> to the total across every measurement (verified: limit=600 over 10 measurements returned only ~5 hours of each), and a station reports about every 5 minutes (288 readings per measurement per day), so 4,000 covers 24 hours for up to 13 measurements.</summary>
+    public const int DailyExtremesLimit = 4000;
+
+    /// <summary>
+    /// Each measurement's lowest and highest value over the last 24 hours, for
+    /// the dashboard tiles' low/high line — in SenseCAP's raw units. One
+    /// <c>list_telemetry_data</c> request with no <c>measurement_id</c> returns
+    /// every measurement's history at once; Rain Accumulation's range instead
+    /// comes from its trailing-24h totals (a second request with 24 hours of
+    /// lead-in), and if only that second request fails the other ranges are
+    /// still returned. Mirrors SenseCAPClient.swift's <c>fetchDailyExtremes()</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <returns>measurement_id → its 24-hour range; measurements with no readings in the window, or in <see cref="ExtremesExcludedMeasurementIDs"/> (other than Rain's separately computed one), have no entry.</returns>
+    /// <exception cref="SenseCAPException">If the all-measurements request fails.</exception>
+    public async Task<IReadOnlyDictionary<string, ValueRange>> FetchDailyExtremesAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var start = now - HistoryRange.Day.Span();
+        var data = await FetchAsync("list_telemetry_data", new Dictionary<string, string>
+        {
+            ["device_eui"] = _credentials.DeviceEUI,
+            ["time_start"] = start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["time_end"] = now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["limit"] = DailyExtremesLimit.ToString(CultureInfo.InvariantCulture),
+        }, cancellationToken).ConfigureAwait(false);
+        var extremes = ParseExtremes(data);
+
+        try
+        {
+            var raw = await FetchHistoryAsync(RainAccumulation.MeasurementID, HistoryRange.Day, cancellationToken, RainAccumulation.TrailingWindow).ConfigureAwait(false);
+            var totals = RainAccumulation.TrailingTotals(raw, start);
+            if (ValueRange.Of(totals.Select(point => point.Value)) is { } rainRange)
+            {
+                extremes[RainAccumulation.MeasurementID] = rainRange;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (SenseCAPException)
+        {
+            // Rain's range is optional — the other tiles still get theirs.
+        }
+        return extremes;
+    }
+
+    /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's value range — split out of <see cref="FetchDailyExtremesAsync"/> so it can be unit-tested directly. Mirrors SenseCAPClient.swift's <c>parseExtremes(from:)</c>.</summary>
+    /// <param name="data">The raw response body; shape <c>data.list = [ [[channel, measurement_id], ...], [[[value, iso_time], ...], ...] ]</c>, one values-array per metadata entry, aligned by index.</param>
+    /// <returns>measurement_id → range of its values, skipping <see cref="ExtremesExcludedMeasurementIDs"/> and series with no numeric values; two channels reporting the same measurement_id are merged. Empty if the response has no list.</returns>
+    /// <exception cref="SenseCAPException">MalformedResponse if the body isn't a SenseCAP JSON envelope; Api on a non-"0" code.</exception>
+    public static Dictionary<string, ValueRange> ParseExtremes(byte[] data)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        using var _ = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("code", out var codeElement)
+            || codeElement.ValueKind != JsonValueKind.String)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        if (codeElement.GetString() != "0")
+        {
+            var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
+                ? msgElement.GetString()
+                : null;
+            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+        }
+
+        var result = new Dictionary<string, ValueRange>();
+        if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Object
+            || !dataElement.TryGetProperty("list", out var listElement) || listElement.ValueKind != JsonValueKind.Array
+            || listElement.GetArrayLength() <= 1 || listElement[0].ValueKind != JsonValueKind.Array
+            || listElement[1].ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var valuesByID = new Dictionary<string, List<double>>();
+        var metadata = listElement[0];
+        var seriesLists = listElement[1];
+        var count = Math.Min(metadata.GetArrayLength(), seriesLists.GetArrayLength());
+        for (var i = 0; i < count; i++)
+        {
+            var meta = metadata[i];
+            if (meta.ValueKind != JsonValueKind.Array || meta.GetArrayLength() < 2)
+            {
+                continue;
+            }
+            var idElement = meta[1];
+            var measurementID = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : idElement.ToString();
+            if (string.IsNullOrEmpty(measurementID) || ExtremesExcludedMeasurementIDs.Contains(measurementID)
+                || seriesLists[i].ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+            foreach (var entry in seriesLists[i].EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.Array && entry.GetArrayLength() == 2 && entry[0].TryGetDouble(out var value))
+                {
+                    if (!valuesByID.TryGetValue(measurementID, out var list))
+                    {
+                        valuesByID[measurementID] = list = [];
+                    }
+                    list.Add(value);
+                }
+            }
+        }
+        foreach (var (measurementID, values) in valuesByID)
+        {
+            if (ValueRange.Of(values) is { } range)
+            {
+                result[measurementID] = range;
+            }
+        }
+        return result;
+    }
+
     /// <summary>Attaches an HTTP Basic <c>Authorization</c> header built from <see cref="_credentials"/>.</summary>
     /// <param name="request">The request to add the header to.</param>
     private void Authorize(HttpRequestMessage request)

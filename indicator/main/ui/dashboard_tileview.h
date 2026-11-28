@@ -86,6 +86,15 @@ void dashboard_tileview_update(const sensecap_reading_t *readings, size_t readin
 // LVGL event callback, satisfy this.
 void dashboard_tileview_refresh_display(void);
 
+// Redraws every tile's 24-hour low/high line from the current history
+// caches, without rebuilding the grid — called by app_main.c's
+// refresh_task() right after history_cache_refresh(), since the tiles are
+// (re)built just *before* that refresh and would otherwise show the
+// previous cycle's low/high for five minutes.
+// Takes no arguments. Returns: nothing (void). Must be called from the
+// LVGL task or with display_lvgl_lock() held.
+void dashboard_tileview_refresh_extremes(void);
+
 // Looks up the dashboard's most recently cached Air Temperature reading
 // (measurement_id "4097"), converted into the user's currently-selected
 // display unit (see format/unit_preferences.h) — used by

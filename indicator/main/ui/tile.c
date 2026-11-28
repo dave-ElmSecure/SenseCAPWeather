@@ -6,6 +6,8 @@
 #include "../format/unit_conversion.h"
 #include "../format/unit_preferences.h"
 #include "../format/rain_accumulation.h"
+#include "../net/history_cache.h"
+#include "../sensor/onboard_sensor_history.h"
 
 // Per-tile state stashed in the container's user_data, freed on
 // LV_EVENT_DELETE — dashboard_tileview.c reads measurement_id back out of
@@ -26,6 +28,11 @@ typedef struct {
     // "AQI 42") — the only part tile_update()/tile_update_air_quality()
     // rewrite on each refresh.
     lv_obj_t *label_value;
+    // The tile's 24-hour low/high line under the value ("v36 ^50" with
+    // LVGL's down/up glyphs, no unit — the value above already shows it,
+    // and a ~150px grid cell has no room to repeat it twice more).
+    // Rewritten by tile_refresh_extremes(); empty when there's no range.
+    lv_obj_t *label_extremes;
 } tile_data_t;
 
 // Sentinel measurement_id for the Air Quality tile, which isn't a real
@@ -149,6 +156,80 @@ static void format_value_into(char *out, size_t out_size, double value, const ch
     }
 }
 
+// Creates a tile's (initially empty) 24-hour low/high label under its
+// value label — shared by every tile_create*() function.
+// card: the tile's container; must not be NULL.
+// data: the tile's data, whose label_extremes is set; must not be NULL.
+// Returns: nothing (void).
+static void create_extremes_label(lv_obj_t *card, tile_data_t *data)
+{
+    data->label_extremes = lv_label_create(card);
+    lv_obj_set_width(data->label_extremes, lv_pct(100));
+    lv_label_set_long_mode(data->label_extremes, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(data->label_extremes, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(data->label_extremes, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_opa(data->label_extremes, LV_OPA_70, 0);
+    lv_label_set_text(data->label_extremes, "");
+}
+
+// Formats one low/high figure for label_extremes: converted into the
+// user's display unit, formatted like the tile's own value (rain always
+// one decimal, AQI a whole number, else trailing zeros trimmed), but
+// with no unit suffix.
+// out: caller-owned buffer for the NUL-terminated result; must not be
+// NULL; out_size bytes.
+// out_size: capacity of `out`; callers pass 24 bytes.
+// measurement_id: the tile's id (real, "air_quality", or onboard
+// sentinel); must not be NULL.
+// raw_value: the value in the cached history's raw unit.
+// fallback_unit: the raw unit, passed to unit_preferences_apply(); must
+// not be NULL.
+// Returns: nothing (void).
+static void format_extreme_into(char *out, size_t out_size, const char *measurement_id, double raw_value,
+                                const char *fallback_unit)
+{
+    double display_value;
+    const char *display_unit;
+    unit_preferences_apply(measurement_id, raw_value, fallback_unit, &display_value, &display_unit);
+    bool is_rain = strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0 ||
+                   strcmp(measurement_id, "4113") == 0;
+    int decimals = is_rain ? RAIN_DECIMAL_PLACES : (strcmp(measurement_id, AIR_QUALITY_ID) == 0 ? 0 : -1);
+    format_value_into(out, out_size, display_value, "", decimals);
+    // format_value_into() always appends " <unit>"; with an empty unit
+    // that leaves one trailing space to trim.
+    size_t len = strlen(out);
+    if (len > 0 && out[len - 1] == ' ') out[len - 1] = '\0';
+}
+
+// See tile.h for this function's full argument/return-value contract.
+void tile_refresh_extremes(lv_obj_t *tile)
+{
+    tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
+    if (data == NULL || data->label_extremes == NULL) {
+        return;
+    }
+    // Wind Direction is a compass bearing: a numeric min/max of it
+    // (e.g. 3 and 358 for a steady northerly) is meaningless.
+    if (strcmp(data->measurement_id, "4104") == 0) {
+        lv_label_set_text(data->label_extremes, "");
+        return;
+    }
+    double low = 0;
+    double high = 0;
+    bool found = onboard_sensor_history_get_range(data->measurement_id, &low, &high) ||
+                 history_cache_get_range(data->measurement_id, &low, &high);
+    if (!found) {
+        lv_label_set_text(data->label_extremes, "");
+        return;
+    }
+    const char *fallback_unit = measurement_info_for(data->measurement_id)->unit;
+    char low_text[24];
+    char high_text[24];
+    format_extreme_into(low_text, sizeof(low_text), data->measurement_id, low, fallback_unit);
+    format_extreme_into(high_text, sizeof(high_text), data->measurement_id, high, fallback_unit);
+    lv_label_set_text_fmt(data->label_extremes, LV_SYMBOL_DOWN "%s  " LV_SYMBOL_UP "%s", low_text, high_text);
+}
+
 // See tile.h for this function's full argument/return-value contract.
 lv_obj_t *tile_create(lv_obj_t *parent, const sensecap_reading_t *reading)
 {
@@ -165,6 +246,7 @@ lv_obj_t *tile_create(lv_obj_t *parent, const sensecap_reading_t *reading)
 
     data->label_value = lv_label_create(card);
     lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);
     lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);
@@ -196,6 +278,7 @@ void tile_update(lv_obj_t *tile, const sensecap_reading_t *reading)
     char text[48];
     format_value_into(text, sizeof(text), display_value, display_unit, is_rain ? RAIN_DECIMAL_PLACES : -1);
     lv_label_set_text(data->label_value, text);
+    tile_refresh_extremes(tile);
 }
 
 // See tile.h for this function's full argument/return-value contract.
@@ -213,6 +296,7 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
 
     data->label_value = lv_label_create(card);
     lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);
     lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);
@@ -226,6 +310,7 @@ void tile_update_air_quality(lv_obj_t *tile, const air_quality_reading_t *readin
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
     lv_label_set_text_fmt(data->label_value, "AQI %d", reading->aqi);
+    tile_refresh_extremes(tile);
 }
 
 // Title text (icon glyph + label) for one onboard_sensor_kind_t — used
@@ -316,6 +401,7 @@ lv_obj_t *tile_create_onboard_sensor(lv_obj_t *parent, onboard_sensor_kind_t kin
 
     data->label_value = lv_label_create(card);
     lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);
     lv_obj_add_event_cb(card, tile_delete_cb, LV_EVENT_DELETE, data);
@@ -329,6 +415,7 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
     set_onboard_sensor_value_text(data, kind, value, valid);
+    tile_refresh_extremes(tile);
 }
 
 // See tile.h for this function's full argument/return-value contract.

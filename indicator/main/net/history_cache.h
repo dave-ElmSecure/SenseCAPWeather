@@ -17,14 +17,18 @@
 // tile (ui/history_chart.c's history_chart_show()) now just reads
 // whatever's already here — no network call happens on tap at all.
 
-// Number of history points cached per measurement_id — matches
-// MAX_CHART_POINTS in ui/history_chart.c (the chart's own plotting
-// resolution): there is no reason to cache more points than the chart
-// will ever display. Fixed at 96; not user-configurable. A fetch that
-// would return more points than this has the excess dropped, same as
-// sensecap_client_fetch_history()'s/air_quality_client_fetch_history()'s
-// own max_points parameter already does.
-#define HISTORY_CACHE_MAX_POINTS 96
+// Number of history points cached per measurement_id — enough for a full
+// 24 hours at SenseCAP's ~5-minute reporting cadence (288 readings/day;
+// 291 measured on a real station), plus a little margin. Fixed at 300;
+// not user-configurable. It used to be 96, on the assumption that
+// stations report every ~15 minutes — but SenseCAP returns history
+// newest-first and sensecap_client_fetch_history() stops at max_points,
+// so at the real 5-minute cadence a 96-point cache silently held only the
+// most recent ~8 hours, and every "24h" chart (and tile low/high) covered
+// that instead. ~190KB across HISTORY_CACHE_CAPACITY slots, in PSRAM (see
+// history_cache_init()). ui/history_chart.c's MAX_CHART_POINTS follows
+// this value.
+#define HISTORY_CACHE_MAX_POINTS 300
 
 // Number of distinct measurement_ids (including the "air_quality"
 // sentinel — see ui/tile.h) this cache can hold at once. Meaning/range:
@@ -113,3 +117,18 @@ void history_cache_refresh(const sensecap_credentials_t *creds, const sensecap_r
 // untouched.
 bool history_cache_get(const char *measurement_id, sensecap_history_point_t *out_points, size_t max_points,
                         size_t *out_count);
+
+// Looks up the lowest and highest value in the most recently cached
+// history for `measurement_id` — the dashboard tiles' 24-hour low/high —
+// without copying the points out (computed under the cache's own lock).
+//
+// measurement_id: NUL-terminated measurement_id string (or the
+// "air_quality" sentinel); must not be NULL.
+// out_min / out_max: set to the cached points' minimum/maximum value (raw
+// unit, as cached) on a true return; left untouched otherwise; must not
+// be NULL.
+//
+// Returns: true if `measurement_id` has cached history with at least one
+// point; false if it has never been fetched, its last fetch had no
+// points, or the cache is unavailable.
+bool history_cache_get_range(const char *measurement_id, double *out_min, double *out_max);
