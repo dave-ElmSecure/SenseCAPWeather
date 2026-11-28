@@ -6,6 +6,9 @@ import SwiftUI
 struct AirQualityRowView: View {
     /// The current air-quality reading to display.
     let reading: AirQualityReading
+    /// The last 24 hours' hourly AQI low/high, shown under the value — nil
+    /// for no line (not fetched yet, or the fetch failed).
+    var extremes: ValueRange? = nil
 
     /// EPA risk tier for `reading.aqi`, driving the badge's label/color.
     private var risk: AQIRisk { AQIRisk.tier(forAQI: reading.aqi) }
@@ -23,6 +26,10 @@ struct AirQualityRowView: View {
 
                 Text("\(reading.aqi)")
                     .font(.body.weight(.semibold))
+
+                if let extremes {
+                    ExtremesLine(low: "\(Int(extremes.min.rounded()))", high: "\(Int(extremes.max.rounded()))")
+                }
 
                 SeverityBadge(text: risk.rawValue, severity: risk.severity)
 

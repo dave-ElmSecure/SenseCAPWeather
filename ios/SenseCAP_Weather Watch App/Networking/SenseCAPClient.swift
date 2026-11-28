@@ -38,12 +38,13 @@ enum SenseCAPError: LocalizedError {
 /// API and its HistoryPoint/HistoryRange types: this app has no
 /// history-*chart* screen, so there's no general "fetch and plot any
 /// measurement's history" need here (see README.md for why). It
-/// does still call `list_telemetry_data` for one narrow, internal-only
-/// purpose — `fetchRainAccumulationLast24hValues()`, used by
-/// `fetchLatestReadings()` to derive the Rain Accumulation row's rolling
-/// 24-hour total (see `RainAccumulation.swift`) — one small GET per
-/// refresh, not the "chart nobody can read closely" cost the README's
-/// "No tap-for-history-chart" reasoning was about.
+/// does still call `list_telemetry_data` for two narrow, internal-only
+/// purposes, each reduced to a few numbers rather than a chart:
+/// `fetchRainAccumulationLast24hValues()`, used by `fetchLatestReadings()`
+/// to derive the Rain Accumulation row's rolling 24-hour total (see
+/// `RainAccumulation.swift`), and `fetchDailyExtremes()`, the rows'
+/// 24-hour low/high — not the "chart nobody can read closely" cost the
+/// README's "No tap-for-history-chart" reasoning was about.
 
 actor SenseCAPClient {
     /// SenseCAP Open API base URL used by every request in this client.
@@ -160,24 +161,42 @@ actor SenseCAPClient {
     private static let rainLast24hLimit = 600
 
     /// Fetches SenseCAP's raw Rain Accumulation (`4213`) values for the
-    /// last 24 hours, ascending by time — the one narrow, internal-only use
-    /// this app has for `list_telemetry_data` (see this type's doc comment
-    /// for why that's different from the history-*chart* feature the
-    /// README says was cut). Used only by `fetchLatestReadings()`, to feed
-    /// `RainAccumulation.rollingTotal(from:)`.
+    /// last 24 hours, ascending by time — feeds
+    /// `RainAccumulation.rollingTotal(from:)` in `fetchLatestReadings()`.
+    /// A thin wrapper over `fetchRainAccumulationPoints(spanSeconds:limit:)`.
     ///
     /// - Returns: Raw "4213" values, in millimeters, sorted ascending by
     ///   the time each was recorded.
     /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
     private func fetchRainAccumulationLast24hValues() async throws -> [Double] {
+        try await fetchRainAccumulationPoints(spanSeconds: Self.rainLast24hSpanSeconds, limit: Self.rainLast24hLimit)
+            .map(\.value)
+    }
+
+    /// Fetches SenseCAP's raw Rain Accumulation (`4213`) readings over the
+    /// last `spanSeconds`, with their timestamps, ascending by time — the
+    /// narrow, internal-only use this app has for `list_telemetry_data`
+    /// (see this type's doc comment for why that's different from the
+    /// history-*chart* feature the README says was cut).
+    ///
+    /// - Parameters:
+    ///   - spanSeconds: How far back to fetch, in seconds; > 0. 24 hours for
+    ///     the rolling total, 48 for the trailing totals behind the 24-hour
+    ///     low/high (24 shown + 24 of lead-in).
+    ///   - limit: SenseCAP's record-count safety cap for the request; > 0.
+    /// - Returns: `(date, value)` pairs, value in millimeters, ascending.
+    /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
+    private func fetchRainAccumulationPoints(spanSeconds: TimeInterval, limit: Int) async throws
+        -> [(date: Date, value: Double)]
+    {
         let now = Date()
-        let start = now.addingTimeInterval(-Self.rainLast24hSpanSeconds)
+        let start = now.addingTimeInterval(-spanSeconds)
         let data = try await fetch(endpoint: "list_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
             "measurement_id": RainAccumulation.measurementID,
             "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
             "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
-            "limit": String(Self.rainLast24hLimit),
+            "limit": String(limit),
         ])
 
         guard
@@ -194,9 +213,7 @@ actor SenseCAPClient {
         //                      [[[value, iso_time], ...], ...] ]
         // — one values-array per metadata entry, aligned by index; see
         // ios/macos's SenseCAPClient.fetchHistory() for the identical
-        // parsing this mirrors (this app just returns raw values, not a
-        // richer HistoryPoint list, since that's all RainAccumulation.rollingTotal
-        // needs).
+        // parsing this mirrors.
         guard
             let dataDict = root["data"] as? [String: Any],
             let list = dataDict["list"] as? [Any],
@@ -219,7 +236,118 @@ actor SenseCAPClient {
             }
         }
         points.sort { $0.date < $1.date }
-        return points.map(\.value)
+        return points
+    }
+
+    /// Measurement IDs the dashboard's 24-hour low/high line is never shown
+    /// for: Wind Direction ("4104") is a compass bearing, so its numeric
+    /// min/max (e.g. 3° and 358° for a steady northerly) is meaningless;
+    /// Rain Accumulation ("4213") isn't excluded from the row, but its
+    /// range is computed separately in `fetchDailyExtremes()` from trailing
+    /// 24-hour totals, not SenseCAP's raw since-reset counter, so it's left
+    /// out of the shared all-measurements pass. Same set as ios/'s.
+    static let extremesExcludedMeasurementIDs: Set<String> = ["4104", RainAccumulation.measurementID]
+
+    /// The safety cap on records for `fetchDailyExtremes()`'s single
+    /// all-measurements request. SenseCAP applies `limit` to the *total*
+    /// across every measurement, and a station reports roughly every 5
+    /// minutes (288 readings per measurement per day), so 4,000 covers 24
+    /// hours for up to 13 measurements. Same value as ios/'s.
+    static let dailyExtremesLimit = 4000
+
+    /// The record cap for Rain Accumulation's 48-hour fetch in
+    /// `fetchDailyExtremes()` — twice `rainLast24hLimit`, for twice the span.
+    private static let rainTrailingTotalsLimit = 1200
+
+    /// Each measurement's lowest and highest value over the last 24 hours,
+    /// for the dashboard rows' low/high line — in SenseCAP's raw units.
+    /// Mirrors ios/'s `fetchDailyExtremes()`.
+    ///
+    /// One `list_telemetry_data` request with no `measurement_id` returns
+    /// every measurement's history at once. Rain Accumulation ("4213") is
+    /// the exception (see `extremesExcludedMeasurementIDs`): its range is
+    /// the min/max of `RainAccumulation.trailingTotals(from:displayStart:)`
+    /// over a separate 48-hour fetch. If only that second fetch fails,
+    /// every other measurement's range is still returned.
+    ///
+    /// - Returns: measurement_id → its 24-hour range. A measurement with no
+    ///   readings in the window, or in `extremesExcludedMeasurementIDs`
+    ///   (other than Rain's separately computed one), has no entry.
+    /// - Throws: `SenseCAPError` if the all-measurements request fails;
+    ///   `CancellationError` if the task is cancelled.
+    func fetchDailyExtremes() async throws -> [String: ValueRange] {
+        let now = Date()
+        let start = now.addingTimeInterval(-Self.rainLast24hSpanSeconds)
+        let data = try await fetch(endpoint: "list_telemetry_data", query: [
+            "device_eui": credentials.deviceEUI,
+            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
+            "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
+            "limit": String(Self.dailyExtremesLimit),
+        ])
+        var extremes = try Self.parseExtremes(from: data)
+
+        do {
+            let raw = try await fetchRainAccumulationPoints(
+                spanSeconds: Self.rainLast24hSpanSeconds + RainAccumulation.trailingWindowSeconds,
+                limit: Self.rainTrailingTotalsLimit
+            )
+            let totals = RainAccumulation.trailingTotals(from: raw, displayStart: start)
+            if let range = ValueRange(of: totals) {
+                extremes[RainAccumulation.measurementID] = range
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Rain's range is optional — the other rows still get theirs.
+        }
+        return extremes
+    }
+
+    /// Parses an all-measurements `list_telemetry_data` response into each
+    /// measurement's value range. Split out of `fetchDailyExtremes()` so
+    /// it can be unit-tested directly. Identical to ios/'s.
+    ///
+    /// - Parameter data: The raw response body. Shape: `data.list =
+    ///   [ [[channel, measurement_id], ...], [[[value, iso_time], ...], ...] ]`
+    ///   — one values-array per metadata entry, aligned by index.
+    /// - Returns: measurement_id → range of its values, skipping
+    ///   `extremesExcludedMeasurementIDs` and any series with no numeric
+    ///   values. Two series for the same measurement_id (two channels)
+    ///   are merged into one range. Empty if the response has no list.
+    /// - Throws: `SenseCAPError.malformedResponse` if the body isn't a
+    ///   SenseCAP JSON envelope; `SenseCAPError.api` on a non-"0" code.
+    static func parseExtremes(from data: Data) throws -> [String: ValueRange] {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+        guard
+            let dataDict = root["data"] as? [String: Any],
+            let list = dataDict["list"] as? [Any],
+            list.count > 1,
+            let metadata = list[0] as? [[Any]],
+            let seriesLists = list[1] as? [[Any]]
+        else {
+            return [:]
+        }
+
+        var valuesByID: [String: [Double]] = [:]
+        for (meta, series) in zip(metadata, seriesLists) {
+            guard meta.count > 1 else { continue }
+            let measurementID = (meta[1] as? String) ?? (meta[1] as? NSNumber)?.stringValue ?? ""
+            guard !measurementID.isEmpty, !extremesExcludedMeasurementIDs.contains(measurementID) else { continue }
+            for entry in series {
+                guard let pair = entry as? [Any], pair.count == 2,
+                      let value = (pair[0] as? NSNumber)?.doubleValue else { continue }
+                valuesByID[measurementID, default: []].append(value)
+            }
+        }
+        return valuesByID.compactMapValues { ValueRange(of: $0) }
     }
 
     /// The station's own registered position and display name — mirrors

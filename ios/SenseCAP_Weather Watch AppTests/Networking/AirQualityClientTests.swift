@@ -66,4 +66,25 @@ final class AirQualityClientTests: XCTestCase {
             }
         }
     }
+
+    /// `parseHourlyAQIRange(from:start:end:)` keeps only in-window hours
+    /// and skips null values.
+    func testParseHourlyAQIRangeKeepsWindow() throws {
+        let json = """
+        {"hourly":{"time":["2026-01-01T00:00","2026-01-01T01:00","2026-01-01T02:00","2026-01-01T03:00"],
+                   "us_aqi":[99,42,null,57]}}
+        """
+        let formatter = ISO8601DateFormatter()
+        let start = formatter.date(from: "2026-01-01T01:00:00Z")!
+        let end = formatter.date(from: "2026-01-01T03:00:00Z")!
+        let range = try AirQualityClient.parseHourlyAQIRange(from: Data(json.utf8), start: start, end: end)
+        XCTAssertEqual(range, ValueRange(min: 42, max: 57))
+    }
+
+    /// A response with no `hourly` block throws `.malformedResponse`.
+    func testParseHourlyAQIRangeMalformedThrows() {
+        XCTAssertThrowsError(try AirQualityClient.parseHourlyAQIRange(from: Data("{}".utf8), start: .distantPast, end: .now)) { error in
+            guard case AirQualityError.malformedResponse = error else { return XCTFail("got \(error)") }
+        }
+    }
 }

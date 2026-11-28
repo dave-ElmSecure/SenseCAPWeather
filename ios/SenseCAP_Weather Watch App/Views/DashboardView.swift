@@ -11,6 +11,12 @@ struct DashboardView: View {
 
     /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
+    /// Each measurement's last-24-hours low/high, keyed by measurement_id
+    /// (raw units) — fetched alongside `readings`; a failed fetch keeps the
+    /// previous values rather than blanking them.
+    @State private var dailyExtremes: [String: ValueRange] = [:]
+    /// The Air Quality row's 24-hour AQI low/high, or nil if unavailable.
+    @State private var airQualityExtremes: ValueRange?
     /// Whether a refresh is currently in flight.
     @State private var isLoading = false
     /// Message to show if the last SenseCAP refresh failed, or nil.
@@ -63,11 +69,11 @@ struct DashboardView: View {
                 }
 
                 ForEach(readings) { reading in
-                    ReadingRowView(reading: reading)
+                    ReadingRowView(reading: reading, extremes: dailyExtremes[reading.measurementID])
                 }
 
                 if let airQualityReading {
-                    AirQualityRowView(reading: airQualityReading)
+                    AirQualityRowView(reading: airQualityReading, extremes: airQualityExtremes)
                 }
             }
             .navigationTitle("Weather")
@@ -91,8 +97,9 @@ struct DashboardView: View {
     /// its doc comment for why (mirrors ios/'s DashboardView exactly).
     private func refreshAll() async {
         async let weather: () = refreshReadings()
+        async let extremes: () = refreshDailyExtremes()
         async let air: () = refreshAirQuality()
-        _ = await (weather, air)
+        _ = await (weather, extremes, air)
     }
 
     /// See ios/'s DashboardView.refreshAllDetached() doc comment — the same
@@ -117,6 +124,18 @@ struct DashboardView: View {
         }
     }
 
+    /// Fetches every measurement's 24-hour low/high for the rows. Never
+    /// surfaces an error: the low/high line is supplementary, so on failure
+    /// the rows keep whatever they last showed (or simply have no line).
+    private func refreshDailyExtremes() async {
+        guard let client else { return }
+        do {
+            dailyExtremes = try await client.fetchDailyExtremes()
+        } catch {
+            // Cancelled or failed — leave the previous values in place.
+        }
+    }
+
     /// Never surfaces an error to the UI — mirrors ios/'s
     /// refreshAirQuality() (in turn mirroring render_air_quality_tile() on
     /// the web): no position on file, or an Open-Meteo failure, both just
@@ -130,10 +149,15 @@ struct DashboardView: View {
                 latitude: info.position.latitude, longitude: info.position.longitude
             )
             airQualityReading = reading
+            // Best-effort: a failure here only drops the row's low/high line.
+            airQualityExtremes = try? await airQualityClient.fetchLast24hAQIRange(
+                latitude: info.position.latitude, longitude: info.position.longitude
+            )
         } catch is CancellationError {
             // Superseded by a newer refresh — leave the row as it is.
         } catch {
             airQualityReading = nil
+            airQualityExtremes = nil
         }
     }
 }

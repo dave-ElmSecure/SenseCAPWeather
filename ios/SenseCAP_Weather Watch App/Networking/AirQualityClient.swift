@@ -23,9 +23,10 @@ enum AirQualityError: LocalizedError {
 
 /// Open-Meteo Air Quality API (https://open-meteo.com/en/docs/air-quality-api)
 /// — free, no API key, global coverage. Mirrors ios/'s AirQualityClient,
-/// trimmed to fetchCurrent() only: this app has no history-chart or
-/// forecast screen, so fetchHistory()/fetchForecast() have no caller here
-/// (see README.md).
+/// trimmed to fetchCurrent() plus fetchLast24hAQIRange() (the Air Quality
+/// row's 24-hour low/high): this app has no history-chart or forecast
+/// screen, so fetchHistory()/fetchForecast() have no caller here (see
+/// README.md).
 actor AirQualityClient {
     /// Open-Meteo air-quality API base URL used by every request in this client.
     private let host = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -72,6 +73,63 @@ actor AirQualityClient {
             pm10: current["pm10"] as? Double,
             time: time
         )
+    }
+
+    /// The lowest and highest hourly US AQI over the last 24 hours, for the
+    /// Air Quality row's low/high line — the same values ios/'s
+    /// `fetchHistory(latitude:longitude:range: .day)` would chart.
+    ///
+    /// - Parameters:
+    ///   - latitude: Location latitude, decimal degrees.
+    ///   - longitude: Location longitude, decimal degrees.
+    /// - Returns: The 24-hour AQI range, or nil if Open-Meteo had no hourly
+    ///   values in that window.
+    /// - Throws: `AirQualityError` on any request/response failure.
+    func fetchLast24hAQIRange(latitude: Double, longitude: Double) async throws -> ValueRange? {
+        let data = try await fetch(query: [
+            "latitude": String(latitude),
+            "longitude": String(longitude),
+            "hourly": "us_aqi",
+            "past_days": "1",
+            "forecast_days": "1", // ensures "today" is covered; trimmed to `now` below
+            "timezone": "UTC",
+        ])
+        let now = Date()
+        return try Self.parseHourlyAQIRange(from: data, start: now.addingTimeInterval(-24 * 3600), end: now)
+    }
+
+    /// Parses an Open-Meteo `hourly=us_aqi` response into the range of its
+    /// values between `start` and `end` (inclusive). Split out of
+    /// `fetchLast24hAQIRange(latitude:longitude:)` so it can be unit-tested
+    /// directly against crafted JSON.
+    ///
+    /// - Parameters:
+    ///   - data: The raw response body (`hourly.time` / `hourly.us_aqi`
+    ///     arrays, aligned by index; a null AQI entry is skipped).
+    ///   - start: Earliest hour to include.
+    ///   - end: Latest hour to include; `>= start`.
+    /// - Returns: The range of in-window AQI values, or nil if there are none.
+    /// - Throws: `AirQualityError.malformedResponse` if the hourly arrays
+    ///   are missing.
+    static func parseHourlyAQIRange(from data: Data, start: Date, end: Date) throws -> ValueRange? {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let hourly = root["hourly"] as? [String: Any],
+            let times = hourly["time"] as? [String],
+            let values = hourly["us_aqi"] as? [Any]
+        else {
+            throw AirQualityError.malformedResponse
+        }
+        var inWindow: [Double] = []
+        for (timeString, rawValue) in zip(times, values) {
+            guard
+                let value = (rawValue as? NSNumber)?.doubleValue,
+                let date = parseOpenMeteoTime(timeString),
+                date >= start, date <= end
+            else { continue }
+            inWindow.append(value)
+        }
+        return ValueRange(of: inWindow)
     }
 
     /// Open-Meteo returns naive "YYYY-MM-DDTHH:mm" wall-clock strings in the

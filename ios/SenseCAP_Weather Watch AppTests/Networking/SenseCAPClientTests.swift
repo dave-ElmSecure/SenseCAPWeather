@@ -228,4 +228,38 @@ final class SenseCAPClientTests: XCTestCase {
             XCTAssertTrue(message.contains("EUI123"))
         }
     }
+
+    /// `parseExtremes(from:)` gives each measurement its own min/max from
+    /// an all-measurements response, merges two channels of one
+    /// measurement, and skips Wind Direction and Rain Accumulation (whose
+    /// range is computed separately).
+    func testParseExtremesComputesPerMeasurementRanges() throws {
+        let json = """
+        {"code":"0","data":{"list":[
+          [[1,"4097"],[1,"4104"],[1,"4213"],[2,"4097"],[1,"4098"]],
+          [[[20.5,"2026-01-01T00:00:00.000Z"],[18.0,"2026-01-01T01:00:00.000Z"]],
+           [[3,"2026-01-01T00:00:00.000Z"],[358,"2026-01-01T01:00:00.000Z"]],
+           [[100,"2026-01-01T00:00:00.000Z"]],
+           [[25.25,"2026-01-01T00:00:00.000Z"]],
+           []]
+        ]}}
+        """
+        let extremes = try SenseCAPClient.parseExtremes(from: Data(json.utf8))
+        XCTAssertEqual(extremes, ["4097": ValueRange(min: 18.0, max: 25.25)])
+    }
+
+    /// A non-"0" SenseCAP code surfaces as `SenseCAPError.api`.
+    func testParseExtremesApiErrorThrows() {
+        let json = #"{"code":"11000","msg":"bad key"}"#
+        XCTAssertThrowsError(try SenseCAPClient.parseExtremes(from: Data(json.utf8))) { error in
+            guard case SenseCAPError.api = error else { return XCTFail("expected .api, got \(error)") }
+        }
+    }
+
+    /// `ValueRange(of:)` takes the min/max of any order, and is nil when empty.
+    func testValueRangeOfValues() {
+        XCTAssertEqual(ValueRange(of: [3.0, -1.5, 7.25, 0]), ValueRange(min: -1.5, max: 7.25))
+        XCTAssertEqual(ValueRange(of: [4.0]), ValueRange(min: 4.0, max: 4.0))
+        XCTAssertNil(ValueRange(of: [Double]()))
+    }
 }
