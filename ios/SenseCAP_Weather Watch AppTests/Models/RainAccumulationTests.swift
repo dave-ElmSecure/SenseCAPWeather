@@ -30,4 +30,30 @@ final class RainAccumulationTests: XCTestCase {
     func testResultIsNeverNegative() {
         XCTAssertGreaterThanOrEqual(RainAccumulation.rollingTotal(from: [0, 0]), 0.0)
     }
+
+    /// Each trailing total covers only the 24 hours ending at its point,
+    /// points before `displayStart` are dropped, and a counter reset is
+    /// never read as negative rain.
+    func testTrailingTotalsOverWindow() {
+        let hour: TimeInterval = 3600
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let points: [(date: Date, value: Double)] = [
+            (t0, 10.0),                         // lead-in only
+            (t0.addingTimeInterval(12 * hour), 12.0),
+            (t0.addingTimeInterval(24 * hour), 15.0),
+            (t0.addingTimeInterval(30 * hour), 1.0), // reset: +1.0
+            (t0.addingTimeInterval(48 * hour), 1.0),
+        ]
+        let totals = RainAccumulation.trailingTotals(from: points, displayStart: t0.addingTimeInterval(24 * hour))
+        // At 24h: window starts at t0 (inclusive) → 15 - 10 = 5.
+        // At 30h: window starts at 6h → first in-window is 12h: 3 + 1 = 4.
+        // At 48h: window starts at 24h → from 24h: 0 + 1 + 0 = 1.
+        XCTAssertEqual(totals, [5.0, 4.0, 1.0])
+    }
+
+    /// No points at or after `displayStart` gives no totals.
+    func testTrailingTotalsEmptyWhenNothingDisplayed() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertEqual(RainAccumulation.trailingTotals(from: [(t0, 1.0)], displayStart: t0.addingTimeInterval(1)), [])
+    }
 }

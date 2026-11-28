@@ -61,4 +61,55 @@ enum RainAccumulation {
         }
         return max(0, total)
     }
+
+    /// Length of the trailing window each `trailingTotals(from:displayStart:)`
+    /// point totals over, in seconds — 24 hours, the same window the tile's
+    /// own rolling total covers. Fixed; not user-configurable.
+    static let trailingWindowSeconds: TimeInterval = 24 * 3600
+
+    /// Converts ascending raw readings into the rain that fell in the
+    /// `trailingWindowSeconds` ending at each one — the series whose
+    /// min/max is the Rain (Last 24h) row's 24-hour low/high. A port of
+    /// ios/'s `RainAccumulation.trailingTotals(from:window:displayStart:)`
+    /// (see its doc comment for the full reasoning), over plain
+    /// `(date, value)` tuples since this app has no `HistoryPoint` type.
+    ///
+    /// - Parameters:
+    ///   - pointsAscending: Raw "4213" readings (mm), ascending by date,
+    ///     reaching back `trailingWindowSeconds` before `displayStart` so
+    ///     the earliest kept point has a full window of history behind it.
+    ///   - displayStart: Only points at or after this date are returned.
+    /// - Returns: One trailing total (mm, always `>= 0`) per input point at
+    ///   or after `displayStart`, in the same order. Empty if there are none.
+    static func trailingTotals(from pointsAscending: [(date: Date, value: Double)], displayStart: Date) -> [Double] {
+        // Pass 1: a non-decreasing "rain so far" figure per reading,
+        // summing only non-negative deltas (a counter reset counts the
+        // whole post-reset value as new rain, as in rollingTotal(from:)).
+        var cumulative: [Double] = []
+        cumulative.reserveCapacity(pointsAscending.count)
+        var runningTotal = 0.0
+        var previousValue: Double?
+        for point in pointsAscending {
+            if let previous = previousValue {
+                runningTotal += max(0, point.value >= previous ? point.value - previous : point.value)
+            }
+            cumulative.append(runningTotal)
+            previousValue = point.value
+        }
+
+        // Pass 2: each total is its cumulative minus the cumulative at the
+        // first reading inside its window; `windowIndex` only moves
+        // forward, so this is O(n).
+        var totals: [Double] = []
+        var windowIndex = 0
+        for index in pointsAscending.indices {
+            let windowStart = pointsAscending[index].date.addingTimeInterval(-trailingWindowSeconds)
+            while windowIndex < index, pointsAscending[windowIndex].date < windowStart {
+                windowIndex += 1
+            }
+            guard pointsAscending[index].date >= displayStart else { continue }
+            totals.append(max(0, cumulative[index] - cumulative[windowIndex]))
+        }
+        return totals
+    }
 }

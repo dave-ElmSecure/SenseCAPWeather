@@ -230,13 +230,19 @@ chrome:
   `AQIForecast` accordingly, and `Networking/SenseCAPClient.swift`/
   `AirQualityClient.swift` are trimmed of the public `fetchHistory()`/
   `fetchForecast()` chart-fetching APIs — see each file's doc comment. This
-  app does still make one narrow, internal-only `list_telemetry_data` call
-  — `SenseCAPClient.fetchRainAccumulationLast24hValues()`, used to derive
+  app does still make narrow, internal-only `list_telemetry_data` calls,
+  each reduced to a few numbers rather than a chart:
+  `SenseCAPClient.fetchRainAccumulationLast24hValues()`, used to derive
   the Rain Accumulation row's rolling 24-hour total the same way `ios`/
-  `macos` do — a single small GET per refresh to produce one number, not
-  the "whole chart nobody can read closely" cost this bullet is actually
-  about; see [`ios/README.md`](../README.md)'s "Rain Accumulation
-  tile" for the full reasoning behind the rolling total itself.
+  `macos` do (see [`ios/README.md`](../README.md)'s "Rain Accumulation
+  tile" for the full reasoning behind the rolling total itself), and
+  `SenseCAPClient.fetchDailyExtremes()` plus
+  `AirQualityClient.fetchLast24hAQIRange()`, which give every row the same
+  "↓ low ↑ high" last-24-hours line as `ios/`'s tiles (none for Wind
+  Direction, whose compass-bearing min/max is meaningless; Rain (Last 24h)
+  uses the min/max of its trailing 24-hour totals). Two to three small GETs
+  per refresh — not the "whole chart nobody can read closely" cost this
+  bullet is actually about.
 - **No NWS forecast screen.** `ios/`'s `ForecastView` (hourly/daily grids)
   is a second pager page reached by swiping; this app has one screen, no
   pager. A future iteration could add it as a second watch page if it turns
