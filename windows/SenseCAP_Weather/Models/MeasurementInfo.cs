@@ -47,8 +47,8 @@ public static class MeasurementInfo
     /// <summary>Preferred tile order; anything unlisted sorts after these, by measurement_id.</summary>
     private static readonly List<string> Priority =
     [
-        "4097", "4098", "4101", "4105", "4104", "4191",
-        "4113", "4213", "4099", "4190", "4100", "4202",
+        "4097", "4113", "4105", "4213", "4191", "4098",
+        "4101", "4104", "4099", "4190", "4100", "4202",
     ];
 
     /// <summary>

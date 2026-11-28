@@ -47,8 +47,8 @@ static const measurement_info_t kKnownMeasurements[] = {
 // returns for it. measurement_ids not listed here are unranked (see
 // measurement_priority_rank()'s INT_MAX fallback).
 static const char *kPriorityOrder[] = {
-    "4097", "4098", "4101", "4105", "4104", "4191",
-    "4113", "4213", "4099", "4190", "4100", "4202",
+    "4097", "4113", "4105", "4213", "4191", "4098",
+    "4101", "4104", "4099", "4190", "4100", "4202",
 };
 // Number of entries in kPriorityOrder. Always exactly 12 for the list
 // above (recomputed at compile time via sizeof). Valid loop bound: used
