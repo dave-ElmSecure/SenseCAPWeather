@@ -99,6 +99,14 @@ static bool onboard_chart_info_for(const char *measurement_id, onboard_chart_inf
 // user-configurable.
 #define AXIS_COL_WIDTH 68
 
+// Highest zoom level the "+" button reaches. Zoom level n shows 1/2^n of
+// the 24 hours (lv_chart_set_zoom_x factor 256 << n, where 256 = 1x), so
+// level 5 = 32x = 45 minutes on screen — the closest power of two to the
+// other platforms' 30-minute minimum zoom window. Range [0, 5]: level 5's
+// content width (~400px * 32 ≈ 12,800px) stays well inside lv_coord_t's
+// 16-bit range; not user-configurable.
+#define MAX_ZOOM_LEVEL 5
+
 // The currently-shown full-screen chart object, or NULL when no chart
 // screen is currently displayed/being built. Created in
 // history_chart_show(), deleted (asynchronously) in back_btn_cb().
@@ -157,12 +165,34 @@ static void format_axis_label(char *out, size_t out_size, double value, const ch
 }
 
 // The "Min … / Max …" summary label between the header and the chart,
-// showing the true lowest/highest plotted value over the 24 hours on
-// screen, in the user's display unit — mirrors HistoryChartView.swift's
+// showing the true lowest/highest value in the part of the 24 hours
+// currently on screen (all of it un-zoomed, see update_extremes_label()),
+// in the user's display unit — mirrors HistoryChartView.swift's
 // extremesRow. Created (empty) in history_chart_show(); filled in by
 // apply_points_to_chart(), left empty if there's no cached data yet.
 // NULL when no chart screen exists.
 static lv_obj_t *s_extremes_label = NULL;
+// Current zoom level, [0, MAX_ZOOM_LEVEL]: 0 = the whole 24 hours fits
+// on screen (no scrolling), each step up doubles the horizontal zoom
+// (see MAX_ZOOM_LEVEL). Reset to 0 every time a chart opens.
+static int s_zoom_level = 0;
+// The "-" (zoom out) and "+" (zoom in) header buttons, disabled at their
+// limits by update_zoom_buttons(). NULL when no chart screen exists.
+static lv_obj_t *s_zoom_out_btn = NULL;
+static lv_obj_t *s_zoom_in_btn = NULL;
+// The points currently plotted (raw unit, ascending by time) and how
+// many — kept so the min/max label can be recomputed for whatever part
+// of the chart is scrolled into view, without re-reading the cache.
+// s_points points at history_chart_show()'s static buffer; s_point_count
+// is in [0, MAX_CHART_POINTS], 0 when nothing is cached.
+static const sensecap_history_point_t *s_points = NULL;
+static size_t s_point_count = 0;
+// The id the current chart is for (copied, NUL-terminated, at most
+// SENSECAP_MEASUREMENT_ID_MAX - 1 chars) and its raw-unit fallback suffix
+// (a pointer to a string literal, never NULL) — what format_extreme()
+// needs to label the min/max correctly on every scroll.
+static char s_measurement_id[SENSECAP_MEASUREMENT_ID_MAX];
+static const char *s_fallback_unit = "";
 
 // Formats one min/max figure for s_extremes_label: the raw value is
 // converted into the user's display unit via unit_preferences_apply(),
@@ -196,6 +226,135 @@ static void format_extreme(char *out, size_t out_size, double raw_value, const c
     } else {
         snprintf(out, out_size, "%.1f", display_value);
     }
+}
+
+// Recomputes s_extremes_label from the points currently scrolled into
+// view: the whole 24 hours at zoom level 0, or just the visible stretch
+// when zoomed in — so the min/max follow the zoom/scroll, matching the
+// other platforms. A line chart draws point i at x = i * (W - 1) /
+// (count - 1) across its zoomed content width W (lv_chart's own
+// layout), so the visible index range follows from the scroll offset.
+// Uses s_points/s_point_count/s_measurement_id/s_fallback_unit; leaves
+// the label empty when nothing is cached, and shows dashes if no point
+// happens to fall in view. Called after every plot, scroll, and zoom.
+// Takes no arguments. Returns: nothing (void).
+static void update_extremes_label(void)
+{
+    if (s_extremes_label == NULL || s_chart == NULL) {
+        return;
+    }
+    if (s_point_count == 0) {
+        lv_label_set_text(s_extremes_label, "");
+        return;
+    }
+    size_t first = 0;
+    size_t last = s_point_count - 1;
+    if (s_zoom_level > 0 && s_point_count > 1) {
+        int32_t view_w = lv_obj_get_content_width(s_chart);
+        int32_t total_w = (view_w * (int32_t)lv_chart_get_zoom_x(s_chart)) >> 8;
+        int32_t scroll_x = lv_obj_get_scroll_x(s_chart);
+        if (total_w > 1) {
+            double per_point = (double)(total_w - 1) / (double)(s_point_count - 1); // px between neighbours
+            double lo = (double)scroll_x / per_point;
+            double hi = (double)(scroll_x + view_w) / per_point;
+            if (lo < 0) lo = 0;
+            if (hi > (double)(s_point_count - 1)) hi = (double)(s_point_count - 1);
+            first = (size_t)(lo + 0.999); // first index at or right of the left edge
+            last = (size_t)hi;            // last index at or left of the right edge
+        }
+    }
+    if (first > last) {
+        lv_label_set_text(s_extremes_label, LV_SYMBOL_DOWN " Min --      " LV_SYMBOL_UP " Max --");
+        return;
+    }
+    double min_value = s_points[first].value;
+    double max_value = s_points[first].value;
+    for (size_t i = first + 1; i <= last; i++) {
+        if (s_points[i].value < min_value) min_value = s_points[i].value;
+        if (s_points[i].value > max_value) max_value = s_points[i].value;
+    }
+    char min_text[24];
+    char max_text[24];
+    format_extreme(min_text, sizeof(min_text), min_value, s_measurement_id, s_fallback_unit);
+    format_extreme(max_text, sizeof(max_text), max_value, s_measurement_id, s_fallback_unit);
+    lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s      " LV_SYMBOL_UP " Max %s", min_text,
+                          max_text);
+}
+
+// Enables/disables the zoom buttons for s_zoom_level: "-" only while
+// zoomed in, "+" only below MAX_ZOOM_LEVEL. Takes no arguments.
+// Returns: nothing (void).
+static void update_zoom_buttons(void)
+{
+    if (s_zoom_level > 0) {
+        lv_obj_clear_state(s_zoom_out_btn, LV_STATE_DISABLED);
+    } else {
+        lv_obj_add_state(s_zoom_out_btn, LV_STATE_DISABLED);
+    }
+    if (s_zoom_level < MAX_ZOOM_LEVEL) {
+        lv_obj_clear_state(s_zoom_in_btn, LV_STATE_DISABLED);
+    } else {
+        lv_obj_add_state(s_zoom_in_btn, LV_STATE_DISABLED);
+    }
+}
+
+// Changes the zoom level by `delta`, keeping the middle of the current
+// view in the middle, then refreshes the buttons and min/max label.
+// Zooming in makes the chart wider than the screen, and lv_chart then
+// scrolls horizontally by touch drag on its own — no extra pan code.
+// delta: +1 (zoom in) or -1 (zoom out); the result is clamped to
+// [0, MAX_ZOOM_LEVEL], so a press at a limit does nothing.
+// Returns: nothing (void).
+static void change_zoom(int delta)
+{
+    int level = s_zoom_level + delta;
+    if (level < 0) level = 0;
+    if (level > MAX_ZOOM_LEVEL) level = MAX_ZOOM_LEVEL;
+    if (level == s_zoom_level) {
+        return;
+    }
+    int32_t view_w = lv_obj_get_content_width(s_chart);
+    int32_t old_total = (view_w * (int32_t)lv_chart_get_zoom_x(s_chart)) >> 8;
+    // Fraction of the content (0..1) at the centre of the current view.
+    double centre = old_total > 0 ? (lv_obj_get_scroll_x(s_chart) + view_w / 2.0) / (double)old_total : 0.5;
+
+    s_zoom_level = level;
+    lv_chart_set_zoom_x(s_chart, (uint16_t)(LV_IMG_ZOOM_NONE << level));
+    lv_obj_update_layout(s_chart);
+
+    int32_t new_total = (view_w * (int32_t)lv_chart_get_zoom_x(s_chart)) >> 8;
+    int32_t target = (int32_t)(centre * new_total - view_w / 2.0);
+    if (target < 0) target = 0;
+    if (target > new_total - view_w) target = new_total - view_w > 0 ? new_total - view_w : 0;
+    lv_obj_scroll_to_x(s_chart, target, LV_ANIM_OFF);
+
+    update_zoom_buttons();
+    update_extremes_label();
+}
+
+// LV_EVENT_CLICKED handler for the "+" header button. e: unused.
+// Returns: nothing (void).
+static void zoom_in_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    change_zoom(+1);
+}
+
+// LV_EVENT_CLICKED handler for the "-" header button. e: unused.
+// Returns: nothing (void).
+static void zoom_out_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    change_zoom(-1);
+}
+
+// LV_EVENT_SCROLL handler on s_chart — keeps the min/max label in step
+// with whatever stretch the user has dragged into view. e: unused.
+// Returns: nothing (void).
+static void chart_scroll_cb(lv_event_t *e)
+{
+    (void)e;
+    update_extremes_label();
 }
 
 // Plots `points`/`count` (already read from net/history_cache.h or
@@ -247,11 +406,6 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
             if (points[i].value < min_value) min_value = points[i].value;
             if (points[i].value > max_value) max_value = points[i].value;
         }
-        // Captured before the zero-anchoring/degenerate-range padding
-        // below widens min_value/max_value for drawing: these are the true
-        // extremes of the plotted series, shown in s_extremes_label.
-        const double true_min = min_value;
-        const double true_max = max_value;
         // Rainfall is a quantity, not a level: "no rain" is a meaningful
         // zero, and a 24-hour rain total fitted to its own min/max would
         // make a dry-ish day's hundredths of a millimeter fill the chart
@@ -316,12 +470,7 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
             lv_label_set_text(s_axis_labels[i], label_text);
         }
 
-        char min_text[24];
-        char max_text[24];
-        format_extreme(min_text, sizeof(min_text), true_min, measurement_id, fallback_unit);
-        format_extreme(max_text, sizeof(max_text), true_max, measurement_id, fallback_unit);
-        lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s      " LV_SYMBOL_UP " Max %s", min_text,
-                              max_text);
+        s_fallback_unit = fallback_unit;
 
         ESP_LOGI(TAG, "chart: %u point(s) plotted, raw value range [%.2f, %.2f]", (unsigned)count, min_value,
                  max_value);
@@ -332,11 +481,13 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
         for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
             lv_label_set_text(s_axis_labels[i], "");
         }
-        lv_label_set_text(s_extremes_label, "");
         ESP_LOGI(TAG, "chart: no cached history yet for %s", measurement_id);
     }
 
+    s_points = points;
+    s_point_count = count;
     lv_chart_refresh(s_chart);
+    update_extremes_label();
 }
 
 // LV_EVENT_CLICKED handler for the chart screen's "Back" button — returns
@@ -353,6 +504,12 @@ static void back_btn_cb(lv_event_t *e)
     }
     lv_obj_t *to_delete = s_screen;
     s_screen = NULL;
+    // The widgets below are deleted with the screen; drop the pointers so
+    // nothing touches them afterwards.
+    s_chart = NULL;
+    s_extremes_label = NULL;
+    s_zoom_in_btn = NULL;
+    s_zoom_out_btn = NULL;
     lv_obj_del_async(to_delete); // deferred: the screen we're deleting may still be mid-event-dispatch
 }
 
@@ -382,6 +539,29 @@ void history_chart_show(const char *measurement_id)
                          : is_onboard  ? onboard_info.label
                                        : measurement_info_for(measurement_id)->label;
     lv_label_set_text(s_title_label, title);
+
+    // Zoom out / zoom in buttons, right side of the header — see
+    // change_zoom(). Every chart opens un-zoomed.
+    s_zoom_level = 0;
+    lv_obj_t *zoom_box = lv_obj_create(header);
+    lv_obj_set_size(zoom_box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_all(zoom_box, 0, 0);
+    lv_obj_set_style_pad_column(zoom_box, 8, 0);
+    lv_obj_set_style_border_width(zoom_box, 0, 0);
+    lv_obj_set_style_bg_opa(zoom_box, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(zoom_box, LV_FLEX_FLOW_ROW);
+    s_zoom_out_btn = lv_btn_create(zoom_box);
+    lv_obj_add_event_cb(s_zoom_out_btn, zoom_out_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_label_set_text(lv_label_create(s_zoom_out_btn), LV_SYMBOL_MINUS);
+    s_zoom_in_btn = lv_btn_create(zoom_box);
+    lv_obj_add_event_cb(s_zoom_in_btn, zoom_in_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_label_set_text(lv_label_create(s_zoom_in_btn), LV_SYMBOL_PLUS);
+
+    strncpy(s_measurement_id, measurement_id, sizeof(s_measurement_id) - 1);
+    s_measurement_id[sizeof(s_measurement_id) - 1] = '\0';
+    s_fallback_unit = "";
+    s_points = NULL;
+    s_point_count = 0;
 
     // Min/max summary for the 24 hours shown — see s_extremes_label.
     // Starts empty; apply_points_to_chart() below fills it in.
@@ -432,6 +612,11 @@ void history_chart_show(const char *measurement_id)
     lv_chart_set_type(s_chart, LV_CHART_TYPE_LINE);
     lv_chart_set_update_mode(s_chart, LV_CHART_UPDATE_MODE_CIRCULAR);
     s_series = lv_chart_add_series(s_chart, lv_palette_main(LV_PALETTE_BLUE), LV_CHART_AXIS_PRIMARY_Y);
+    // Zoomed in, the chart is wider than the screen and scrolls
+    // sideways by touch drag; never vertically (only X is zoomed).
+    lv_obj_set_scroll_dir(s_chart, LV_DIR_HOR);
+    lv_obj_add_event_cb(s_chart, chart_scroll_cb, LV_EVENT_SCROLL, NULL);
+    update_zoom_buttons();
 
     lv_scr_load(s_screen);
 

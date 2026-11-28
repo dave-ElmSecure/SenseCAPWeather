@@ -194,6 +194,15 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .chart-extremes .ext-title {{ color: var(--ink-muted); font-size: 0.8em; }}
   .chart-extremes .ext-value {{ color: var(--ink-primary); font-weight: 600; font-size: 1.05em; font-variant-numeric: tabular-nums; }}
   .chart-extremes .ext-max {{ text-align: right; }}
+  .chart-extremes {{ align-items: center; gap: 8px; }}
+  .zoom-controls {{ display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }}
+  .zoom-btn {{
+    background: transparent; border: 1px solid var(--border); color: var(--ink-secondary);
+    padding: 3px 9px; border-radius: 8px; font: inherit; font-size: 0.8em; cursor: pointer;
+  }}
+  .zoom-btn:hover:not(:disabled) {{ border-color: var(--accent); color: var(--ink-primary); }}
+  .zoom-btn:disabled {{ opacity: 0.35; cursor: default; }}
+  .zoom-selection {{ fill: var(--accent); opacity: 0.18; pointer-events: none; }}
   .chart-body {{ position: relative; }}
   .chart-status {{ text-align: center; color: var(--ink-muted); padding: 48px 0; font-size: 0.9em; }}
   .chart-status[hidden] {{ display: none; }}
@@ -235,6 +244,13 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     </div>
     <div class="chart-extremes" id="chartExtremes" hidden>
       <div class="ext-min"><div class="ext-title">&darr; Min</div><div class="ext-value" id="chartMin"></div></div>
+      <div class="zoom-controls" role="group" aria-label="Zoom">
+        <button type="button" class="zoom-btn" id="zoomLeft" aria-label="Scroll earlier" title="Scroll earlier">&#9664;</button>
+        <button type="button" class="zoom-btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
+        <button type="button" class="zoom-btn" id="zoomIn" aria-label="Zoom in" title="Zoom in (or drag across the chart)">+</button>
+        <button type="button" class="zoom-btn" id="zoomRight" aria-label="Scroll later" title="Scroll later">&#9654;</button>
+        <button type="button" class="zoom-btn" id="zoomReset" title="Show the whole range">Reset</button>
+      </div>
       <div class="ext-max"><div class="ext-title">&uarr; Max</div><div class="ext-value" id="chartMax"></div></div>
     </div>
     <div class="chart-body" id="chartBody">
@@ -277,6 +293,32 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   // dashboard tiles render them — rather than fmtNum()'s magnitude-based
   // rounding.
   var ONE_DECIMAL_MEASUREMENT_IDS = ['4113', '4213'];
+  var zoomInBtn = document.getElementById('zoomIn');
+  var zoomOutBtn = document.getElementById('zoomOut');
+  var zoomLeftBtn = document.getElementById('zoomLeft');
+  var zoomRightBtn = document.getElementById('zoomRight');
+  var zoomResetBtn = document.getElementById('zoomReset');
+  // Shortest window the chart can be zoomed in to, in ms: 30 minutes —
+  // about six of SenseCAP's ~5-minute readings. Mirrors the native apps'
+  // minimumZoomSpan.
+  var MIN_ZOOM_MS = 30 * 60 * 1000;
+  // How far (in chart-coordinate units) a mouse drag must travel before it
+  // counts as drag-to-zoom rather than a click.
+  var DRAG_THRESHOLD = 6;
+  // Zoom factor per mouse-wheel notch: each notch shows 1/1.25 (in) or
+  // 1.25x (out) as much time.
+  var WHEEL_ZOOM_FACTOR = 1.25;
+  // The last successfully loaded points ([epoch_ms, value] pairs, display
+  // unit, ascending) and their unit, kept so zooming can redraw without a
+  // re-fetch; null/'' when nothing is loaded.
+  var chartPoints = null;
+  var chartUnit = '';
+  // The zoomed-in window as [startMs, endMs], or null when not zoomed (the
+  // whole loaded range is shown). When set, always inside the data's span
+  // and at least MIN_ZOOM_MS long (or the whole span, if shorter) —
+  // setZoom() enforces both, and clears it rather than store a window
+  // covering everything.
+  var zoom = null;
 
   // Which measurement (or "air_quality") the open modal is currently
   // showing; null when the modal is closed.
@@ -362,12 +404,15 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   // Build and inject the chart's SVG content (grid lines, axis labels,
   // smoothed line + filled area, and the invisible hit-area/crosshair/dot
   // used for hover interaction) for one set of history points.
-  // `points` is an array of [epoch_ms, value] pairs, ascending by time;
-  // `unit` is the display unit string shown in the hover tooltip.
-  function renderChart(points, unit) {{
+  // `points` is the whole loaded array of [epoch_ms, value] pairs,
+  // ascending by time — used for the Y-axis range, which stays put while
+  // zooming; `visible` is the subset inside [xMin, xMax] (the zoom window,
+  // or the whole data span), which is what's actually drawn — possibly
+  // empty when zoomed into a gap; `unit` is the display unit string shown
+  // in the hover tooltip.
+  function renderChart(points, visible, xMin, xMax, unit) {{
     var innerW = CHART_W - MARGIN.left - MARGIN.right;
     var innerH = CHART_H - MARGIN.top - MARGIN.bottom;
-    var xMin = points[0][0], xMax = points[points.length - 1][0];
     var yMin = Infinity, yMax = -Infinity;
     points.forEach(function (p) {{ if (p[1] < yMin) yMin = p[1]; if (p[1] > yMax) yMax = p[1]; }});
     if (yMin === yMax) {{ yMin -= 1; yMax += 1; }}
@@ -378,7 +423,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     function xScale(t) {{ return MARGIN.left + ((t - xMin) / spanMs) * innerW; }}
     function yScale(v) {{ return MARGIN.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH; }}
 
-    var px = points.map(function (p) {{ return {{ x: xScale(p[0]), y: yScale(p[1]), t: p[0], v: p[1] }}; }});
+    var px = visible.map(function (p) {{ return {{ x: xScale(p[0]), y: yScale(p[1]), t: p[0], v: p[1] }}; }});
 
     var svgParts = [];
     for (var i = 0; i <= 3; i++) {{
@@ -394,12 +439,12 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     // range covers (e.g. one day of data under "1 Month") — skip a tick whose
     // label repeats the previous one rather than printing the same date/time
     // several times in a row.
-    var tickCount = Math.min(5, points.length);
+    var tickCount = Math.min(5, Math.max(visible.length, 2));
     var lastLabel = null;
     for (var t = 0; t < tickCount; t++) {{
       var frac2 = tickCount === 1 ? 0 : t / (tickCount - 1);
       var tickMs = xMin + spanMs * frac2;
-      var label = formatTick(tickMs, currentRange);
+      var label = formatTick(tickMs, tickFormatKey());
       if (label === lastLabel) continue;
       lastLabel = label;
       var tx = xScale(tickMs);
@@ -407,11 +452,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       svgParts.push('<text class="axis-label" x="' + tx + '" y="' + (CHART_H - 8) + '" text-anchor="' + anchor + '">' + label + '</text>');
     }}
 
-    var linePath = smoothPath(px);
-    var last = px[px.length - 1], first = px[0];
-    var areaPath = linePath + ' L' + last.x + ',' + (MARGIN.top + innerH) + ' L' + first.x + ',' + (MARGIN.top + innerH) + ' Z';
-    svgParts.push('<path class="chart-area" d="' + areaPath + '"/>');
-    svgParts.push('<path class="chart-line" d="' + linePath + '"/>');
+    if (px.length > 0) {{
+      var linePath = smoothPath(px);
+      var last = px[px.length - 1], first = px[0];
+      var areaPath = linePath + ' L' + last.x + ',' + (MARGIN.top + innerH) + ' L' + first.x + ',' + (MARGIN.top + innerH) + ' Z';
+      svgParts.push('<path class="chart-area" d="' + areaPath + '"/>');
+      svgParts.push('<path class="chart-line" d="' + linePath + '"/>');
+    }}
+    svgParts.push('<rect class="zoom-selection" id="zoomSelection" x="0" y="' + MARGIN.top + '" width="0" height="' + innerH + '"/>');
     svgParts.push('<line class="crosshair-line" id="crosshair" x1="0" y1="' + MARGIN.top + '" x2="0" y2="' + (MARGIN.top + innerH) + '"/>');
     svgParts.push('<circle class="hover-dot" id="hoverDot" r="4"/>');
     svgParts.push('<rect class="hit-area" id="hitArea" x="' + MARGIN.left + '" y="' + MARGIN.top + '" width="' + innerW + '" height="' + innerH + '"/>');
@@ -426,11 +474,37 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     // plotted point, moves the crosshair/dot to it, and positions+fills the
     // floating tooltip. Handles both mouse (evt.clientX) and touch
     // (evt.touches[0].clientX) input.
-    function onMove(evt) {{
+    var zoomSelection = document.getElementById('zoomSelection');
+    // Chart-coordinate X where a mouse drag-to-zoom started, or null when
+    // no drag is in progress.
+    var dragStartX = null;
+
+    // Converts a pointer event's clientX to chart-coordinate X.
+    function chartX(evt) {{
       var rect = svg.getBoundingClientRect();
       var clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
-      var scaleX = CHART_W / rect.width;
-      var x = (clientX - rect.left) * scaleX;
+      return (clientX - rect.left) * (CHART_W / rect.width);
+    }}
+    // Converts a chart-coordinate X (clamped into the plot area) to the
+    // epoch-ms time it represents in the current [xMin, xMax] window.
+    function timeAt(x) {{
+      var frac = Math.min(1, Math.max(0, (x - MARGIN.left) / innerW));
+      return xMin + spanMs * frac;
+    }}
+
+    function onMove(evt) {{
+      var x = chartX(evt);
+      if (dragStartX !== null && Math.abs(x - dragStartX) >= DRAG_THRESHOLD) {{
+        // Dragging out a zoom selection: show it instead of the crosshair.
+        var lo = Math.max(MARGIN.left, Math.min(dragStartX, x));
+        var hi = Math.min(MARGIN.left + innerW, Math.max(dragStartX, x));
+        zoomSelection.setAttribute('x', lo);
+        zoomSelection.setAttribute('width', Math.max(0, hi - lo));
+        onLeave();
+        return;
+      }}
+      if (px.length === 0) return;
+      var rect = svg.getBoundingClientRect();
       var idx = nearestIndex(px, x);
       var pt = px[idx];
       crosshair.setAttribute('x1', pt.x); crosshair.setAttribute('x2', pt.x);
@@ -451,16 +525,113 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       tooltip.style.display = 'none';
     }}
     hitArea.addEventListener('pointermove', onMove);
-    hitArea.addEventListener('pointerleave', onLeave);
+    hitArea.addEventListener('pointerleave', function () {{ if (dragStartX === null) onLeave(); }});
+
+    // Mouse drag-to-zoom (touch keeps drag-to-inspect; touch users zoom
+    // with the buttons): press starts a selection, release zooms to it if
+    // the pointer travelled at least DRAG_THRESHOLD, else it was a click.
+    hitArea.addEventListener('pointerdown', function (evt) {{
+      if (evt.pointerType !== 'mouse' || evt.button !== 0) return;
+      dragStartX = chartX(evt);
+      hitArea.setPointerCapture(evt.pointerId);
+      evt.preventDefault();
+    }});
+    hitArea.addEventListener('pointerup', function (evt) {{
+      if (dragStartX === null) return;
+      var startX = dragStartX;
+      dragStartX = null;
+      zoomSelection.setAttribute('width', 0);
+      var endX = chartX(evt);
+      if (Math.abs(endX - startX) < DRAG_THRESHOLD) return;
+      var t1 = timeAt(Math.min(startX, endX)), t2 = timeAt(Math.max(startX, endX));
+      setZoom((t1 + t2) / 2, t2 - t1);
+    }});
+
+    // Mouse wheel zooms around the time under the pointer (keeping it in
+    // place on screen); Shift+wheel scrolls sideways while zoomed (10% of
+    // the visible span per notch).
+    hitArea.addEventListener('wheel', function (evt) {{
+      evt.preventDefault();
+      var notches = -(evt.deltaY || 0) / 100;
+      if (evt.shiftKey) {{
+        if (zoom) setZoom(xMin + spanMs / 2 - spanMs * 0.1 * notches, spanMs);
+        return;
+      }}
+      var pointerT = timeAt(chartX(evt));
+      var newSpan = spanMs / Math.pow(WHEEL_ZOOM_FACTOR, notches);
+      var newStart = pointerT - newSpan * ((pointerT - xMin) / spanMs);
+      setZoom(newStart + newSpan / 2, newSpan);
+    }}, {{ passive: false }});
   }}
 
-  // Fill in and show the min/max row above the chart for one set of
-  // plotted points. `points` is the same non-empty [epoch_ms, value] array
-  // renderChart() draws (already in the display unit, and for Rain
+  // The loaded data's time span as [startMs, endMs] — first point to last,
+  // never narrower than one minute (so a single point still gets a usable
+  // axis). Only meaningful while chartPoints is non-empty.
+  function dataDomain() {{
+    var start = chartPoints[0][0], end = chartPoints[chartPoints.length - 1][0];
+    return [start, Math.max(end, start + 60 * 1000)];
+  }}
+
+  // The window currently drawn: the zoom window, or the whole data span.
+  function drawnDomain() {{ return zoom || dataDomain(); }}
+
+  // Which formatTick() style the x-axis uses: un-zoomed, the *selected*
+  // range (a new station may only have a day of data even under "1 Week",
+  // which should still read as dates); zoomed, whichever fits the zoom
+  // window, so zooming deep into a month shows times of day.
+  function tickFormatKey() {{
+    if (!zoom) return currentRange;
+    var span = zoom[1] - zoom[0];
+    if (span <= 36 * 3600 * 1000) return '24h';
+    if (span <= 10 * 24 * 3600 * 1000) return '7d';
+    return '30d';
+  }}
+
+  // Zoom to a window of `requestedSpan` ms centred on `center` (epoch ms),
+  // shifted to stay inside the data and clamped to [MIN_ZOOM_MS (or the
+  // whole span, if shorter), the whole span]; reaching the whole span
+  // un-zooms. Then redraws.
+  function setZoom(center, requestedSpan) {{
+    if (!chartPoints || chartPoints.length === 0) return;
+    var d = dataDomain(), full = d[1] - d[0];
+    var span = Math.min(full, Math.max(requestedSpan, Math.min(MIN_ZOOM_MS, full)));
+    if (span >= full) {{
+      zoom = null;
+    }} else {{
+      var start = Math.min(Math.max(center - span / 2, d[0]), d[1] - span);
+      zoom = [start, start + span];
+    }}
+    drawChart();
+  }}
+
+  // Redraw the loaded points for the current zoom: the min/max row (from
+  // the visible points only, so it follows the zoom), the chart, and the
+  // zoom buttons' enabled state.
+  function drawChart() {{
+    var d = drawnDomain();
+    var visible = chartPoints.filter(function (p) {{ return p[0] >= d[0] && p[0] <= d[1]; }});
+    showExtremes(visible, chartUnit);
+    tooltip.style.display = 'none';
+    renderChart(chartPoints, visible, d[0], d[1], chartUnit);
+    var span = d[1] - d[0];
+    zoomInBtn.disabled = span <= MIN_ZOOM_MS;
+    zoomOutBtn.disabled = zoomLeftBtn.disabled = zoomRightBtn.disabled = zoomResetBtn.disabled = !zoom;
+  }}
+
+  // Fill in and show the min/max row above the chart for the points
+  // currently on screen. `points` is the visible subset of the
+  // [epoch_ms, value] array renderChart() draws (possibly empty) (already in the display unit, and for Rain
   // (Last 24h) already the trailing-24h series), so these are the true
   // extremes of the plotted line — taken before renderChart()'s own 10%
   // axis padding. `unit` is the display unit string ('' for none).
   function showExtremes(points, unit) {{
+    if (points.length === 0) {{
+      // Zoomed into a gap in the data: keep the row (and its zoom
+      // buttons) but show a dash rather than stale numbers.
+      minEl.textContent = maxEl.textContent = '\u2014';
+      extremesEl.hidden = false;
+      return;
+    }}
     var lo = Infinity, hi = -Infinity;
     points.forEach(function (p) {{ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }});
     var oneDecimal = currentChartSource === 'weather' &&
@@ -516,8 +687,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       statusEl.hidden = true;
       svg.dataset.hasData = '1';
       svg.style.opacity = '1';
-      showExtremes(points, result.json.unit || '');
-      renderChart(points, result.json.unit || '');
+      chartPoints = points;
+      chartUnit = result.json.unit || '';
+      zoom = null; // a new range never opens zoomed into the previous one's window
+      drawChart();
     }}).catch(function (err) {{
       if (token !== requestToken) return;
       extremesEl.hidden = true;
@@ -537,6 +710,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     currentChartSource = chartSource || 'weather';
     currentRange = '24h';
     extremesEl.hidden = true;
+    zoom = null;
     titleEl.textContent = label;
     updateRangeButtons();
     overlay.hidden = false;
@@ -571,6 +745,22 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   overlay.addEventListener('click', function (evt) {{
     if (evt.target === overlay) closeChart();
   }});
+  // Zoom buttons: in halves the visible span, out doubles it, the arrows
+  // scroll by half a screen, Reset shows the whole range again.
+  zoomInBtn.addEventListener('click', function () {{
+    var d = drawnDomain(); setZoom((d[0] + d[1]) / 2, (d[1] - d[0]) / 2);
+  }});
+  zoomOutBtn.addEventListener('click', function () {{
+    var d = drawnDomain(); setZoom((d[0] + d[1]) / 2, (d[1] - d[0]) * 2);
+  }});
+  zoomLeftBtn.addEventListener('click', function () {{
+    var d = drawnDomain(), span = d[1] - d[0]; setZoom((d[0] + d[1]) / 2 - span / 2, span);
+  }});
+  zoomRightBtn.addEventListener('click', function () {{
+    var d = drawnDomain(), span = d[1] - d[0]; setZoom((d[0] + d[1]) / 2 + span / 2, span);
+  }});
+  zoomResetBtn.addEventListener('click', function () {{ zoom = null; drawChart(); }});
+
   rangeButtons.forEach(function (btn) {{
     btn.addEventListener('click', function () {{
       if (btn.dataset.range === currentRange) return;

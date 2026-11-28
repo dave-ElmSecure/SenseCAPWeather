@@ -16,7 +16,8 @@ enum ChartSource {
 
 /// Tap-a-tile history chart — mirrors the modal on current_weather.py and
 /// ios/SenseCAP_Weather/Views/HistoryChartView.swift's sheet almost exactly:
-/// a 24h/7d/30d range picker, the plotted range's min/max, and a smoothed line+area chart with a
+/// a 24h/7d/30d range picker, the visible window's min/max, zoom (pinch or
+/// the zoom buttons; scroll while zoomed), and a smoothed line+area chart with a
 /// crosshair/tooltip via native Swift Charts (chartXSelection). Two iOS-only
 /// pieces don't carry over: `.navigationBarTitleDisplayMode` doesn't exist
 /// on macOS (there's no large-vs-inline title distinction in a sheet's
@@ -60,6 +61,23 @@ struct HistoryChartView: View {
     @State private var errorMessage: String?
     /// The date currently under the crosshair/tooltip, or nil.
     @State private var selectedDate: Date?
+    /// How many seconds of the loaded range the chart is zoomed in to
+    /// show, or nil when it isn't zoomed (the whole range is visible).
+    /// When non-nil, always in [`minimumZoomSpan` (or the full span, if
+    /// that's shorter), full span) — `setZoom(span:)` clamps it, and
+    /// clears it back to nil rather than store a span covering the whole
+    /// range.
+    @State private var zoomSpan: TimeInterval?
+    /// The leading-edge (earliest) date of the visible window while
+    /// zoomed, bound to `.chartScrollPosition(x:)` so the chart writes it
+    /// back as the user scrolls. Meaningless while `zoomSpan` is nil
+    /// (the chart then isn't scrollable); `resetZoom()` parks it at the
+    /// first point's date.
+    @State private var scrollPosition: Date = .distantPast
+    /// The visible span at the moment the current pinch began, so each
+    /// pinch update scales from where it started rather than compounding;
+    /// nil when no pinch is in progress.
+    @State private var pinchStartSpan: TimeInterval?
 
     /// A SenseCAP client built from the current credentials, or nil if none
     /// are set; used only for the `.sensecap` chart source.
@@ -125,10 +143,8 @@ struct HistoryChartView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         VStack(spacing: 12) {
-                            if let extremes {
-                                extremesRow(extremes)
-                                    .padding(.horizontal)
-                            }
+                            extremesRow
+                                .padding(.horizontal)
                             chart
                                 .padding(.horizontal)
                         }
@@ -224,6 +240,14 @@ struct HistoryChartView: View {
         .chartYAxis {
             AxisMarks(position: .leading)
         }
+        .chartXScale(domain: fullDomain ?? Date()...Date().addingTimeInterval(60))
+        // Scrolling is only switched on while zoomed: a scrollable chart
+        // turns a plain drag into a scroll, which would otherwise take the
+        // drag-to-inspect crosshair away from an un-zoomed chart.
+        .chartScrollableAxes(isZoomed ? .horizontal : [])
+        .chartXVisibleDomain(length: max(visibleSpan, 60))
+        .chartScrollPosition(x: $scrollPosition)
+        .simultaneousGesture(pinchGesture)
         .chartXSelection(value: $selectedDate)
         .chartOverlay { proxy in
             if let selectedDate, let nearest = nearestPoint(to: selectedDate) {
@@ -237,19 +261,130 @@ struct HistoryChartView: View {
                 }
             }
         }
-        .frame(minHeight: 260)
+        // Flexible rather than a fixed 260pt minimum: at the sheet's
+        // .medium detent on a smaller iPhone (e.g. iPhone 12), a 260pt
+        // floor plus the Min/Max row overflowed the sheet and pushed the
+        // range picker up under the navigation bar, where its 1 Week /
+        // 1 Month segments could no longer be tapped. 160pt still reads as
+        // a chart; it grows to fill the .large detent.
+        .frame(minHeight: 160, maxHeight: .infinity)
     }
 
-    /// The lowest and highest values currently plotted, in the selected
-    /// display unit — i.e. the min/max of exactly what the chart is showing
-    /// for the selected range (so for Rain Accumulation, the min/max of the
-    /// trailing 24-hour totals, not of SenseCAP's raw since-reset counter).
+    /// The shortest window the chart can be zoomed in to: 30 minutes —
+    /// about six of SenseCAP's ~5-minute readings, the fewest that still
+    /// read as a line rather than a couple of isolated points. Pinching or
+    /// tapping zoom-in past this stops here.
+    private static let minimumZoomSpan: TimeInterval = 30 * 60
+
+    /// The time span the loaded points cover — first point to last, but
+    /// never narrower than one minute, so a single point (or several with
+    /// the same timestamp) still gets a non-degenerate x-axis. Nil when
+    /// nothing is loaded.
+    private var fullDomain: ClosedRange<Date>? {
+        guard let first = points.first?.date, let last = points.last?.date else { return nil }
+        return first...max(last, first.addingTimeInterval(60))
+    }
+
+    /// Length of `fullDomain` in seconds (>= 60), or 0 when nothing is
+    /// loaded.
+    private var fullSpan: TimeInterval {
+        fullDomain.map { $0.upperBound.timeIntervalSince($0.lowerBound) } ?? 0
+    }
+
+    /// How many seconds the chart currently shows: `zoomSpan` while
+    /// zoomed, otherwise the whole `fullSpan`.
+    private var visibleSpan: TimeInterval { zoomSpan ?? fullSpan }
+
+    /// True while the chart is zoomed in (showing less than the whole
+    /// loaded range).
+    private var isZoomed: Bool { zoomSpan != nil }
+
+    /// The window of time currently on screen — the whole `fullDomain`
+    /// when not zoomed, else `visibleSpan` seconds starting at
+    /// `scrollPosition` (clamped into the data). Nil when nothing is
+    /// loaded.
+    private var visibleDomain: ClosedRange<Date>? {
+        guard let full = fullDomain else { return nil }
+        guard let zoomSpan else { return full }
+        let start = clampedStart(scrollPosition, span: zoomSpan)
+        return start...start.addingTimeInterval(zoomSpan)
+    }
+
+    /// The plotted points (display unit) that fall inside `visibleDomain`
+    /// — what's actually on screen right now.
+    private var visiblePoints: [HistoryPoint] {
+        guard let domain = visibleDomain else { return [] }
+        return convertedPoints.filter { domain.contains($0.date) }
+    }
+
+    /// Keeps a window of `span` seconds starting at `start` inside
+    /// `fullDomain`.
     ///
-    /// - Returns: `(min, max)` from `convertedPoints`, or nil when there are
-    ///   no points to measure. `min <= max` always; they're equal for a
-    ///   single point or a perfectly flat series.
+    /// - Parameters:
+    ///   - start: The proposed leading-edge date.
+    ///   - span: The window's length in seconds; expected to be <=
+    ///     `fullSpan`.
+    /// - Returns: `start` moved just far enough that the window neither
+    ///   begins before the first point nor ends after the last one
+    ///   (`start` itself if nothing is loaded).
+    private func clampedStart(_ start: Date, span: TimeInterval) -> Date {
+        guard let full = fullDomain else { return start }
+        let latestStart = max(full.upperBound.addingTimeInterval(-span), full.lowerBound)
+        return min(max(start, full.lowerBound), latestStart)
+    }
+
+    /// Zooms to show `requested` seconds, keeping the middle of the
+    /// current view in the middle.
+    ///
+    /// - Parameter requested: Desired visible span in seconds; any value.
+    ///   Clamped to [`minimumZoomSpan` (or `fullSpan` if shorter),
+    ///   `fullSpan`]; anything that reaches the full span un-zooms
+    ///   entirely (same as `resetZoom()`).
+    private func setZoom(span requested: TimeInterval) {
+        guard let current = visibleDomain else { return }
+        let full = fullSpan
+        let span = min(max(requested, min(Self.minimumZoomSpan, full)), full)
+        guard span < full else {
+            resetZoom()
+            return
+        }
+        let center = current.lowerBound.addingTimeInterval(current.upperBound.timeIntervalSince(current.lowerBound) / 2)
+        zoomSpan = span
+        scrollPosition = clampedStart(center.addingTimeInterval(-span / 2), span: span)
+    }
+
+    /// Un-zooms back to the whole loaded range — called by the Reset
+    /// button, by zooming all the way out, and after every load (so a new
+    /// range never opens zoomed into the previous one's window).
+    private func resetZoom() {
+        zoomSpan = nil
+        pinchStartSpan = nil
+        scrollPosition = points.first?.date ?? .distantPast
+    }
+
+    /// Pinch-to-zoom (touch on iOS, trackpad on macOS): spreading fingers
+    /// shows less time, pinching shows more. Scales from the span the
+    /// pinch started at, so one continuous pinch is one smooth zoom.
+    private var pinchGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let startSpan = pinchStartSpan ?? visibleSpan
+                pinchStartSpan = startSpan
+                setZoom(span: startSpan / max(value.magnification, 0.01))
+            }
+            .onEnded { _ in pinchStartSpan = nil }
+    }
+
+    /// The lowest and highest values currently on screen, in the selected
+    /// display unit — the min/max of `visiblePoints`, so they follow the
+    /// zoom/scroll position, and cover the whole selected range when not
+    /// zoomed. For Rain Accumulation these are the trailing 24-hour totals
+    /// the chart plots, not SenseCAP's raw since-reset counter.
+    ///
+    /// - Returns: `(min, max)`, or nil when no plotted point falls inside
+    ///   the visible window. `min <= max` always.
     private var extremes: (min: Double, max: Double)? {
-        let values = convertedPoints.map(\.value)
+        let values = visiblePoints.map(\.value)
         guard let low = values.min(), let high = values.max() else { return nil }
         return (low, high)
     }
@@ -272,36 +407,77 @@ struct HistoryChartView: View {
         return unit.isEmpty ? number : "\(number) \(unit)"
     }
 
-    /// The "Min … / Max …" summary shown above the chart for the selected
-    /// range.
-    ///
-    /// - Parameter extremes: The `(min, max)` pair from `extremes`.
-    /// - Returns: A single row with the minimum on the left and the maximum
-    ///   on the right.
-    private func extremesRow(_ extremes: (min: Double, max: Double)) -> some View {
+    /// The row above the chart: Min on the left, Max on the right, and the
+    /// zoom controls (zoom in, zoom out, reset) between them. Min/Max show
+    /// "—" when the visible window happens to hold no points.
+    private var extremesRow: some View {
         HStack {
-            extremeLabel(title: "Min", value: extremes.min, systemImage: "arrow.down")
+            extremeLabel(title: "Min", value: extremes?.min, systemImage: "arrow.down")
             Spacer()
-            extremeLabel(title: "Max", value: extremes.max, systemImage: "arrow.up")
+            zoomControls
+            Spacer()
+            extremeLabel(title: "Max", value: extremes?.max, systemImage: "arrow.up")
         }
     }
 
-    /// One half of `extremesRow` — a caption-sized title over the
+    /// Zoom-in / zoom-out / reset buttons — the non-gesture way to zoom
+    /// (and the only way on a Mac without a trackpad). Zoom in halves the
+    /// visible span, zoom out doubles it, reset (counter-clockwise arrow)
+    /// shows the whole range again; each is disabled at its limit. All
+    /// icons, no text, so the row stays one line on the narrowest iPhone.
+    private var zoomControls: some View {
+        HStack(spacing: 6) {
+            Button {
+                setZoom(span: visibleSpan / 2)
+            } label: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            .disabled(visibleSpan <= min(Self.minimumZoomSpan, fullSpan))
+            .accessibilityLabel("Zoom in")
+
+            Button {
+                setZoom(span: visibleSpan * 2)
+            } label: {
+                Image(systemName: "minus.magnifyingglass")
+            }
+            .disabled(!isZoomed)
+            .accessibilityLabel("Zoom out")
+
+            Button {
+                resetZoom()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+            }
+            .disabled(!isZoomed)
+            .accessibilityLabel("Reset zoom")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        // Never squeezed: on a narrow phone a text "Reset" button here
+        // used to wrap one letter per line, making this row tall enough
+        // to push the range picker up under the navigation bar.
+        .fixedSize()
+    }
+
+    /// One end of `extremesRow` — a caption-sized title over the
     /// formatted value.
     ///
     /// - Parameters:
     ///   - title: "Min" or "Max".
-    ///   - value: The figure to show, in the display unit.
+    ///   - value: The figure to show, in the display unit, or nil to show
+    ///     "—" (no points in the visible window).
     ///   - systemImage: SF Symbol shown beside `title`.
     /// - Returns: A small two-line label.
-    private func extremeLabel(title: String, value: Double, systemImage: String) -> some View {
+    private func extremeLabel(title: String, value: Double?, systemImage: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(title, systemImage: systemImage)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(formatExtreme(value))
+            Text(value.map(formatExtreme) ?? "—")
                 .font(.headline)
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
@@ -331,13 +507,24 @@ struct HistoryChartView: View {
         convertedPoints.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
     }
 
-    /// The x-axis tick label format, chosen by the selected range (time of
-    /// day for 24h, weekday+date for 7d, month+day for 30d).
+    /// The x-axis tick label format: time of day for a 24h view,
+    /// weekday+day-of-month up to about a week and a half, month+day
+    /// beyond that.
+    /// Un-zoomed, this goes by the *selected* range (not the data's own
+    /// span — a newly provisioned station may only have a day of history
+    /// even under "1 Week", and that should still read as dates); zoomed,
+    /// by `zoomSpan`, so zooming deep into a month shows times of day.
     private var xAxisFormat: Date.FormatStyle {
-        switch range {
-        case .day: return .dateTime.hour().minute()
-        case .week: return .dateTime.weekday(.abbreviated).month(.abbreviated).day()
-        case .month: return .dateTime.month(.abbreviated).day()
+        let span = zoomSpan ?? range.spanSeconds
+        if span <= 36 * 3600 {
+            return .dateTime.hour().minute()
+        } else if span <= 10 * 24 * 3600 {
+            // "Sun 22" rather than "Sun, Nov 22": a week view gets a tick
+            // per day, and seven of the longer labels overlap on an
+            // iPhone-12-width screen.
+            return .dateTime.weekday(.abbreviated).day()
+        } else {
+            return .dateTime.month(.abbreviated).day()
         }
     }
 
@@ -376,6 +563,7 @@ struct HistoryChartView: View {
                 points = try await airQualityClient.fetchHistory(latitude: position.latitude, longitude: position.longitude, range: range)
             }
             errorMessage = nil
+            resetZoom()
         } catch is CancellationError {
             // .task(id: range) cancels the in-flight load whenever the user
             // switches ranges — not a real failure, the new range's load

@@ -52,6 +52,24 @@ public partial class HistoryChartWindow : Window
     /// <summary>The plotted (converted) points behind the current drawing, kept around so mouse-move can find the nearest one without recomputing.</summary>
     private readonly List<(Point Screen, HistoryPoint Point)> _plotted = [];
 
+    /// <summary>The shortest window the chart can be zoomed in to: 30 minutes — about six of SenseCAP's ~5-minute readings. Mirrors HistoryChartView.swift's <c>minimumZoomSpan</c>.</summary>
+    private static readonly TimeSpan MinimumZoomSpan = TimeSpan.FromMinutes(30);
+    /// <summary>How far (in screen pixels) the mouse must move with the button held before a press counts as a drag-to-zoom rather than a click. 6px.</summary>
+    private const double DragThreshold = 6;
+    /// <summary>Zoom factor per standard mouse-wheel notch (120 delta units): each notch shows 1/1.25 (in) or 1.25× (out) as much time.</summary>
+    private const double WheelZoomFactor = 1.25;
+    /// <summary>Plot-area insets inside ChartCanvas, in device-independent pixels — space reserved for the Y-axis labels (left), the X-axis labels (bottom), and breathing room (top/right). Shared by Redraw() and the mouse handlers' pixel↔time conversions.</summary>
+    private const double LeftMargin = 56, BottomMargin = 26, TopMargin = 8, RightMargin = 12;
+
+    /// <summary>The time window the chart is zoomed in to, or null when it isn't zoomed (the whole loaded range is shown). When non-null, always lies inside the loaded data's span and is at least <see cref="MinimumZoomSpan"/> long (or the whole span, if that's shorter) — <see cref="SetZoom"/> enforces both, and clears it back to null rather than store a window covering everything.</summary>
+    private (DateTimeOffset Start, DateTimeOffset End)? _zoom;
+    /// <summary>The time span drawn by the last Redraw() (the zoom window, or the whole data span), used to convert mouse X positions back to times. Default (MinValue..MinValue) until something has been drawn.</summary>
+    private (DateTimeOffset Start, DateTimeOffset End) _drawnDomain;
+    /// <summary>Canvas X where the current left-button press started, or null when no press is in progress.</summary>
+    private double? _dragStartX;
+    /// <summary>The translucent rectangle shown while dragging out a zoom selection, or null when not dragging.</summary>
+    private Rectangle? _selectionRect;
+
     /// <summary>Set for the duration of <c>InitializeComponent()</c>, so the control-initialization events it raises don't run handlers that expect a fully-built window — see <see cref="Range_Checked"/>.</summary>
     private bool _initializing = true;
 
@@ -155,6 +173,8 @@ public partial class HistoryChartWindow : Window
                 return;
             }
             _rawPoints = points;
+            // A new range never opens zoomed into the previous one's window.
+            _zoom = null;
             Redraw();
         }
         catch (OperationCanceledException)
@@ -194,6 +214,10 @@ public partial class HistoryChartWindow : Window
     {
         ChartCanvas.Children.Clear();
         _plotted.Clear();
+        _selectionRect = null;
+        _crosshairLine = null;
+        _crosshairDot = null;
+        _tooltip = null;
 
         if (_rawPoints.Count == 0)
         {
@@ -228,19 +252,31 @@ public partial class HistoryChartWindow : Window
             }
         }
 
-        // Taken here, before any axis padding/zero-anchoring below widens
-        // minY/maxY: these are the true extremes of the plotted series.
-        ShowExtremes(converted.Min(p => p.Value), converted.Max(p => p.Value));
+        var plotLeft = LeftMargin;
+        var plotTop = TopMargin;
+        var plotWidth = Math.Max(1, width - LeftMargin - RightMargin);
+        var plotHeight = Math.Max(1, height - TopMargin - BottomMargin);
 
-        const double leftMargin = 56, bottomMargin = 26, topMargin = 8, rightMargin = 12;
-        var plotLeft = leftMargin;
-        var plotTop = topMargin;
-        var plotWidth = Math.Max(1, width - leftMargin - rightMargin);
-        var plotHeight = Math.Max(1, height - topMargin - bottomMargin);
-
-        var minX = converted.Min(p => p.Date.ToUnixTimeMilliseconds());
-        var maxX = converted.Max(p => p.Date.ToUnixTimeMilliseconds());
+        // X domain: the zoom window if zoomed, else the whole data span.
+        var (dataStart, dataEnd) = DataDomain();
+        _drawnDomain = _zoom ?? (dataStart, dataEnd);
+        var minX = _drawnDomain.Start.ToUnixTimeMilliseconds();
+        var maxX = _drawnDomain.End.ToUnixTimeMilliseconds();
         var spanX = Math.Max(1, maxX - minX);
+        var visible = converted.Where(p => p.Date >= _drawnDomain.Start && p.Date <= _drawnDomain.End).ToList();
+        UpdateZoomButtons();
+
+        // Taken from the visible points only, before any axis padding/
+        // zero-anchoring below widens minY/maxY: the true extremes of what's
+        // on screen, so they follow the zoom.
+        if (visible.Count > 0)
+        {
+            ShowExtremes(visible.Min(p => p.Value), visible.Max(p => p.Value));
+        }
+        else
+        {
+            ShowNoExtremes();
+        }
 
         var minY = converted.Min(p => p.Value);
         var maxY = converted.Max(p => p.Value);
@@ -276,12 +312,16 @@ public partial class HistoryChartWindow : Window
         double ScreenY(double value) => plotTop + (1 - (value - minY) / spanY) * plotHeight;
 
         DrawYAxis(minY, maxY, plotLeft, plotTop, plotHeight);
-        DrawXAxis(converted, plotLeft, plotTop, plotWidth, plotHeight);
+        DrawXAxis(plotLeft, plotTop, plotWidth, plotHeight);
 
-        var screenPoints = converted.Select(p => new Point(ScreenX(p.Date.ToUnixTimeMilliseconds()), ScreenY(p.Value))).ToList();
-        for (var i = 0; i < converted.Count; i++)
+        if (visible.Count == 0)
         {
-            _plotted.Add((screenPoints[i], new HistoryPoint(converted[i].Date, converted[i].Value)));
+            return; // zoomed into a gap in the data — axes only
+        }
+        var screenPoints = visible.Select(p => new Point(ScreenX(p.Date.ToUnixTimeMilliseconds()), ScreenY(p.Value))).ToList();
+        for (var i = 0; i < visible.Count; i++)
+        {
+            _plotted.Add((screenPoints[i], new HistoryPoint(visible[i].Date, visible[i].Value)));
         }
 
         // Area fill, closed down to the plot's bottom edge.
@@ -308,6 +348,152 @@ public partial class HistoryChartWindow : Window
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
         });
+    }
+
+    /// <summary>Shows the min/max row with "—" for both values — used when the zoom window holds no points.</summary>
+    private void ShowNoExtremes()
+    {
+        MinText.Text = "\u2014";
+        MaxText.Text = "\u2014";
+        ExtremesPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>The loaded data's time span — first point to last, but never narrower than one minute so a single point still gets a usable axis. Only meaningful while <see cref="_rawPoints"/> is non-empty.</summary>
+    /// <returns>(earliest point's time, max(latest point's time, earliest + 1 minute)).</returns>
+    private (DateTimeOffset Start, DateTimeOffset End) DataDomain()
+    {
+        var start = _rawPoints.Min(p => p.Date);
+        var end = _rawPoints.Max(p => p.Date);
+        return (start, end < start.AddMinutes(1) ? start.AddMinutes(1) : end);
+    }
+
+    /// <summary>Zooms to a window of <paramref name="requestedSpan"/> centred on <paramref name="center"/>, then redraws.</summary>
+    /// <param name="center">Time to keep in the middle of the view; any value (the window is shifted to stay inside the data).</param>
+    /// <param name="requestedSpan">Desired visible span; any value. Clamped to [<see cref="MinimumZoomSpan"/> (or the whole data span, if shorter), the whole data span]; reaching the whole span un-zooms (same as Reset).</param>
+    private void SetZoom(DateTimeOffset center, TimeSpan requestedSpan)
+    {
+        if (_rawPoints.Count == 0)
+        {
+            return;
+        }
+        var (dataStart, dataEnd) = DataDomain();
+        var full = dataEnd - dataStart;
+        var floor = MinimumZoomSpan < full ? MinimumZoomSpan : full;
+        var span = requestedSpan < floor ? floor : requestedSpan;
+        if (span >= full)
+        {
+            _zoom = null;
+        }
+        else
+        {
+            var start = center - span / 2;
+            if (start < dataStart) start = dataStart;
+            if (start + span > dataEnd) start = dataEnd - span;
+            _zoom = (start, start + span);
+        }
+        RemoveCrosshair();
+        Redraw();
+    }
+
+    /// <summary>The middle of the currently-drawn window.</summary>
+    private DateTimeOffset DrawnCenter => _drawnDomain.Start + (_drawnDomain.End - _drawnDomain.Start) / 2;
+
+    /// <summary>The length of the currently-drawn window.</summary>
+    private TimeSpan DrawnSpan => _drawnDomain.End - _drawnDomain.Start;
+
+    /// <summary>Enables/disables the zoom buttons for the current zoom state: zoom in stops at <see cref="MinimumZoomSpan"/>; zoom out and Reset only apply while zoomed.</summary>
+    private void UpdateZoomButtons()
+    {
+        ZoomInButton.IsEnabled = DrawnSpan > MinimumZoomSpan;
+        ZoomOutButton.IsEnabled = _zoom != null;
+        ResetZoomButton.IsEnabled = _zoom != null;
+    }
+
+    /// <summary>Converts a canvas X coordinate to the time it represents in <see cref="_drawnDomain"/>.</summary>
+    /// <param name="x">Canvas X in pixels; any value (clamped to the plot area first).</param>
+    /// <returns>A time within <see cref="_drawnDomain"/>.</returns>
+    private DateTimeOffset TimeAt(double x)
+    {
+        var plotWidth = Math.Max(1, ChartCanvas.ActualWidth - LeftMargin - RightMargin);
+        var fraction = Math.Clamp((x - LeftMargin) / plotWidth, 0, 1);
+        return _drawnDomain.Start + DrawnSpan * fraction;
+    }
+
+    private void ZoomInButton_Click(object sender, RoutedEventArgs e) => SetZoom(DrawnCenter, DrawnSpan / 2);
+
+    private void ZoomOutButton_Click(object sender, RoutedEventArgs e) => SetZoom(DrawnCenter, DrawnSpan * 2);
+
+    private void ResetZoomButton_Click(object sender, RoutedEventArgs e)
+    {
+        _zoom = null;
+        RemoveCrosshair();
+        Redraw();
+    }
+
+    /// <summary>Starts a possible drag-to-zoom: remembers where the press began and captures the mouse so the release is seen even outside the canvas.</summary>
+    private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_plotted.Count == 0 && _zoom == null)
+        {
+            return;
+        }
+        _dragStartX = e.GetPosition(ChartCanvas).X;
+        ChartCanvas.CaptureMouse();
+    }
+
+    /// <summary>Ends a drag: if the mouse moved more than <see cref="DragThreshold"/>, zooms to the selected stretch of time (at least <see cref="MinimumZoomSpan"/>); a plain click does nothing.</summary>
+    private void ChartCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragStartX is not { } startX)
+        {
+            return;
+        }
+        _dragStartX = null;
+        ChartCanvas.ReleaseMouseCapture();
+        RemoveSelectionRect();
+        var endX = e.GetPosition(ChartCanvas).X;
+        if (Math.Abs(endX - startX) < DragThreshold)
+        {
+            return;
+        }
+        var t1 = TimeAt(Math.Min(startX, endX));
+        var t2 = TimeAt(Math.Max(startX, endX));
+        SetZoom(t1 + (t2 - t1) / 2, t2 - t1);
+    }
+
+    /// <summary>Mouse wheel zooms in (wheel up) or out (wheel down) around the time under the pointer; with Shift held it scrolls sideways instead (10% of the visible span per notch), which only has an effect while zoomed.</summary>
+    private void ChartCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_rawPoints.Count == 0)
+        {
+            return;
+        }
+        e.Handled = true;
+        var notches = e.Delta / 120.0;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            if (_zoom != null)
+            {
+                SetZoom(DrawnCenter - DrawnSpan * (0.1 * notches), DrawnSpan);
+            }
+            return;
+        }
+        var pointerTime = TimeAt(e.GetPosition(ChartCanvas).X);
+        var newSpan = DrawnSpan / Math.Pow(WheelZoomFactor, notches);
+        // Keep the time under the pointer at the same place on screen.
+        var pointerFraction = (pointerTime - _drawnDomain.Start) / DrawnSpan;
+        var newStart = pointerTime - newSpan * pointerFraction;
+        SetZoom(newStart + newSpan / 2, newSpan);
+    }
+
+    /// <summary>Removes the drag-to-zoom selection rectangle, if one is showing.</summary>
+    private void RemoveSelectionRect()
+    {
+        if (_selectionRect != null)
+        {
+            ChartCanvas.Children.Remove(_selectionRect);
+            _selectionRect = null;
+        }
     }
 
     /// <summary>Fills in and shows the min/max row above the chart — see HistoryChartWindow.xaml's ExtremesPanel.</summary>
@@ -351,19 +537,25 @@ public partial class HistoryChartWindow : Window
         }
     }
 
-    private void DrawXAxis(List<(DateTimeOffset Date, double Value)> points, double plotLeft, double plotTop, double plotWidth, double plotHeight)
+    /// <summary>Draws the X-axis (time) tick labels across <see cref="_drawnDomain"/>.</summary>
+    /// <param name="plotLeft">Plot area's left edge, in canvas pixels.</param>
+    /// <param name="plotTop">Plot area's top edge, in canvas pixels.</param>
+    /// <param name="plotWidth">Plot area's width, in canvas pixels; &gt;= 1.</param>
+    /// <param name="plotHeight">Plot area's height, in canvas pixels; &gt;= 1.</param>
+    private void DrawXAxis(double plotLeft, double plotTop, double plotWidth, double plotHeight)
     {
         const int tickCount = 4;
         var secondaryText = (Brush)FindResource("Brush.TextSecondary");
-        var format = _range switch
-        {
-            HistoryRange.Day => "h:mm tt",
-            HistoryRange.Week => "ddd M/d",
-            _ => "MMM d",
-        };
-        var minTime = points.Min(p => p.Date);
-        var maxTime = points.Max(p => p.Date);
-        var span = maxTime - minTime;
+        // Un-zoomed, keyed off the *selected* range (a new station may only
+        // have a day of data even under "1 Week", which should still read as
+        // dates); zoomed, off the zoom window, so zooming deep into a month
+        // shows times of day. Mirrors HistoryChartView.swift's xAxisFormat.
+        var labelSpan = _zoom is { } zoom ? zoom.End - zoom.Start : _range.Span();
+        var format = labelSpan <= TimeSpan.FromHours(36) ? "h:mm tt"
+            : labelSpan <= TimeSpan.FromDays(10) ? "ddd M/d"
+            : "MMM d";
+        var minTime = _drawnDomain.Start;
+        var span = _drawnDomain.End - minTime;
         for (var i = 0; i <= tickCount; i++)
         {
             var fraction = i / (double)tickCount;
@@ -384,11 +576,35 @@ public partial class HistoryChartWindow : Window
 
     private void ChartCanvas_MouseMove(object sender, MouseEventArgs e)
     {
+        var position = e.GetPosition(ChartCanvas);
+        if (_dragStartX is { } dragStartX && Math.Abs(position.X - dragStartX) >= DragThreshold)
+        {
+            // Dragging out a zoom selection: show the selected stretch
+            // instead of the crosshair.
+            RemoveCrosshair();
+            var left = Math.Clamp(Math.Min(dragStartX, position.X), LeftMargin, ChartCanvas.ActualWidth - RightMargin);
+            var right = Math.Clamp(Math.Max(dragStartX, position.X), LeftMargin, ChartCanvas.ActualWidth - RightMargin);
+            if (_selectionRect == null)
+            {
+                var accentColor = ((SolidColorBrush)FindResource("Brush.Accent")).Color;
+                _selectionRect = new Rectangle
+                {
+                    Fill = new SolidColorBrush(Color.FromArgb(40, accentColor.R, accentColor.G, accentColor.B)),
+                    Stroke = (Brush)FindResource("Brush.Accent"),
+                    StrokeThickness = 1,
+                };
+                ChartCanvas.Children.Add(_selectionRect);
+            }
+            _selectionRect.Width = Math.Max(0, right - left);
+            _selectionRect.Height = Math.Max(0, ChartCanvas.ActualHeight - TopMargin - BottomMargin);
+            Canvas.SetLeft(_selectionRect, left);
+            Canvas.SetTop(_selectionRect, TopMargin);
+            return;
+        }
         if (_plotted.Count == 0)
         {
             return;
         }
-        var position = e.GetPosition(ChartCanvas);
         var nearest = _plotted.OrderBy(p => Math.Abs(p.Screen.X - position.X)).First();
 
         RemoveCrosshair();

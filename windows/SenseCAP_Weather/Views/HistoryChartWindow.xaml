@@ -5,10 +5,25 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Brush.WindowBackground}"
         TextElement.Foreground="{DynamicResource Brush.TextPrimary}">
+    <Window.Resources>
+        <!-- App.xaml's IconButton, dimmed when disabled (it has no disabled
+             look of its own) — for the zoom buttons, which disable at their
+             limits. -->
+        <Style x:Key="ZoomButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="8,4" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.35" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <!--
         Tap-a-tile history chart — mirrors the modal on current_weather.py
-        and Views/HistoryChartView.swift: a 24h/7d/30d range picker, the plotted
-        range's min/max, and a line+area chart with a crosshair/tooltip. Drawn directly on a
+        and Views/HistoryChartView.swift: a 24h/7d/30d range picker, the visible
+        window's min/max, zoom (drag-to-select, mouse wheel, or the zoom
+        buttons), and a line+area chart with a crosshair/tooltip. Drawn directly on a
         Canvas (see HistoryChartWindow.xaml.cs) rather than a charting
         library — no third-party dependency, matching this repo's
         framework-only approach on every other platform target; the line is
@@ -27,14 +42,21 @@
         <Button DockPanel.Dock="Bottom" Style="{StaticResource PrimaryButton}" Content="Done" Width="100"
                 HorizontalAlignment="Right" Margin="0,12,0,0" Click="DoneButton_Click" />
 
-        <!-- Min/max of exactly what the chart below is plotting for the
-             selected range (in the selected display unit) — filled in by
-             Redraw() in HistoryChartWindow.xaml.cs, collapsed while there's
-             nothing plotted. Mirrors HistoryChartView.swift's extremesRow. -->
+        <!-- Min/max of exactly what the chart below shows right now (the
+             zoomed-in window when zoomed, else the whole selected range), in
+             the selected display unit, with the zoom buttons between them —
+             filled in by Redraw() in HistoryChartWindow.xaml.cs, collapsed
+             while there's nothing plotted. Mirrors HistoryChartView.swift's
+             extremesRow. -->
         <Grid x:Name="ExtremesPanel" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
             <StackPanel HorizontalAlignment="Left">
                 <TextBlock Text="&#x2193; Min" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
                 <TextBlock x:Name="MinText" FontSize="15" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal">
+                <Button x:Name="ZoomInButton" Style="{StaticResource ZoomButton}" Content="&#x2795;" ToolTip="Zoom in" Click="ZoomInButton_Click" />
+                <Button x:Name="ZoomOutButton" Style="{StaticResource ZoomButton}" Content="&#x2796;" ToolTip="Zoom out" Click="ZoomOutButton_Click" />
+                <Button x:Name="ResetZoomButton" Style="{StaticResource ZoomButton}" Content="Reset" ToolTip="Show the whole range" Click="ResetZoomButton_Click" />
             </StackPanel>
             <StackPanel HorizontalAlignment="Right">
                 <TextBlock Text="&#x2191; Max" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
@@ -48,8 +70,13 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
             <TextBlock x:Name="EmptyText" Text="No data available for this range." Foreground="{DynamicResource Brush.TextSecondary}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-            <Canvas x:Name="ChartCanvas" Background="Transparent"
-                    MouseMove="ChartCanvas_MouseMove" MouseLeave="ChartCanvas_MouseLeave" SizeChanged="ChartCanvas_SizeChanged" />
+            <!-- Drag across a stretch of time to zoom into it; mouse wheel
+                 zooms in/out around the pointer; Shift+wheel scrolls
+                 sideways while zoomed. See HistoryChartWindow.xaml.cs. -->
+            <Canvas x:Name="ChartCanvas" Background="Transparent" ClipToBounds="True"
+                    MouseMove="ChartCanvas_MouseMove" MouseLeave="ChartCanvas_MouseLeave" SizeChanged="ChartCanvas_SizeChanged"
+                    MouseLeftButtonDown="ChartCanvas_MouseLeftButtonDown" MouseLeftButtonUp="ChartCanvas_MouseLeftButtonUp"
+                    MouseWheel="ChartCanvas_MouseWheel" />
         </Grid>
     </DockPanel>
 </Window>
