@@ -33,13 +33,13 @@ from zoneinfo import ZoneInfo
 # etc.) importable regardless of the CGI process's working directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
-from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, nearest_hourly_aqi
+from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, get_air_quality_history, nearest_hourly_aqi
 from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
 from _unit_preferences import current_units
-from _weather_readings import as_float, fetch_current_readings, format_time, latest_time
+from _weather_readings import as_float, fetch_current_readings, fetch_daily_extremes, format_reading, format_time, latest_time
 
 # Full HTML document template for the dashboard: page chrome, CSS custom
 # properties (light palette on :root, dark overrides under
@@ -124,6 +124,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .tile-label {{ color: var(--ink-secondary); font-size: 0.85em; }}
   .tile-value {{ color: var(--ink-primary); font-size: 1.35em; font-weight: 600; line-height: 1.15; }}
   .tile-sub {{ color: var(--ink-muted); font-size: 0.8em; }}
+  /* "↓ low  ↑ high" for the last 24 hours, under a tile's value. */
+  .tile-extremes {{ color: var(--ink-secondary); font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
   .badge {{
     display: inline-flex; align-items: center; font-size: 0.78em; font-weight: 600;
     padding: 2px 9px; border-radius: 999px; width: fit-content;
@@ -789,13 +791,35 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 """
 
 
+def render_extremes_line(low, high):
+    """Render a tile's "↓ low  ↑ high" line for the last 24 hours.
+
+    Args:
+        low: the already-formatted 24-hour low (e.g. "36.1 °F").
+        high: the already-formatted 24-hour high.
+
+    Returns:
+        An HTML `<div class="tile-extremes">` string, with both values
+        escaped and a title/aria-label spelling out what they are.
+    """
+    low, high = html.escape(low), html.escape(high)
+    label = f"24-hour low {low}, high {high}"
+    return (
+        f'<div class="tile-extremes" title="{label}" aria-label="{label}">'
+        f"&darr; {low}&nbsp;&nbsp; &uarr; {high}</div>"
+    )
+
+
 def render_tile(r):
     """Render one clickable stat tile for a SenseCAP reading.
 
     Args:
         r: a reading dict as produced by
             `_weather_readings.fetch_current_readings` (keys:
-            measurement_id, label, unit, value, display, time).
+            measurement_id, label, unit, value, display, time), plus an
+            optional "extremes_display" (low, high) pair of formatted
+            strings added by `main()` — when present, a 24-hour low/high
+            line is shown under the value.
 
     Returns:
         An HTML `<div class="tile" ...>` string. Wind Direction
@@ -827,13 +851,16 @@ def render_tile(r):
         sub = ""
         extra = ""
 
+    extremes_display = r.get("extremes_display")
+    extremes = render_extremes_line(*extremes_display) if extremes_display else ""
+
     return (
         f'<div class="tile" role="button" tabindex="0" '
         f'data-measurement-id="{html.escape(measurement_id)}" data-label="{label}">'
         f'<div class="tile-icon">{icon}</div>'
         f'<div class="tile-label">{label}</div>'
         f'<div class="tile-value">{value}</div>'
-        f"{extra}{sub}"
+        f"{extremes}{extra}{sub}"
         "</div>"
     )
 
@@ -871,6 +898,15 @@ def render_air_quality_tile(lat, lon):
     severity, label = aqi_tier(aq["aqi"])
     badge = f'<span class="badge {severity}">{html.escape(label)}</span>'
     sub = f'<div class="tile-sub">PM2.5 {aq["pm2_5"]:g} µg/m³</div>' if aq.get("pm2_5") is not None else ""
+    # 24-hour AQI low/high — optional: a failed history fetch just leaves
+    # the line off rather than dropping the tile.
+    extremes = ""
+    try:
+        aqi_values = [aqi for _, aqi in get_air_quality_history(lat, lon, "24h")["points"]]
+        if aqi_values:
+            extremes = render_extremes_line(str(round(min(aqi_values))), str(round(max(aqi_values))))
+    except Exception:
+        pass
 
     return (
         '<div class="tile" role="button" tabindex="0" '
@@ -878,7 +914,7 @@ def render_air_quality_tile(lat, lon):
         f'<div class="tile-icon">{icon}</div>'
         '<div class="tile-label">Air Quality</div>'
         f'<div class="tile-value">{value}</div>'
-        f"{badge}{sub}"
+        f"{extremes}{badge}{sub}"
         "</div>"
     )
 
@@ -1218,6 +1254,38 @@ def render_page(
     )
 
 
+def add_extremes_display(readings, config, device_eui, units):
+    """Attach each reading's formatted 24-hour low/high, for `render_tile`.
+
+    Best-effort: if `fetch_daily_extremes` fails for any reason the
+    readings are left untouched and the tiles simply have no low/high
+    line — it's supplementary, not worth failing or flagging the page for.
+
+    Args:
+        readings: list of reading dicts from `fetch_current_readings`;
+            modified in place — each one with a range gets an
+            "extremes_display" (low, high) pair, formatted exactly like
+            its own "display" value (unit conversion, rain's one decimal).
+        config: dict of settings loaded from config.ini.
+        device_eui: the SenseCAP device EUI the readings are for.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
+
+    Returns:
+        None.
+    """
+    try:
+        extremes = fetch_daily_extremes(config, device_eui)
+    except Exception:
+        return
+    for r in readings:
+        low_high = extremes.get(r["measurement_id"])
+        if low_high:
+            r["extremes_display"] = tuple(
+                format_reading(r["measurement_id"], value, r["unit"], units) for value in low_high
+            )
+
+
 def main():
     """Handle one CGI invocation of this endpoint end to end.
 
@@ -1249,6 +1317,8 @@ def main():
         device_eui = common.require_param_or_default(params, "device_eui", config["device_eui"])
 
         readings, error, status = fetch_current_readings(config, device_eui, units)
+        if not error:
+            add_extremes_display(readings, config, device_eui, units)
 
         lat = lon = None
         position_error = None

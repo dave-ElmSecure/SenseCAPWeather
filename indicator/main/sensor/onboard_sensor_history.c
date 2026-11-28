@@ -180,3 +180,35 @@ bool onboard_sensor_history_get(const char *measurement_id, sensecap_history_poi
     *out_count = count;
     return true;
 }
+
+// See onboard_sensor_history.h for this function's full argument/return-
+// value contract.
+bool onboard_sensor_history_get_range(const char *measurement_id, double *out_min, double *out_max)
+{
+    int index = -1;
+    for (int i = 0; i < SERIES_COUNT; i++) {
+        if (strcmp(SERIES_IDS[i], measurement_id) == 0) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0 || s_series == NULL) {
+        return false;
+    }
+    bool found = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    const onboard_history_series_t *series = &s_series[index];
+    if (series->count > 0) {
+        double low = series->points[0].value;
+        double high = series->points[0].value;
+        for (size_t i = 1; i < series->count; i++) {
+            if (series->points[i].value < low) low = series->points[i].value;
+            if (series->points[i].value > high) high = series->points[i].value;
+        }
+        *out_min = low;
+        *out_max = high;
+        found = true;
+    }
+    xSemaphoreGive(s_mutex);
+    return found;
+}

@@ -70,14 +70,14 @@ static bool onboard_chart_info_for(const char *measurement_id, onboard_chart_inf
 }
 
 // Maximum number of history points this screen plots at once. Meaning/
-// range: LVGL chart resolution — plenty for a 480px-wide screen (each
-// point gets ~5px of width, or less for the onboard-sensor case below,
-// still well within what an lv_chart can plot). Fixed at the larger of
+// range: a full 24 hours at a 5-minute cadence (~300 points) — more
+// points than the ~400px plot has pixels un-zoomed, but each still gets
+// several pixels at the zoom levels (see MAX_ZOOM_LEVEL), and well within
+// what an lv_chart can plot. Fixed at the larger of
 // net/history_cache.h's HISTORY_CACHE_MAX_POINTS (SenseCAP/Air Quality,
-// ~15-minute API resolution) and
+// 300 — see its doc comment for why it's no longer 96) and
 // sensor/onboard_sensor_history.h's ONBOARD_HISTORY_MAX_POINTS (this
-// app's own 5-minute local sampling — finer-grained, so a 24h window
-// needs more points to cover the same span) — so this screen never asks
+// app's own 5-minute local sampling, 288) — so this screen never asks
 // either source for more points than it's willing to plot, and never
 // plots fewer than either source could supply; not user-configurable.
 #define MAX_CHART_POINTS \

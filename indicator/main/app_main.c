@@ -439,6 +439,12 @@ static void refresh_task(void *arg)
 
     history_cache_refresh(&s_credentials, readings, reading_count, s_has_position, s_latitude, s_longitude);
 
+    // The tiles were rebuilt above from the *previous* cycle's history;
+    // now that it's fresh, bring their 24-hour low/high lines up to date.
+    display_lvgl_lock();
+    dashboard_tileview_refresh_extremes();
+    display_lvgl_unlock();
+
     vTaskDelete(NULL);
 }
 

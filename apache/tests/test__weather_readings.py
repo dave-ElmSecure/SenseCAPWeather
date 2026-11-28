@@ -482,6 +482,83 @@ class RollingRainTotalMmTests(unittest.TestCase):
         self.assertGreaterEqual(wr.rolling_rain_total_mm([0.0, 0.0]), 0.0)
 
 
+class ExtremesFromListPayloadTests(unittest.TestCase):
+    """Unit tests for _weather_readings.extremes_from_list_payload()."""
+
+    def test_computes_per_measurement_ranges(self):
+        """Each measurement must get its min/max, merging two channels and skipping Wind Direction and Rain Accumulation."""
+        payload = {"code": "0", "data": {"list": [
+            [[1, "4097"], [1, "4104"], [1, "4213"], [1, 4101], [2, "4097"]],
+            [
+                [[20.5, "t"], [18.0, "t"], [22.0, "t"]],
+                [[3, "t"], [358, "t"]],
+                [[100, "t"], [105, "t"]],
+                [[101325, "t"], ["bad", "t"]],
+                [[25.0, "t"]],
+            ],
+        ]}}
+        self.assertEqual(wr.extremes_from_list_payload(payload), {"4097": [18.0, 25.0], "4101": [101325.0, 101325.0]})
+
+    def test_unexpected_shape_returns_empty(self):
+        """Anything not shaped like a list_telemetry_data response must yield {} rather than raising."""
+        self.assertEqual(wr.extremes_from_list_payload({"code": "0", "data": []}), {})
+        self.assertEqual(wr.extremes_from_list_payload({"code": "0", "data": {"list": [[]]}}), {})
+        self.assertEqual(wr.extremes_from_list_payload(None), {})
+
+
+class FetchDailyExtremesTests(unittest.TestCase):
+    """Unit tests for _weather_readings.fetch_daily_extremes()."""
+
+    def setUp(self):
+        """Redirect the on-disk cache to a fresh temporary directory for the duration of each test."""
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        patcher = mock.patch.object(cache, "CACHE_DIR", self._tmpdir.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _all_body(self):
+        """A fake all-measurements list_telemetry_data response: Air Temperature ranging 10..14."""
+        return b'{"code": "0", "data": {"list": [[[1, "4097"]], [[[12, "t"], [10, "t"], [14, "t"]]]]}}'
+
+    def _rain_body(self):
+        """A fake 4213 history: raw since-reset counter 5 -> 6 -> 8 over the last ~10 minutes (trailing totals 0, 1, 3)."""
+        import time as _time
+        now = _time.time()
+        stamps = [_time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(now - offset)) for offset in (600, 300, 60)]
+        points = ",".join(f'[{v}, "{t}"]' for v, t in zip((5, 6, 8), stamps))
+        return f'{{"code": "0", "data": {{"list": [[[1, "4213"]], [[{points}]]]}}}}'.encode("utf-8")
+
+    def test_combines_all_measurement_and_rain_ranges_and_caches(self):
+        """The first call must make both fetches and combine them; a second call must be served from cache."""
+        def fake_fetch(endpoint, query, config):
+            return 200, (self._rain_body() if "measurement_id" in query else self._all_body())
+
+        with mock.patch.object(wr.common, "fetch_sensecap", side_effect=fake_fetch) as fetch_sensecap:
+            first = wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
+            second = wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
+        self.assertEqual(first, {"4097": [10.0, 14.0], "4213": [0.0, 3.0]})
+        self.assertEqual(second, first)
+        self.assertEqual(fetch_sensecap.call_count, 2)
+        all_query = fetch_sensecap.call_args_list[0].args[1]
+        self.assertNotIn("measurement_id", all_query)
+        self.assertEqual(all_query["limit"], wr.DAILY_EXTREMES_LIMIT)
+
+    def test_rain_failure_still_returns_other_ranges(self):
+        """If only the Rain Accumulation fetch fails, the other measurements' ranges must still be returned."""
+        def fake_fetch(endpoint, query, config):
+            return (502, b"{}") if "measurement_id" in query else (200, self._all_body())
+
+        with mock.patch.object(wr.common, "fetch_sensecap", side_effect=fake_fetch):
+            self.assertEqual(wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI"), {"4097": [10.0, 14.0]})
+
+    def test_all_measurements_failure_raises(self):
+        """A failure of the main all-measurements request must raise ApiError for the caller to handle."""
+        with mock.patch.object(wr.common, "fetch_sensecap", return_value=(502, b"{}")):
+            with self.assertRaises(wr.common.ApiError):
+                wr.fetch_daily_extremes(dict(testutil.FAKE_CONFIG), "EUI")
+
+
 class RainLast24hMmTests(unittest.TestCase):
     """Unit tests for _weather_readings._rain_last_24h_mm()."""
 

@@ -16,6 +16,21 @@ public partial class AirQualityTileControl : UserControl
         InitializeComponent();
     }
 
+    /// <summary>Sets (or clears) the 24-hour AQI low/high line.</summary>
+    /// <param name="extremes">The AQI range, or null to hide the line.</param>
+    public void SetExtremes(ValueRange? extremes)
+    {
+        if (extremes is { } range)
+        {
+            ExtremesText.Text = $"\u2193 {Math.Round(range.Min).ToString(CultureInfo.InvariantCulture)}   \u2191 {Math.Round(range.Max).ToString(CultureInfo.InvariantCulture)}";
+            ExtremesText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ExtremesText.Visibility = Visibility.Collapsed;
+        }
+    }
+
     /// <summary>Sets the reading this tile displays.</summary>
     public void SetReading(AirQualityReading reading)
     {

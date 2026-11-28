@@ -33,6 +33,13 @@ struct DashboardView: View {
 
     /// The latest SenseCAP readings, one per measurement.
     @State private var readings: [Reading] = []
+    /// Each measurement's 24-hour low/high (raw units), keyed by
+    /// measurement_id, for the tiles' low/high line. Empty until the first
+    /// fetch succeeds; a failed refresh keeps the previous values rather
+    /// than blanking them.
+    @State private var dailyExtremes: [String: ValueRange] = [:]
+    /// The Air Quality tile's 24-hour AQI low/high, or nil if unavailable.
+    @State private var airQualityExtremes: ValueRange?
     /// Whether a refresh is currently in flight.
     @State private var isLoading = false
     /// Message to show if the last SenseCAP refresh failed, or nil.
@@ -101,7 +108,7 @@ struct DashboardView: View {
                             Button {
                                 selectedTile = .reading(reading)
                             } label: {
-                                TileView(reading: reading)
+                                TileView(reading: reading, extremes: dailyExtremes[reading.measurementID])
                             }
                             .buttonStyle(.plain)
                         }
@@ -110,7 +117,7 @@ struct DashboardView: View {
                             Button {
                                 selectedTile = .airQuality(devicePosition)
                             } label: {
-                                AirQualityTileView(reading: airQualityReading)
+                                AirQualityTileView(reading: airQualityReading, extremes: airQualityExtremes)
                             }
                             .buttonStyle(.plain)
                         }
@@ -167,8 +174,9 @@ struct DashboardView: View {
     /// below rather than calling this directly — see its doc comment for why.
     private func refreshAll() async {
         async let weather: () = refreshReadings()
+        async let extremes: () = refreshDailyExtremes()
         async let air: () = refreshAirQuality()
-        _ = await (weather, air)
+        _ = await (weather, extremes, air)
     }
 
     /// `refreshReadings()` sets `isLoading = true` before its first `await`,
@@ -210,6 +218,18 @@ struct DashboardView: View {
         }
     }
 
+    /// Fetches every measurement's 24-hour low/high for the tiles. Never
+    /// surfaces an error: the low/high line is supplementary, so on failure
+    /// the tiles keep whatever they last showed (or simply have no line).
+    private func refreshDailyExtremes() async {
+        guard let client else { return }
+        do {
+            dailyExtremes = try await client.fetchDailyExtremes()
+        } catch {
+            // Cancelled or failed — leave the previous values in place.
+        }
+    }
+
     /// Never surfaces an error to the UI — mirrors render_air_quality_tile()
     /// on the web (returns "" — no tile at all — on any failure, including
     /// no position on file for this device with SenseCAP). A single missing
@@ -228,10 +248,17 @@ struct DashboardView: View {
             )
             devicePosition = info.position
             airQualityReading = reading
+            // The low/high line is optional — a failed history fetch just
+            // leaves it off rather than dropping the whole tile.
+            let history = try? await airQualityClient.fetchHistory(
+                latitude: info.position.latitude, longitude: info.position.longitude, range: .day
+            )
+            airQualityExtremes = history.flatMap { ValueRange(of: $0.map(\.value)) }
         } catch is CancellationError {
             // Superseded by a newer refresh — leave the tile as it is.
         } catch {
             airQualityReading = nil
+            airQualityExtremes = nil
             devicePosition = nil
         }
     }

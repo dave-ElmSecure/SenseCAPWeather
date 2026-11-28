@@ -141,6 +141,117 @@ actor SenseCAPClient {
         return readings
     }
 
+    /// Measurement IDs the dashboard's 24-hour low/high line is never shown
+    /// for: Wind Direction ("4104") is a compass bearing, so its numeric
+    /// min/max (e.g. 3° and 358° for a steady northerly) is meaningless;
+    /// Rain Accumulation ("4213") isn't excluded from the tile, but its
+    /// range is computed separately in `fetchDailyExtremes()` from the
+    /// trailing-24h series its chart plots, not from SenseCAP's raw
+    /// since-reset counter, so it's left out of the shared all-measurements
+    /// pass.
+    static let extremesExcludedMeasurementIDs: Set<String> = ["4104", RainAccumulation.measurementID]
+
+    /// The safety cap on records for `fetchDailyExtremes()`'s single
+    /// all-measurements request. SenseCAP applies `limit` to the *total*
+    /// across every measurement (verified: limit=600 over 10 measurements
+    /// returned only ~5 hours of each), and a station reports roughly every
+    /// 5 minutes — 288 readings per measurement per day — so 4,000 covers
+    /// 24 hours for up to 13 measurements (this station has 10).
+    static let dailyExtremesLimit = 4000
+
+    /// Each measurement's lowest and highest value over the last 24 hours,
+    /// for the dashboard tiles' low/high line — in SenseCAP's raw units.
+    ///
+    /// One `list_telemetry_data` request with no `measurement_id` returns
+    /// every measurement's history at once (one series per measurement);
+    /// each series' range comes from that. Rain Accumulation ("4213") is
+    /// the exception — see `extremesExcludedMeasurementIDs` — whose range is
+    /// the min/max of the same trailing-24h totals its tile and chart show,
+    /// which needs its own fetch with a further 24 hours of lead-in. If only
+    /// that second fetch fails, every other measurement's range is still
+    /// returned (Rain just has none).
+    ///
+    /// - Returns: measurement_id → its 24-hour range. A measurement with no
+    ///   readings in the window, or in `extremesExcludedMeasurementIDs`
+    ///   (other than Rain's separately computed one), has no entry.
+    /// - Throws: `SenseCAPError` if the all-measurements request fails;
+    ///   `CancellationError` if the task is cancelled.
+    func fetchDailyExtremes() async throws -> [String: ValueRange] {
+        let now = Date()
+        let start = now.addingTimeInterval(-HistoryRange.day.spanSeconds)
+        let data = try await fetch(endpoint: "list_telemetry_data", query: [
+            "device_eui": credentials.deviceEUI,
+            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
+            "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
+            "limit": String(Self.dailyExtremesLimit),
+        ])
+        var extremes = try Self.parseExtremes(from: data)
+
+        do {
+            let raw = try await fetchHistory(
+                measurementID: RainAccumulation.measurementID,
+                range: .day,
+                leadInSeconds: RainAccumulation.trailingWindowSeconds
+            )
+            let totals = RainAccumulation.trailingTotals(from: raw, displayStart: start)
+            if let range = ValueRange(of: totals.map(\.value)) {
+                extremes[RainAccumulation.measurementID] = range
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Rain's range is optional — the other tiles still get theirs.
+        }
+        return extremes
+    }
+
+    /// Parses an all-measurements `list_telemetry_data` response into each
+    /// measurement's value range. Split out of `fetchDailyExtremes()` so
+    /// it can be unit-tested directly.
+    ///
+    /// - Parameter data: The raw response body. Shape: `data.list =
+    ///   [ [[channel, measurement_id], ...], [[[value, iso_time], ...], ...] ]`
+    ///   — one values-array per metadata entry, aligned by index.
+    /// - Returns: measurement_id → range of its values, skipping
+    ///   `extremesExcludedMeasurementIDs` and any series with no numeric
+    ///   values. Two series for the same measurement_id (two channels)
+    ///   are merged into one range. Empty if the response has no list.
+    /// - Throws: `SenseCAPError.malformedResponse` if the body isn't a
+    ///   SenseCAP JSON envelope; `SenseCAPError.api` on a non-"0" code.
+    static func parseExtremes(from data: Data) throws -> [String: ValueRange] {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+        guard
+            let dataDict = root["data"] as? [String: Any],
+            let list = dataDict["list"] as? [Any],
+            list.count > 1,
+            let metadata = list[0] as? [[Any]],
+            let seriesLists = list[1] as? [[Any]]
+        else {
+            return [:]
+        }
+
+        var valuesByID: [String: [Double]] = [:]
+        for (meta, series) in zip(metadata, seriesLists) {
+            guard meta.count > 1 else { continue }
+            let measurementID = (meta[1] as? String) ?? (meta[1] as? NSNumber)?.stringValue ?? ""
+            guard !measurementID.isEmpty, !extremesExcludedMeasurementIDs.contains(measurementID) else { continue }
+            for entry in series {
+                guard let pair = entry as? [Any], pair.count == 2,
+                      let value = (pair[0] as? NSNumber)?.doubleValue else { continue }
+                valuesByID[measurementID, default: []].append(value)
+            }
+        }
+        return valuesByID.compactMapValues { ValueRange(of: $0) }
+    }
+
     /// The station's own registered position and display name (Device
     /// Management API's view_devices — POST + JSON body, unlike the
     /// GET/query-string Device Data API endpoints above, hence the separate

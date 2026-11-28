@@ -166,9 +166,18 @@ static esp_err_t fetch_rain_trailing_totals(const sensecap_credentials_t *creds,
 // Returns: nothing (void). Logs and leaves the slot's previous value in
 // place on any failure (fetch error, or cache full) — see
 // history_cache_refresh()'s own doc comment for the reasoning.
+// Scratch buffer refresh_one() and history_cache_refresh()'s Air Quality
+// branch fetch into before copying into a cache slot under the lock.
+// static (not stack-local): at HISTORY_CACHE_MAX_POINTS points it's ~4.8KB,
+// too much for the 8KB refresh task stack — see indicator/README.md's
+// "Fixed after first hardware test" bug 3. Only ever used from
+// history_cache_refresh() (and refresh_one(), which it calls), which runs
+// on one refresh task at a time, so sharing one buffer is safe.
+static sensecap_history_point_t s_fetch_scratch[HISTORY_CACHE_MAX_POINTS];
+
 static void refresh_one(const char *measurement_id, const sensecap_credentials_t *creds)
 {
-    sensecap_history_point_t points[HISTORY_CACHE_MAX_POINTS];
+    sensecap_history_point_t *points = s_fetch_scratch;
     size_t count = 0;
     esp_err_t err;
     if (strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
@@ -208,7 +217,7 @@ void history_cache_refresh(const sensecap_credentials_t *creds, const sensecap_r
     }
 
     if (has_position) {
-        sensecap_history_point_t points[HISTORY_CACHE_MAX_POINTS];
+        sensecap_history_point_t *points = s_fetch_scratch; // see s_fetch_scratch's doc comment
         size_t count = 0;
         esp_err_t err =
             air_quality_client_fetch_history(latitude, longitude, points, HISTORY_CACHE_MAX_POINTS, &count);
@@ -252,6 +261,35 @@ bool history_cache_get(const char *measurement_id, sensecap_history_point_t *out
             found = true;
             break;
         }
+    }
+    xSemaphoreGive(s_mutex);
+    return found;
+}
+
+// See history_cache.h for this function's full argument/return-value
+// contract.
+bool history_cache_get_range(const char *measurement_id, double *out_min, double *out_max)
+{
+    if (s_entries == NULL) {
+        return false;
+    }
+    bool found = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (size_t i = 0; i < HISTORY_CACHE_CAPACITY; i++) {
+        const history_cache_entry_t *entry = &s_entries[i];
+        if (!entry->valid || entry->count == 0 || strcmp(entry->measurement_id, measurement_id) != 0) {
+            continue;
+        }
+        double low = entry->points[0].value;
+        double high = entry->points[0].value;
+        for (size_t j = 1; j < entry->count; j++) {
+            if (entry->points[j].value < low) low = entry->points[j].value;
+            if (entry->points[j].value > high) high = entry->points[j].value;
+        }
+        *out_min = low;
+        *out_max = high;
+        found = true;
+        break;
     }
     xSemaphoreGive(s_mutex);
     return found;

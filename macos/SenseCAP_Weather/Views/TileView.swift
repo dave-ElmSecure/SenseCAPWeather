@@ -6,6 +6,12 @@ import SwiftUI
 struct TileView: View {
     /// The reading this tile displays.
     let reading: Reading
+    /// This measurement's lowest/highest value over the last 24 hours (raw
+    /// unit, like `reading.value`), shown as a "↓ low ↑ high" line under
+    /// the value — or nil to leave that line off (not loaded yet, the
+    /// fetch failed, or a measurement it's never shown for; see
+    /// `SenseCAPClient.extremesExcludedMeasurementIDs`).
+    var extremes: ValueRange? = nil
 
     /// The user's currently-selected display units (Settings menu on
     /// DashboardView) — declared here (not just there) so this tile's
@@ -50,6 +56,10 @@ struct TileView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
 
+            if let extremes {
+                ExtremesLine(low: format(extremes.min), high: format(extremes.max))
+            }
+
             if reading.measurementID == "4104" {
                 Text(MeasurementInfo.compassLabel(forDegrees: reading.value))
                     .font(.caption)
@@ -71,6 +81,19 @@ struct TileView: View {
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// Formats a raw value of this tile's measurement the same way the
+    /// tile's main value is formatted (unit conversion, rain's one decimal
+    /// place, etc.) — used for the 24-hour low/high line.
+    ///
+    /// - Parameter value: A raw value in SenseCAP's own unit (`reading.unit`).
+    /// - Returns: The display string, e.g. "36.1 °F".
+    private func format(_ value: Double) -> String {
+        ReadingFormatter.displayString(
+            measurementID: reading.measurementID, value: value, unit: reading.unit,
+            preferences: UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+        )
+    }
+
     /// Rotation applied to the tile's icon — only Wind Direction (4104)
     /// rotates, spun by the raw bearing value; every other measurement is
     /// unrotated.
@@ -80,9 +103,46 @@ struct TileView: View {
     }
 }
 
+/// A tile's "↓ low  ↑ high" line for the last 24 hours — shared by
+/// TileView and AirQualityTileView so both read identically.
+struct ExtremesLine: View {
+    /// The already-formatted 24-hour low, e.g. "36.1 °F".
+    let low: String
+    /// The already-formatted 24-hour high, e.g. "50.2 °F".
+    let high: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label(low, systemImage: "arrow.down")
+            Label(high, systemImage: "arrow.up")
+        }
+        .labelStyle(CompactLabelStyle())
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("24-hour low \(low), high \(high)")
+    }
+}
+
+/// A `Label` style with the icon and text tightly spaced (2pt) — the
+/// default style's wider gap makes ExtremesLine too long for a tile.
+private struct CompactLabelStyle: LabelStyle {
+    /// - Parameter configuration: The label's icon and title.
+    /// - Returns: The icon and title side by side, 2pt apart.
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 2) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
 #Preview {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 12) {
-        TileView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now))
+        TileView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now),
+                 extremes: ValueRange(min: 18.2, max: 27.9))
         TileView(reading: Reading(measurementID: "4104", label: "Wind Direction", unit: "°", value: 300, time: .now))
         TileView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, time: .now))
     }
