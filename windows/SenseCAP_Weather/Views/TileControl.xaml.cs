@@ -18,6 +18,9 @@ public partial class TileControl : UserControl
     /// <summary>The measurement_id of the reading this tile shows, or null before <see cref="SetReading"/> — lets DashboardView match fetched 24-hour ranges to existing tiles.</summary>
     public string? MeasurementID => _reading?.MeasurementID;
 
+    /// <summary>The displayed reading's title (e.g. "Air Temperature"), or null before <c>SetReading</c> — used for Settings → Tile Order's rows.</summary>
+    public string? Label => _reading?.Label;
+
     public TileControl()
     {
         InitializeComponent();

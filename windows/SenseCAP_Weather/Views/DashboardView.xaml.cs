@@ -219,9 +219,9 @@ public partial class DashboardView : UserControl
         }
         if (airQualityTile != null)
         {
-            // Re-appended last, matching where AddAirQualityTile puts it.
             TilesPanel.Children.Add(airQualityTile);
         }
+        ApplyTileOrder();
 
         if (readings.Count > 0)
         {
@@ -248,7 +248,54 @@ public partial class DashboardView : UserControl
         tile.SetReading(reading);
         tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForAirQuality(position), "Air Quality");
         TilesPanel.Children.Add(tile);
+        ApplyTileOrder();
     }
+
+    /// <summary>The tile ID (see <see cref="TileOrder"/>) of one of TilesPanel's children.</summary>
+    /// <param name="tile">A TileControl or AirQualityTileControl from TilesPanel.</param>
+    /// <returns>Its measurement_id, <see cref="TileOrder.AirQualityTileID"/> for the Air Quality tile, or "" for anything else.</returns>
+    private static string TileID(UIElement tile) => tile switch
+    {
+        AirQualityTileControl => TileOrder.AirQualityTileID,
+        TileControl reading => reading.MeasurementID ?? "",
+        _ => "",
+    };
+
+    /// <summary>
+    /// Rearranges TilesPanel's existing tiles into the user's saved order
+    /// (<see cref="AppSettings.TileOrderStorage"/>, via <see cref="TileOrder.Ordered"/>)
+    /// without rebuilding them. Called whenever tiles are added (both fetches
+    /// finish independently, so each re-applies it) and after Settings closes.
+    /// </summary>
+    private void ApplyTileOrder()
+    {
+        var tiles = TilesPanel.Children.Cast<UIElement>().ToList();
+        var order = TileOrder.Ordered(tiles.Select(TileID), TileOrder.Decode(AppSettings.Instance.TileOrderStorage));
+        var sorted = tiles.OrderBy(tile => order.IndexOf(TileID(tile))).ToList();
+        if (sorted.SequenceEqual(tiles))
+        {
+            return;
+        }
+        TilesPanel.Children.Clear();
+        foreach (var tile in sorted)
+        {
+            TilesPanel.Children.Add(tile);
+        }
+    }
+
+    /// <summary>The dashboard's tiles as Settings → Tile Order rows, in their current display order.</summary>
+    /// <returns>One <see cref="TileOrderItem"/> per tile in TilesPanel.</returns>
+    private List<TileOrderItem> CurrentTileOrderItems() =>
+        TilesPanel.Children.Cast<UIElement>().Select(tile =>
+        {
+            var id = TileID(tile);
+            if (id == TileOrder.AirQualityTileID)
+            {
+                return new TileOrderItem(id, "Air Quality", "🫁");
+            }
+            var info = MeasurementInfo.InfoFor(id);
+            return new TileOrderItem(id, (tile as TileControl)?.Label ?? info.Label, info.Icon);
+        }).ToList();
 
     private void RemoveAirQualityTile()
     {
@@ -267,8 +314,9 @@ public partial class DashboardView : UserControl
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        var window = new SettingsWindow { Owner = Window.GetWindow(this) };
+        var window = new SettingsWindow(CurrentTileOrderItems()) { Owner = Window.GetWindow(this) };
         window.ShowDialog();
+        ApplyTileOrder();
         if (window.CredentialsResetRequested)
         {
             _pendingCredentialsReset = true;

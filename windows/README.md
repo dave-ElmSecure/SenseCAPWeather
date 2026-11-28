@@ -182,6 +182,17 @@ Temperature/Pressure/Wind Speed pickers, mirroring
 WatchConnectivity-equivalent here — Windows has no paired companion device
 for this app to push preferences to.
 
+## Tile order
+
+Settings → **Tile Order**: the dashboard's tiles in a list, with **Move Up**
+/ **Move Down** buttons (a WPF `ListBox` has no built-in drag reordering) and
+**Reset** for the default order. Each move is saved at once to
+`settings.json` (`AppSettings.TileOrderStorage`, stored as `TileOrder`), and
+the dashboard rearranges its existing tiles when Settings closes.
+`Models/TileOrder.cs` is a line-for-line port of macOS's `TileOrder.swift` —
+same stored form and ordering rules; see [`ios/README.md`](../ios/README.md)'s
+"Tile order" section.
+
 ## Unit tests
 
 `SenseCAP_WeatherTests/` mirrors `ios/SenseCAP_WeatherTests/`/

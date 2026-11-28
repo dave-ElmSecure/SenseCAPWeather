@@ -16,6 +16,10 @@ struct SettingsView: View {
     /// this sheet's own (about-to-be-gone) presentation.
     @Binding var showingResetConfirmation: Bool
 
+    /// The dashboard's tiles in their current order, for the Tile Order
+    /// page — passed in from DashboardView, which knows which tiles exist.
+    let tiles: [TileOrderItem]
+
     /// Whether the "Add SenseCAP Indicator" sheet (device discovery/pairing
     /// — see AddIndicatorView.swift) is open.
     @State private var showingAddIndicator = false
@@ -33,6 +37,11 @@ struct SettingsView: View {
                         UnitsSettingsView()
                     } label: {
                         Label("Units", systemImage: "ruler")
+                    }
+                    NavigationLink {
+                        TileOrderSettingsView(tiles: tiles)
+                    } label: {
+                        Label("Tile Order", systemImage: "square.grid.2x2")
                     }
                 }
                 Section {
@@ -145,6 +154,70 @@ struct UnitsSettingsView: View {
     }
 }
 
+/// The Settings screen's "Tile Order" page — the dashboard's tiles as a
+/// list to drag into a new order, saved immediately (see TileOrder.swift)
+/// so the dashboard behind this sheet rearranges as you go, plus "Reset to
+/// Default Order".
+struct TileOrderSettingsView: View {
+    /// The dashboard's tiles in their current order, as DashboardView
+    /// passed them in; seeds `items`.
+    let tiles: [TileOrderItem]
+
+    /// The saved custom order (see TileOrder.swift); "" = default order.
+    @AppStorage(TileOrder.storageKey) private var tileOrderStorage = ""
+    /// The rows as currently arranged on this page.
+    @State private var items: [TileOrderItem] = []
+
+    var body: some View {
+        List {
+            if items.isEmpty {
+                Text("The dashboard's tiles will appear here once its readings have loaded.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(items) { item in
+                        Label(item.label, systemImage: item.systemImage)
+                    }
+                    .onMove(perform: move)
+                } footer: {
+                    Text("Drag the tiles into the order you want on the dashboard.")
+                }
+                Section {
+                    Button("Reset to Default Order", action: resetToDefault)
+                        .disabled(tileOrderStorage.isEmpty)
+                }
+            }
+        }
+        // Always in edit mode, so every row shows its drag handle
+        // without an extra "Edit" tap.
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Tile Order")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { items = tiles }
+    }
+
+    /// Moves rows on this page and saves the new order.
+    ///
+    /// - Parameters:
+    ///   - source: Offsets of the rows being moved.
+    ///   - destination: Offset they move to, as `Array.move` expects.
+    private func move(from source: IndexSet, to destination: Int) {
+        items.move(fromOffsets: source, toOffset: destination)
+        let saved = TileOrder.saving(displayed: items.map(\.id), previouslySaved: TileOrder.decode(tileOrderStorage))
+        tileOrderStorage = TileOrder.encode(saved)
+    }
+
+    /// Clears the custom order and puts the rows back in the default order.
+    private func resetToDefault() {
+        tileOrderStorage = ""
+        let defaultOrder = TileOrder.ordered(items.map(\.id), saved: [])
+        items.sort { defaultOrder.firstIndex(of: $0.id)! < defaultOrder.firstIndex(of: $1.id)! }
+    }
+}
+
 #Preview {
-    SettingsView(showingResetConfirmation: .constant(false))
+    SettingsView(showingResetConfirmation: .constant(false), tiles: [
+        TileOrderItem(id: "4097", label: "Air Temperature", systemImage: "thermometer"),
+        TileOrderItem(id: TileOrder.airQualityTileID, label: "Air Quality", systemImage: "aqi.medium"),
+    ])
 }
