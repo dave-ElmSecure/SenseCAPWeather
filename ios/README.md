@@ -129,7 +129,8 @@ clear saved credentials and go through onboarding again.
   see "Forecast" and "Local forecast" below), `DashboardView` (tile grid,
   pull-to-refresh, 5-minute auto-refresh matching SenseCAP's own update
   cadence), `TileView`, `AirQualityTileView`, `SeverityBadge` (shared
-  risk-tier pill), `HistoryChartView` (range picker + native Swift Charts
+  risk-tier pill), `HistoryChartView` (range picker, a Min/Max readout for the plotted
+  range, and a native Swift Charts
   line chart with Catmull-Rom smoothing and a built-in crosshair/tooltip via
   `chartXSelection` — takes a `ChartSource` so it can plot either a
   SenseCAP measurement or the Air Quality tile with the same chart code),

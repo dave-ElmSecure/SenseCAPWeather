@@ -164,6 +164,8 @@ public partial class HistoryChartWindow : Window
         }
         catch (Exception ex)
         {
+            // Don't leave a previous range's min/max on screen beside an error.
+            ExtremesPanel.Visibility = Visibility.Collapsed;
             ErrorText.Text = ex.Message;
             ErrorText.Visibility = Visibility.Visible;
         }
@@ -195,6 +197,7 @@ public partial class HistoryChartWindow : Window
 
         if (_rawPoints.Count == 0)
         {
+            ExtremesPanel.Visibility = Visibility.Collapsed;
             EmptyText.Visibility = ErrorText.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             return;
         }
@@ -224,6 +227,10 @@ public partial class HistoryChartWindow : Window
                 _unit = unit;
             }
         }
+
+        // Taken here, before any axis padding/zero-anchoring below widens
+        // minY/maxY: these are the true extremes of the plotted series.
+        ShowExtremes(converted.Min(p => p.Value), converted.Max(p => p.Value));
 
         const double leftMargin = 56, bottomMargin = 26, topMargin = 8, rightMargin = 12;
         var plotLeft = leftMargin;
@@ -301,6 +308,26 @@ public partial class HistoryChartWindow : Window
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
         });
+    }
+
+    /// <summary>Fills in and shows the min/max row above the chart — see HistoryChartWindow.xaml's ExtremesPanel.</summary>
+    /// <param name="min">Lowest plotted value, already in the display unit (<see cref="_unit"/>); any finite double, &lt;= <paramref name="max"/>.</param>
+    /// <param name="max">Highest plotted value, in the same unit; any finite double, &gt;= <paramref name="min"/>.</param>
+    private void ShowExtremes(double min, double max)
+    {
+        MinText.Text = FormatExtreme(min);
+        MaxText.Text = FormatExtreme(max);
+        ExtremesPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Formats one min/max figure with its unit — the same formatting the tooltip uses, except that the two rain measurements ("4113", "4213") always get exactly one decimal place, matching their dashboard tiles. Mirrors HistoryChartView.swift's <c>formatExtreme</c>.</summary>
+    /// <param name="value">A value already in the display unit; any finite double.</param>
+    /// <returns>e.g. "12.3 °F", "0.0 mm", or "42 AQI"; just the number if <see cref="_unit"/> is empty.</returns>
+    private string FormatExtreme(double value)
+    {
+        var isRain = !_source.IsAirQuality && (_source.MeasurementID == "4113" || _source.MeasurementID == RainAccumulation.MeasurementID);
+        var number = isRain ? value.ToString("F1", CultureInfo.InvariantCulture) : ReadingFormatter.FormatValue(value);
+        return string.IsNullOrEmpty(_unit) ? number : $"{number} {_unit}";
     }
 
     private void DrawYAxis(double minY, double maxY, double plotLeft, double plotTop, double plotHeight)

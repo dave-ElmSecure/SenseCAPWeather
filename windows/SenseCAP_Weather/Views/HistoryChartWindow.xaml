@@ -7,8 +7,8 @@
         TextElement.Foreground="{DynamicResource Brush.TextPrimary}">
     <!--
         Tap-a-tile history chart — mirrors the modal on current_weather.py
-        and Views/HistoryChartView.swift: a 24h/7d/30d range picker and a
-        line+area chart with a crosshair/tooltip. Drawn directly on a
+        and Views/HistoryChartView.swift: a 24h/7d/30d range picker, the plotted
+        range's min/max, and a line+area chart with a crosshair/tooltip. Drawn directly on a
         Canvas (see HistoryChartWindow.xaml.cs) rather than a charting
         library — no third-party dependency, matching this repo's
         framework-only approach on every other platform target; the line is
@@ -26,6 +26,21 @@
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource PrimaryButton}" Content="Done" Width="100"
                 HorizontalAlignment="Right" Margin="0,12,0,0" Click="DoneButton_Click" />
+
+        <!-- Min/max of exactly what the chart below is plotting for the
+             selected range (in the selected display unit) — filled in by
+             Redraw() in HistoryChartWindow.xaml.cs, collapsed while there's
+             nothing plotted. Mirrors HistoryChartView.swift's extremesRow. -->
+        <Grid x:Name="ExtremesPanel" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Left">
+                <TextBlock Text="&#x2193; Min" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBlock x:Name="MinText" FontSize="15" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Right">
+                <TextBlock Text="&#x2191; Max" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBlock x:Name="MaxText" FontSize="15" FontWeight="SemiBold" />
+            </StackPanel>
+        </Grid>
 
         <Grid>
             <ProgressBar x:Name="LoadingSpinner" IsIndeterminate="True" Width="120" Height="4" VerticalAlignment="Center" HorizontalAlignment="Center" />

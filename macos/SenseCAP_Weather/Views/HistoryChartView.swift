@@ -16,7 +16,7 @@ enum ChartSource {
 
 /// Tap-a-tile history chart — mirrors the modal on current_weather.py and
 /// ios/SenseCAP_Weather/Views/HistoryChartView.swift's sheet almost exactly:
-/// a 24h/7d/30d range picker and a smoothed line+area chart with a
+/// a 24h/7d/30d range picker, the plotted range's min/max, and a smoothed line+area chart with a
 /// crosshair/tooltip via native Swift Charts (chartXSelection). Two iOS-only
 /// pieces don't carry over: `.navigationBarTitleDisplayMode` doesn't exist
 /// on macOS (there's no large-vs-inline title distinction in a sheet's
@@ -124,9 +124,15 @@ struct HistoryChartView: View {
                         Text("No data available for this range.")
                             .foregroundStyle(.secondary)
                     } else {
-                        chart
-                            .padding(.horizontal)
-                            .opacity(isLoading ? 0.4 : 1)
+                        VStack(spacing: 12) {
+                            if let extremes {
+                                extremesRow(extremes)
+                                    .padding(.horizontal)
+                            }
+                            chart
+                                .padding(.horizontal)
+                        }
+                        .opacity(isLoading ? 0.4 : 1)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -232,6 +238,71 @@ struct HistoryChartView: View {
             }
         }
         .frame(minHeight: 260)
+    }
+
+    /// The lowest and highest values currently plotted, in the selected
+    /// display unit — i.e. the min/max of exactly what the chart is showing
+    /// for the selected range (so for Rain Accumulation, the min/max of the
+    /// trailing 24-hour totals, not of SenseCAP's raw since-reset counter).
+    ///
+    /// - Returns: `(min, max)` from `convertedPoints`, or nil when there are
+    ///   no points to measure. `min <= max` always; they're equal for a
+    ///   single point or a perfectly flat series.
+    private var extremes: (min: Double, max: Double)? {
+        let values = convertedPoints.map(\.value)
+        guard let low = values.min(), let high = values.max() else { return nil }
+        return (low, high)
+    }
+
+    /// Formats one min/max figure with its unit — the same formatting the
+    /// tooltip uses, except that the two rain measurements ("4113",
+    /// "4213") always get exactly one decimal place, matching how their
+    /// dashboard tiles show them (see ReadingFormatter.displayString).
+    ///
+    /// - Parameter value: A value already in the display unit (from
+    ///   `convertedPoints`); any finite Double.
+    /// - Returns: e.g. "12.3 °F", "0.0 mm", or "42 AQI".
+    private func formatExtreme(_ value: Double) -> String {
+        let number: String
+        if case .sensecap(let measurementID) = source, measurementID == "4113" || measurementID == RainAccumulation.measurementID {
+            number = String(format: "%.1f", value)
+        } else {
+            number = ReadingFormatter.formatValue(value)
+        }
+        return unit.isEmpty ? number : "\(number) \(unit)"
+    }
+
+    /// The "Min … / Max …" summary shown above the chart for the selected
+    /// range.
+    ///
+    /// - Parameter extremes: The `(min, max)` pair from `extremes`.
+    /// - Returns: A single row with the minimum on the left and the maximum
+    ///   on the right.
+    private func extremesRow(_ extremes: (min: Double, max: Double)) -> some View {
+        HStack {
+            extremeLabel(title: "Min", value: extremes.min, systemImage: "arrow.down")
+            Spacer()
+            extremeLabel(title: "Max", value: extremes.max, systemImage: "arrow.up")
+        }
+    }
+
+    /// One half of `extremesRow` — a caption-sized title over the
+    /// formatted value.
+    ///
+    /// - Parameters:
+    ///   - title: "Min" or "Max".
+    ///   - value: The figure to show, in the display unit.
+    ///   - systemImage: SF Symbol shown beside `title`.
+    /// - Returns: A small two-line label.
+    private func extremeLabel(title: String, value: Double, systemImage: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: systemImage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(formatExtreme(value))
+                .font(.headline)
+                .monospacedDigit()
+        }
     }
 
     /// The floating tooltip shown for the point nearest the current crosshair position.

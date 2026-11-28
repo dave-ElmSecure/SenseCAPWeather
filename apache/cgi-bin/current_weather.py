@@ -187,6 +187,13 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   }}
   .range-btn:hover {{ border-color: var(--accent); }}
   .range-btn.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  /* Min/max of exactly what the chart is plotting for the selected range
+     (filled in by showExtremes() below; hidden while nothing is plotted). */
+  .chart-extremes {{ display: flex; justify-content: space-between; margin: 0 0 12px; }}
+  .chart-extremes[hidden] {{ display: none; }}
+  .chart-extremes .ext-title {{ color: var(--ink-muted); font-size: 0.8em; }}
+  .chart-extremes .ext-value {{ color: var(--ink-primary); font-weight: 600; font-size: 1.05em; font-variant-numeric: tabular-nums; }}
+  .chart-extremes .ext-max {{ text-align: right; }}
   .chart-body {{ position: relative; }}
   .chart-status {{ text-align: center; color: var(--ink-muted); padding: 48px 0; font-size: 0.9em; }}
   .chart-status[hidden] {{ display: none; }}
@@ -226,6 +233,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       <button type="button" class="range-btn" data-range="7d" role="tab">1 Week</button>
       <button type="button" class="range-btn" data-range="30d" role="tab">1 Month</button>
     </div>
+    <div class="chart-extremes" id="chartExtremes" hidden>
+      <div class="ext-min"><div class="ext-title">&darr; Min</div><div class="ext-value" id="chartMin"></div></div>
+      <div class="ext-max"><div class="ext-title">&uarr; Max</div><div class="ext-value" id="chartMax"></div></div>
+    </div>
     <div class="chart-body" id="chartBody">
       <div class="chart-status" id="chartStatus">Loading&hellip;</div>
       <svg id="chartSvg" viewBox="0 0 640 280" aria-hidden="true"></svg>
@@ -258,6 +269,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   var svg = document.getElementById('chartSvg');
   var tooltip = document.getElementById('chartTooltip');
   var rangeButtons = Array.prototype.slice.call(document.querySelectorAll('.range-btn'));
+  var extremesEl = document.getElementById('chartExtremes');
+  var minEl = document.getElementById('chartMin');
+  var maxEl = document.getElementById('chartMax');
+  // The two rain measurements (Rainfall (hourly), Rain (Last 24h)), whose
+  // min/max always show exactly one decimal place — matching how their
+  // dashboard tiles render them — rather than fmtNum()'s magnitude-based
+  // rounding.
+  var ONE_DECIMAL_MEASUREMENT_IDS = ['4113', '4213'];
 
   // Which measurement (or "air_quality") the open modal is currently
   // showing; null when the modal is closed.
@@ -435,6 +454,23 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     hitArea.addEventListener('pointerleave', onLeave);
   }}
 
+  // Fill in and show the min/max row above the chart for one set of
+  // plotted points. `points` is the same non-empty [epoch_ms, value] array
+  // renderChart() draws (already in the display unit, and for Rain
+  // (Last 24h) already the trailing-24h series), so these are the true
+  // extremes of the plotted line — taken before renderChart()'s own 10%
+  // axis padding. `unit` is the display unit string ('' for none).
+  function showExtremes(points, unit) {{
+    var lo = Infinity, hi = -Infinity;
+    points.forEach(function (p) {{ if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }});
+    var oneDecimal = currentChartSource === 'weather' &&
+      ONE_DECIMAL_MEASUREMENT_IDS.indexOf(currentMeasurementId) !== -1;
+    function fmt(v) {{ return (oneDecimal ? v.toFixed(1) : fmtNum(v)) + (unit ? ' ' + unit : ''); }}
+    minEl.textContent = fmt(lo);
+    maxEl.textContent = fmt(hi);
+    extremesEl.hidden = false;
+  }}
+
   // Sync each range button's "active"/aria-selected state with `currentRange`.
   function updateRangeButtons() {{
     rangeButtons.forEach(function (btn) {{
@@ -470,6 +506,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       }}
       var points = result.json.points || [];
       if (points.length === 0) {{
+        extremesEl.hidden = true;
         statusEl.hidden = false;
         statusEl.textContent = 'No data available for this range.';
         svg.style.opacity = '0';
@@ -479,9 +516,11 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       statusEl.hidden = true;
       svg.dataset.hasData = '1';
       svg.style.opacity = '1';
+      showExtremes(points, result.json.unit || '');
       renderChart(points, result.json.unit || '');
     }}).catch(function (err) {{
       if (token !== requestToken) return;
+      extremesEl.hidden = true;
       statusEl.hidden = false;
       statusEl.textContent = 'Could not load history: ' + err.message;
       svg.style.opacity = '0';
@@ -497,6 +536,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     currentMeasurementId = measurementId;
     currentChartSource = chartSource || 'weather';
     currentRange = '24h';
+    extremesEl.hidden = true;
     titleEl.textContent = label;
     updateRangeButtons();
     overlay.hidden = false;

@@ -125,7 +125,6 @@ static lv_obj_t *s_title_label = NULL;
 // there's no cached data yet to show a scale for. All NULL when no chart
 // screen exists.
 static lv_obj_t *s_axis_labels[AXIS_LABEL_COUNT];
-
 // Formats one Y-axis scale label from a raw data value plus an optional
 // unit suffix. Same trailing-zero-trimming idea as tile.c's own
 // format_value_into() (duplicated rather than shared — matches this
@@ -154,6 +153,48 @@ static void format_axis_label(char *out, size_t out_size, double value, const ch
         snprintf(out, out_size, "%s %s", buf, unit);
     } else {
         snprintf(out, out_size, "%s", buf);
+    }
+}
+
+// The "Min … / Max …" summary label between the header and the chart,
+// showing the true lowest/highest plotted value over the 24 hours on
+// screen, in the user's display unit — mirrors HistoryChartView.swift's
+// extremesRow. Created (empty) in history_chart_show(); filled in by
+// apply_points_to_chart(), left empty if there's no cached data yet.
+// NULL when no chart screen exists.
+static lv_obj_t *s_extremes_label = NULL;
+
+// Formats one min/max figure for s_extremes_label: the raw value is
+// converted into the user's display unit via unit_preferences_apply(),
+// then formatted the same way as the Y-axis labels (format_axis_label(),
+// at most one decimal, trailing zeros trimmed) — except that the two
+// rain measurements ("4113" Rainfall (hourly), "4213" Rain (Last 24h))
+// always show exactly one decimal place, matching their dashboard tiles.
+// out: caller-owned buffer for the NUL-terminated result; must not be
+// NULL and must hold at least out_size bytes.
+// out_size: capacity of `out` in bytes, including the trailing NUL; the
+// one call site passes 24 bytes, ample for any value/unit pair here.
+// raw_value: the value in SenseCAP's/Open-Meteo's/the onboard sensor's
+// own raw unit; any finite double.
+// measurement_id: NUL-terminated id the value belongs to (see
+// apply_points_to_chart()); must not be NULL.
+// fallback_unit: NUL-terminated raw unit suffix ("" for none); must not
+// be NULL.
+// Returns: nothing (void).
+static void format_extreme(char *out, size_t out_size, double raw_value, const char *measurement_id,
+                           const char *fallback_unit)
+{
+    double display_value;
+    const char *display_unit;
+    unit_preferences_apply(measurement_id, raw_value, fallback_unit, &display_value, &display_unit);
+    bool is_rain = strcmp(measurement_id, "4113") == 0 ||
+                   strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0;
+    if (!is_rain) {
+        format_axis_label(out, out_size, display_value, display_unit);
+    } else if (display_unit[0] != '\0') {
+        snprintf(out, out_size, "%.1f %s", display_value, display_unit);
+    } else {
+        snprintf(out, out_size, "%.1f", display_value);
     }
 }
 
@@ -206,6 +247,11 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
             if (points[i].value < min_value) min_value = points[i].value;
             if (points[i].value > max_value) max_value = points[i].value;
         }
+        // Captured before the zero-anchoring/degenerate-range padding
+        // below widens min_value/max_value for drawing: these are the true
+        // extremes of the plotted series, shown in s_extremes_label.
+        const double true_min = min_value;
+        const double true_max = max_value;
         // Rainfall is a quantity, not a level: "no rain" is a meaningful
         // zero, and a 24-hour rain total fitted to its own min/max would
         // make a dry-ish day's hundredths of a millimeter fill the chart
@@ -270,6 +316,13 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
             lv_label_set_text(s_axis_labels[i], label_text);
         }
 
+        char min_text[24];
+        char max_text[24];
+        format_extreme(min_text, sizeof(min_text), true_min, measurement_id, fallback_unit);
+        format_extreme(max_text, sizeof(max_text), true_max, measurement_id, fallback_unit);
+        lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s      " LV_SYMBOL_UP " Max %s", min_text,
+                              max_text);
+
         ESP_LOGI(TAG, "chart: %u point(s) plotted, raw value range [%.2f, %.2f]", (unsigned)count, min_value,
                  max_value);
     } else {
@@ -279,6 +332,7 @@ static void apply_points_to_chart(const sensecap_history_point_t *points, size_t
         for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
             lv_label_set_text(s_axis_labels[i], "");
         }
+        lv_label_set_text(s_extremes_label, "");
         ESP_LOGI(TAG, "chart: no cached history yet for %s", measurement_id);
     }
 
@@ -328,6 +382,11 @@ void history_chart_show(const char *measurement_id)
                          : is_onboard  ? onboard_info.label
                                        : measurement_info_for(measurement_id)->label;
     lv_label_set_text(s_title_label, title);
+
+    // Min/max summary for the 24 hours shown — see s_extremes_label.
+    // Starts empty; apply_points_to_chart() below fills it in.
+    s_extremes_label = lv_label_create(s_screen);
+    lv_label_set_text(s_extremes_label, "");
 
     // Row holding the Y-axis scale column on the left and the chart
     // itself on the right — occupies the same footprint the chart alone
