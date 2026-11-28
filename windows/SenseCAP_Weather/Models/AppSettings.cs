@@ -56,6 +56,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     private TemperatureUnit _temperatureUnit = UnitPreferenceDefaults.Temperature;
     private PressureUnit _pressureUnit = UnitPreferenceDefaults.Pressure;
     private SpeedUnit _speedUnit = UnitPreferenceDefaults.Speed;
+    private string _tileOrderStorage = "";
 
     /// <summary>The SenseCAP device EUI, or null if onboarding hasn't completed yet.</summary>
     public string? DeviceEUI
@@ -93,6 +94,13 @@ public sealed class AppSettings : INotifyPropertyChanged
     }
 
     /// <summary>The three unit choices bundled together, for <see cref="ReadingFormatter"/> call sites.</summary>
+    /// <summary>The user's custom dashboard tile order in <see cref="TileOrder"/>'s stored form (tile IDs joined by commas); "" until they change it, or after "Reset to Default Order". Set from Settings → Tile Order.</summary>
+    public string TileOrderStorage
+    {
+        get => _tileOrderStorage;
+        set => SetProperty(ref _tileOrderStorage, value ?? "");
+    }
+
     public UnitPreferences UnitPreferences => new(TemperatureUnit, PressureUnit, SpeedUnit);
 
     private AppSettings()
@@ -116,6 +124,8 @@ public sealed class AppSettings : INotifyPropertyChanged
                     settings._temperatureUnit = stored.TemperatureUnit;
                     settings._pressureUnit = stored.PressureUnit;
                     settings._speedUnit = stored.SpeedUnit;
+                    // Null in a settings file written before tile ordering existed.
+                    settings._tileOrderStorage = stored.TileOrder ?? "";
                 }
             }
         }
@@ -150,7 +160,7 @@ public sealed class AppSettings : INotifyPropertyChanged
             {
                 Directory.CreateDirectory(directory);
             }
-            var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit);
+            var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit, TileOrderStorage);
             // Written to a sibling temp file and moved into place, so an
             // interrupted write (a crash, a power loss) leaves the previous
             // settings intact rather than a truncated file that Load() would
@@ -168,7 +178,8 @@ public sealed class AppSettings : INotifyPropertyChanged
         }
     }
 
-    /// <summary>The on-disk JSON shape.</summary>
+    /// <summary>The on-disk JSON shape. <c>TileOrder</c> is the custom tile order's stored form, or null when absent (a file from before tile ordering existed).</summary>
     private sealed record StoredSettings(
-        string? DeviceEUI, AppTheme Theme, TemperatureUnit TemperatureUnit, PressureUnit PressureUnit, SpeedUnit SpeedUnit);
+        string? DeviceEUI, AppTheme Theme, TemperatureUnit TemperatureUnit, PressureUnit PressureUnit, SpeedUnit SpeedUnit,
+        string? TileOrder = null);
 }

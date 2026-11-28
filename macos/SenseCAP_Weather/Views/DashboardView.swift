@@ -65,6 +65,9 @@ struct DashboardView: View {
     @State private var devicePosition: DevicePosition?
     /// The station's display name, shown in the navigation subtitle.
     @State private var deviceName: String?
+    /// The user's custom tile order (see TileOrder.swift), set on Settings →
+    /// Tile Order; "" until they change it.
+    @AppStorage(TileOrder.storageKey) private var tileOrderStorage = ""
 
     // SenseCAP only refreshes "latest telemetry" every ~5 minutes; matches
     // the cadence the Apache backend's own cache uses (see _cache.py).
@@ -80,6 +83,34 @@ struct DashboardView: View {
     /// are set.
     private var client: SenseCAPClient? {
         credentialsStore.credentials.map { SenseCAPClient(credentials: $0) }
+    }
+
+    /// Whether the Air Quality tile is showing (it needs both a reading and
+    /// the station position its chart queries).
+    private var showsAirQualityTile: Bool {
+        airQualityReading != nil && devicePosition != nil
+    }
+
+    /// The IDs of every tile on the dashboard, in display order: the user's
+    /// saved order, then any other tiles in the default order — see
+    /// `TileOrder.ordered(_:saved:)`.
+    private var orderedTileIDs: [String] {
+        var ids = readings.map(\.measurementID)
+        if showsAirQualityTile {
+            ids.append(TileOrder.airQualityTileID)
+        }
+        return TileOrder.ordered(ids, saved: TileOrder.decode(tileOrderStorage))
+    }
+
+    /// The dashboard's tiles as Settings → Tile Order rows, in display order.
+    private var tileOrderItems: [TileOrderItem] {
+        orderedTileIDs.map { id in
+            if id == TileOrder.airQualityTileID {
+                return TileOrderItem(id: id, label: "Air Quality", systemImage: "aqi.medium")
+            }
+            let label = readings.first { $0.measurementID == id }?.label ?? MeasurementInfo.info(for: id).label
+            return TileOrderItem(id: id, label: label, systemImage: MeasurementInfo.info(for: id).systemImage)
+        }
     }
 
     var body: some View {
@@ -104,22 +135,24 @@ struct DashboardView: View {
                     }
 
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(readings) { reading in
-                            Button {
-                                selectedTile = .reading(reading)
-                            } label: {
-                                TileView(reading: reading, extremes: dailyExtremes[reading.measurementID])
+                        ForEach(orderedTileIDs, id: \.self) { id in
+                            if id == TileOrder.airQualityTileID {
+                                if let airQualityReading, let devicePosition {
+                                    Button {
+                                        selectedTile = .airQuality(devicePosition)
+                                    } label: {
+                                        AirQualityTileView(reading: airQualityReading, extremes: airQualityExtremes)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            } else if let reading = readings.first(where: { $0.measurementID == id }) {
+                                Button {
+                                    selectedTile = .reading(reading)
+                                } label: {
+                                    TileView(reading: reading, extremes: dailyExtremes[reading.measurementID])
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
-
-                        if let airQualityReading, let devicePosition {
-                            Button {
-                                selectedTile = .airQuality(devicePosition)
-                            } label: {
-                                AirQualityTileView(reading: airQualityReading, extremes: airQualityExtremes)
-                            }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -157,7 +190,7 @@ struct DashboardView: View {
                 }
             }
             .sheet(isPresented: $showingSettings) {
-                SettingsView(showingResetConfirmation: $showingResetConfirmation)
+                SettingsView(showingResetConfirmation: $showingResetConfirmation, tiles: tileOrderItems)
             }
             .confirmationDialog(
                 "This clears your saved device EUI and API credentials. You'll be asked for them again.",

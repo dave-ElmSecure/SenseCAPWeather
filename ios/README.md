@@ -409,6 +409,25 @@ after forcing a relayout — so `.id(theme)` sidesteps the whole problem by
 having SwiftUI tear down and rebuild every hosting controller from scratch
 on a theme change, the same clean-slate path a fresh launch already took.
 
+## Tile order
+
+Settings → **Tile Order** (`TileOrderSettingsView`, in `SettingsView.swift`)
+lists the dashboard's tiles, Air Quality included, with drag handles (the
+list is held in edit mode so they're always showing). Each drag is saved at
+once to `@AppStorage(TileOrder.storageKey)` (`"tileOrder"`), and DashboardView
+reads the same key, so the grid behind the sheet rearranges as you go and the
+order survives relaunches. **Reset to Default Order** clears it.
+
+`Models/TileOrder.swift` holds the rules: the saved value is the tile IDs
+(measurement_ids, plus `"air_quality"`) joined by commas; tiles are shown
+in saved order, and any tile not in it (nothing saved yet, or a measurement
+the station started reporting later) follows in the default order
+(`MeasurementInfo.sortKey`, Air Quality last). Rearranging keeps saved IDs
+for tiles that aren't on screen at the moment, so a tile that's briefly
+missing (e.g. Air Quality while Open-Meteo is down) comes back in its chosen
+place. The order is per device — it isn't shared with the watch, the
+Indicator, or the web page, which keep the default order.
+
 ## Unit preferences
 
 Toolbar (⋯) → **Settings** sheet → **Units** → **Temperature** / **Pressure**

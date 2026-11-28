@@ -13,9 +13,20 @@ public partial class SettingsWindow : Window
 
     private bool _initializing = true;
 
-    public SettingsWindow()
+    /// <summary>The Tile Order list's rows, in their current order; the ListBox's ItemsSource.</summary>
+    private readonly System.Collections.ObjectModel.ObservableCollection<TileOrderItem> _tileOrderItems;
+
+    /// <summary>Builds the Settings window.</summary>
+    /// <param name="tiles">The dashboard's tiles in their current display order, for the Tile Order list (empty before the first readings load).</param>
+    public SettingsWindow(IReadOnlyList<TileOrderItem> tiles)
     {
         InitializeComponent();
+
+        _tileOrderItems = new(tiles);
+        TileOrderList.ItemsSource = _tileOrderItems;
+        TileOrderPanel.Visibility = tiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TileOrderEmptyText.Visibility = tiles.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTileOrderButtons();
 
         (AppSettings.Instance.Theme switch
         {
@@ -73,6 +84,52 @@ public partial class SettingsWindow : Window
             return;
         }
         AppSettings.Instance.SpeedUnit = UnitExtensions.SpeedUnitsSortedByLabel[SpeedCombo.SelectedIndex];
+    }
+
+    /// <summary>Enables Move Up/Down for the selected row's position, and Reset only when a custom order is saved.</summary>
+    private void UpdateTileOrderButtons()
+    {
+        var index = TileOrderList.SelectedIndex;
+        MoveUpButton.IsEnabled = index > 0;
+        MoveDownButton.IsEnabled = index >= 0 && index < _tileOrderItems.Count - 1;
+        ResetOrderButton.IsEnabled = AppSettings.Instance.TileOrderStorage.Length > 0;
+    }
+
+    private void TileOrderList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateTileOrderButtons();
+
+    private void MoveUpButton_Click(object sender, RoutedEventArgs e) => MoveSelectedTile(-1);
+
+    private void MoveDownButton_Click(object sender, RoutedEventArgs e) => MoveSelectedTile(+1);
+
+    /// <summary>Moves the selected row one place and saves the new order (see <see cref="TileOrder.Saving"/>), keeping the row selected.</summary>
+    /// <param name="offset">-1 to move up, +1 to move down.</param>
+    private void MoveSelectedTile(int offset)
+    {
+        var index = TileOrderList.SelectedIndex;
+        var target = index + offset;
+        if (index < 0 || target < 0 || target >= _tileOrderItems.Count)
+        {
+            return;
+        }
+        _tileOrderItems.Move(index, target);
+        TileOrderList.SelectedIndex = target;
+        var saved = TileOrder.Saving(_tileOrderItems.Select(item => item.ID).ToList(), TileOrder.Decode(AppSettings.Instance.TileOrderStorage));
+        AppSettings.Instance.TileOrderStorage = TileOrder.Encode(saved);
+        UpdateTileOrderButtons();
+    }
+
+    /// <summary>Clears the custom order and puts the rows back in the default order.</summary>
+    private void ResetOrderButton_Click(object sender, RoutedEventArgs e)
+    {
+        AppSettings.Instance.TileOrderStorage = "";
+        var defaultOrder = TileOrder.Ordered(_tileOrderItems.Select(item => item.ID), new List<string>());
+        var sorted = _tileOrderItems.OrderBy(item => defaultOrder.IndexOf(item.ID)).ToList();
+        _tileOrderItems.Clear();
+        foreach (var item in sorted)
+        {
+            _tileOrderItems.Add(item);
+        }
+        UpdateTileOrderButtons();
     }
 
     private void ChangeCredentials_Click(object sender, RoutedEventArgs e)

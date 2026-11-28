@@ -152,6 +152,14 @@ same reasoning as `HistoryChartView.swift`: no `.navigationBarTitleDisplayMode`
 on macOS, and an explicit `.frame(minWidth:minHeight:)` in place of iOS's
 `.presentationDetents` (a macOS sheet has no built-in size-snapping of its own).
 
+## Tile order
+
+Same Settings → **Tile Order** page and `Models/TileOrder.swift` as iOS —
+see [`ios/README.md`](../ios/README.md)'s "Tile order" section. Rows are
+dragged with the mouse (macOS `List` supports `.onMove` drags without edit
+mode, so the iOS-only `.environment(\.editMode, ...)` line is left out).
+The saved order is this Mac's own, separate from the iPhone's.
+
 ## Display theme
 
 Same `AppTheme`/`@AppStorage("appTheme")`/`.id(theme)` mechanism as iOS
