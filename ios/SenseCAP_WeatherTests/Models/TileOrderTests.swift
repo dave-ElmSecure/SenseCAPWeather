@@ -34,4 +34,11 @@ final class TileOrderTests: XCTestCase {
             ["4105", "4097", "air_quality"]
         )
     }
+
+    /// Hiding adds a tile once; showing removes it.
+    func testSettingHidden() {
+        XCTAssertEqual(TileOrder.settingHidden("4097", hidden: true, in: ["4105"]), ["4105", "4097"])
+        XCTAssertEqual(TileOrder.settingHidden("4097", hidden: true, in: ["4097"]), ["4097"])
+        XCTAssertEqual(TileOrder.settingHidden("4097", hidden: false, in: ["4097", "4105"]), ["4105"])
+    }
 }

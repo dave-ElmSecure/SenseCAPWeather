@@ -1087,6 +1087,71 @@ to their place. It's loaded once at boot (`tile_order_store_init()`) and
 applied by `ui/dashboard_tileview.c`'s `rebuild_tiles()`. The order is this
 device's own — it isn't pushed from the iPhone app.
 
+Each row also has an eye button that hides or shows the tile. A hidden tile
+stays listed, dimmed with a closed eye, and keeps its place, and
+`rebuild_tiles()` leaves it off the dashboard. Hidden tiles are kept in the
+same NVS namespace under key `hidden`, in the same comma-joined form.
+**Reset** is enabled when there's a custom order *or* a hidden tile, and
+restores both.
+
+## Trends and feels-like
+
+The same extra tile lines as the iOS app (see
+[`ios/README.md`](../ios/README.md)'s "Trends and feels-like"), drawn as
+extra lines of each tile's existing low/high label, so they add no layout
+gap:
+
+- **3-hour trend** on Air Temperature and Barometric Pressure, e.g.
+  "+1.2 hPa in 3h" (`format/trend.c`). It's computed from the 24-hour
+  history `net/history_cache.h` already holds, so it needs no extra
+  request, and uses the same 3-hour window, 45-minute tolerance and
+  conversion rules. An ASCII `-` stands in for the typographic minus,
+  which the built-in Montserrat fonts don't include.
+- **"Feels like"** on the SenseCAP Air Temperature tile
+  (`format/feels_like.c`): the same NWS wind-chill and heat-index rules.
+
+## Station warnings
+
+An orange box at the bottom of the dashboard warns when the station has
+stopped reporting, SenseCAP reports it offline, or its battery is low
+(`format/station_health.c`). These are the same rules as the apps'
+`StationHealth`. Staleness is judged from the cached readings' own times,
+so the box also appears while every fetch is failing. The online, battery
+and report-interval values come from `sensecap_client_fetch_station_status()`
+(`view_device_running_status`), fetched after the readings on each
+5-minute refresh. If that fetch fails, the box keeps the last status it
+had. It's re-checked every minute along with the clock.
+
+## Brightness and night dimming
+
+Settings has two more rows:
+
+- **Brightness:** 25 / 50 / 75 / 100 %, default 100 %.
+- **Night Dimming:** Off / 9p-6a / 10p-7a / 11p-7a, default Off.
+
+`board/backlight.c` takes over the backlight pin (GPIO 45) as LEDC PWM:
+timer 0, channel 0, 13-bit at 5 kHz. The BSP's own `bsp_led_init()` is
+commented out for this board, so that channel is free. `ui/night_dim.c`
+applies the choices:
+
+- **Daytime:** the chosen brightness.
+- **Inside the night window**, in the station's local time: 10 % while the
+  idle screen is showing. A touch brings normal brightness back until the
+  next timeout.
+- **Screen Timeout Off:** there's no idle screen, so the backlight stays
+  dimmed for the whole night window.
+
+Both choices are saved in NVS (`storage/brightness_store.c`, namespace
+`sensecap_bright`, keys `level` and `night`). The saved brightness is
+applied right after the display comes up, so a dimmed setting doesn't
+flash full brightness at boot. If PWM setup fails, the backlight stays at
+the BSP's full-on level.
+
+**Not yet verified on hardware.** These features compile (`idf.py build`),
+and the trend, feels-like and warning formatting were host-tested with the
+same values as the other platforms' tests, but this build hasn't been
+flashed. The backlight PWM in particular needs a check on a real device.
+
 ## Layout
 
 ```
@@ -1104,10 +1169,13 @@ indicator/
     app_main.c                 — boot sequence: NVS, Wi-Fi, display, provisioning-or-dashboard
     board/
       display_init.c/.h        — bsp_board_init() + this app's LVGL v8 port layer
+      backlight.c/.h           — LEDC PWM on the backlight pin (see "Brightness
+                                  and night dimming" above)
     net/
       http_time.c/.h           — shared ISO-8601/Open-Meteo timestamp parsing
       sensecap_client.c/.h     — view_latest_telemetry_data / list_telemetry_data /
-                                  view_devices over HTTPS + Basic auth — mirrors
+                                  view_devices / view_device_running_status over
+                                  HTTPS + Basic auth — mirrors
                                   SenseCAPClient.swift / _common.py's fetch_sensecap
       air_quality_client.c/.h  — Open-Meteo air-quality fetch — mirrors
                                   AirQualityClient.swift / _air_quality.py; also the
@@ -1142,7 +1210,10 @@ indicator/
                                   timeout choice (see "Inactivity screen" above's
                                   "Screen timeout is configurable")
       tile_order_store.c/.h    — NVS wrapper + in-memory copy of the saved
-                                  dashboard tile order (see "Tile order" above)
+                                  dashboard tile order and hidden tiles (see
+                                  "Tile order" above)
+      brightness_store.c/.h    — NVS wrapper for Brightness / Night Dimming (see
+                                  "Brightness and night dimming" above)
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
@@ -1153,6 +1224,9 @@ indicator/
                                   + ReadingFormatter
       local_time.c/.h          — cached UTC offset + local_time_now() for display
                                   code (see "Date/time display" above)
+      trend.c/.h               — 3-hour trend line (see "Trends and feels-like")
+      feels_like.c/.h          — wind chill / heat index (same section)
+      station_health.c/.h      — the warning box's text (see "Station warnings")
     ui/
       provisioning_choice_screen.c/.h — first-boot "Pair with Phone" /
                                   "Enter Manually" chooser (see "Credential
@@ -1167,12 +1241,15 @@ indicator/
                                   HistoryChartView.swift minus its range picker;
                                   reads net/history_cache.h, never fetches itself
       settings_screen.c/.h     — on-device Settings page: Appearance +
-                                  Temperature/Pressure/Wind Speed + Screen Timeout
+                                  Temperature/Pressure/Wind Speed + Screen Timeout +
+                                  Brightness + Night Dimming
                                   (see "Display units", "Light/Dark appearance",
                                   and "Inactivity screen" above), plus a
                                   Tile Order button
-      tile_order_screen.c/.h   — Settings → Tile Order: ▲/▼ rows + Reset (see
-                                  "Tile order" above)
+      tile_order_screen.c/.h   — Settings → Tile Order: ▲/▼ + eye (hide) rows +
+                                  Reset (see "Tile order" above)
+      night_dim.c/.h           — applies Brightness / Night Dimming to the
+                                  backlight (see "Brightness and night dimming")
       idle_screen.c/.h         — configurable-timeout inactivity screen (10s
                                   default): large time, smaller date, large
                                   temperature (see "Inactivity screen" above)

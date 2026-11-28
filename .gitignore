@@ -23,4 +23,8 @@ daemons/publishers/weather_underground/installer/config.ini
 daemons/publishers/weather_underground/config.ini
 daemons/publishers/cwop/installer/config.ini
 daemons/publishers/cwop/config.ini
+daemons/publishers/pwsweather/installer/config.ini
+daemons/publishers/pwsweather/config.ini
+daemons/publishers/windy/installer/config.ini
+daemons/publishers/windy/config.ini
 .DS_Store

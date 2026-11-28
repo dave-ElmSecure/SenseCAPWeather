@@ -12,6 +12,14 @@ struct TileView: View {
     /// fetch failed, or a measurement it's never shown for; see
     /// `SenseCAPClient.extremesExcludedMeasurementIDs`).
     var extremes: ValueRange? = nil
+    /// This measurement's 3-hour trend (raw unit), shown as an arrow plus
+    /// "+1.2 hPa in 3h" — nil for no trend line (only Air Temperature and
+    /// Barometric Pressure get one; see `Trend`).
+    var trend: ValueTrend? = nil
+    /// The feels-like temperature in °C (see `FeelsLike`) — only ever set
+    /// for the Air Temperature tile, and only when wind chill or heat index
+    /// applies; nil for no line.
+    var feelsLikeC: Double? = nil
 
     /// The user's currently-selected display units (Settings menu on
     /// DashboardView) — declared here (not just there) so this tile's
@@ -56,8 +64,27 @@ struct TileView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
 
-            if let extremes {
-                ExtremesLine(low: format(extremes.min), high: format(extremes.max))
+            // The secondary lines sit closer together than the tile's main
+            // 10pt rhythm, so the Air Temperature tile (which can have all
+            // three) still fits TileMetrics.height.
+            VStack(alignment: .leading, spacing: 3) {
+                if let extremes {
+                    ExtremesLine(low: format(extremes.min), high: format(extremes.max))
+                }
+                if let trend {
+                    TrendLine(
+                        text: Trend.displayString(of: trend, measurementID: reading.measurementID,
+                                                  unit: reading.unit, preferences: preferences),
+                        direction: Trend.direction(of: trend, measurementID: reading.measurementID)
+                    )
+                }
+                if let feelsLikeC {
+                    Text("Feels like \(format(feelsLikeC))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
             }
 
             if reading.measurementID == "4104" {
@@ -90,8 +117,13 @@ struct TileView: View {
     private func format(_ value: Double) -> String {
         ReadingFormatter.displayString(
             measurementID: reading.measurementID, value: value, unit: reading.unit,
-            preferences: UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
+            preferences: preferences
         )
+    }
+
+    /// The user's current display units, as one value.
+    private var preferences: UnitPreferences {
+        UnitPreferences(temperature: temperatureUnit, pressure: pressureUnit, speed: speedUnit)
     }
 
     /// Rotation applied to the tile's icon — only Wind Direction (4104)
@@ -123,6 +155,34 @@ struct ExtremesLine: View {
         .minimumScaleFactor(0.7)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("24-hour low \(low), high \(high)")
+    }
+}
+
+/// A tile's 3-hour trend line — an arrow for the direction (rising,
+/// falling, steady) and the signed change, e.g. "↗ +1.2 hPa in 3h".
+struct TrendLine: View {
+    /// The already-formatted change, e.g. "+1.2 hPa in 3h".
+    let text: String
+    /// Which arrow to show.
+    let direction: Trend.Direction
+
+    var body: some View {
+        Label(text, systemImage: direction.systemImage)
+            .labelStyle(CompactLabelStyle())
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityLabel("\(accessibilityDirection), \(text)")
+    }
+
+    /// VoiceOver's word for `direction`.
+    private var accessibilityDirection: String {
+        switch direction {
+        case .rising: return "Rising"
+        case .falling: return "Falling"
+        case .steady: return "Steady"
+        }
     }
 }
 

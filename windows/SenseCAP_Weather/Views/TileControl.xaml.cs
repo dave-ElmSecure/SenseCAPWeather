@@ -14,6 +14,10 @@ public partial class TileControl : UserControl
     private Reading? _reading;
     /// <summary>This measurement's 24-hour low/high (raw unit), or null to leave the low/high line off — see <see cref="SetExtremes"/>.</summary>
     private ValueRange? _extremes;
+    /// <summary>This measurement's 3-hour trend (raw unit), or null for no trend line — see <see cref="SetTrend"/>.</summary>
+    private ValueTrend? _trend;
+    /// <summary>The feels-like temperature in °C, or null for no line — see <see cref="SetFeelsLike"/>.</summary>
+    private double? _feelsLikeC;
 
     /// <summary>The measurement_id of the reading this tile shows, or null before <see cref="SetReading"/> — lets DashboardView match fetched 24-hour ranges to existing tiles.</summary>
     public string? MeasurementID => _reading?.MeasurementID;
@@ -50,6 +54,22 @@ public partial class TileControl : UserControl
         Render();
     }
 
+    /// <summary>Sets (or clears, with null) the 3-hour trend line, rendering immediately.</summary>
+    /// <param name="trend">The trend in raw units, or null.</param>
+    public void SetTrend(ValueTrend? trend)
+    {
+        _trend = trend;
+        Render();
+    }
+
+    /// <summary>Sets (or clears, with null) the feels-like line, rendering immediately.</summary>
+    /// <param name="feelsLikeC">The feels-like temperature in °C (see <see cref="FeelsLike"/>), or null.</param>
+    public void SetFeelsLike(double? feelsLikeC)
+    {
+        _feelsLikeC = feelsLikeC;
+        Render();
+    }
+
     private void Render()
     {
         if (_reading is not { } reading)
@@ -72,6 +92,27 @@ public partial class TileControl : UserControl
         else
         {
             ExtremesText.Visibility = Visibility.Collapsed;
+        }
+
+        if (_trend is { } trend)
+        {
+            var text = Trend.DisplayString(trend, reading.MeasurementID, reading.Unit, AppSettings.Instance.UnitPreferences);
+            TrendText.Text = $"{Trend.Arrow(Trend.Direction(trend, reading.MeasurementID))} {text}";
+            TrendText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TrendText.Visibility = Visibility.Collapsed;
+        }
+
+        if (_feelsLikeC is { } feelsLike)
+        {
+            FeelsLikeText.Text = $"Feels like {ReadingFormatter.DisplayString(reading.MeasurementID, feelsLike, reading.Unit, AppSettings.Instance.UnitPreferences)}";
+            FeelsLikeText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            FeelsLikeText.Visibility = Visibility.Collapsed;
         }
 
         // Wind Direction (4104): rotate the icon by the raw bearing and show its compass label.

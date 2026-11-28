@@ -62,9 +62,30 @@ bool tile_order_has_custom(void);
 // the change until reboot).
 esp_err_t tile_order_save_displayed(const char *const *ids, size_t count);
 
-// Clears the custom order (memory and NVS), going back to the default
-// order.
+// Clears the custom order and the hidden-tiles list (memory and NVS),
+// going back to the default order with every tile shown.
 // Takes no arguments.
 // Returns: ESP_OK on success (including when nothing was saved), or the
-// NVS error if erasing failed.
+// first NVS error if erasing failed.
 esp_err_t tile_order_reset(void);
+
+// Whether a tile is switched off on Settings → Tile Order. A hidden tile
+// keeps its place in the saved order, so showing it again puts it back
+// where it was.
+// tile_id: NUL-terminated tile ID; must not be NULL.
+// Returns: true if it's in the hidden list.
+bool tile_order_is_hidden(const char *tile_id);
+
+// Whether any tile is hidden (enables the Tile Order screen's Reset).
+// Takes no arguments.
+// Returns: true if the hidden list is non-empty.
+bool tile_order_has_hidden(void);
+
+// Hides or shows one tile, saving the hidden list at once (NVS key
+// "hidden" in this store's namespace, comma-joined like the order).
+// tile_id: NUL-terminated tile ID; must not be NULL, and shorter than
+// SENSECAP_MEASUREMENT_ID_MAX.
+// hidden: true to hide it, false to show it.
+// Returns: ESP_OK on success, ESP_ERR_INVALID_ARG for an over-long ID, or
+// the NVS error if writing failed (memory is updated either way).
+esp_err_t tile_order_set_hidden(const char *tile_id, bool hidden);

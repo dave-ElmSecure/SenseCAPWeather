@@ -22,9 +22,12 @@ static lv_obj_t *s_list = NULL;
 // The header's Reset button — disabled while no custom order is saved.
 static lv_obj_t *s_reset_btn = NULL;
 
-// One row's widgets: the tile's title label and its ▲/▼ buttons.
+// One row's widgets: the tile's title label, its show/hide (eye) button
+// and that button's glyph label, and its ▲/▼ buttons.
 typedef struct {
     lv_obj_t *label;
+    lv_obj_t *eye_btn;
+    lv_obj_t *eye_label;
     lv_obj_t *up_btn;
     lv_obj_t *down_btn;
 } row_t;
@@ -37,6 +40,7 @@ static row_t s_rows[MAX_ROWS];
 static size_t s_row_count = 0;
 
 static void move_btn_cb(lv_event_t *e);
+static void eye_btn_cb(lv_event_t *e);
 
 // Enables or disables a button (LV_STATE_DISABLED greys it out and stops
 // it taking clicks).
@@ -105,6 +109,14 @@ static void sync_rows(void)
             lv_label_set_long_mode(s_rows[i].label, LV_LABEL_LONG_DOT);
             lv_obj_set_style_text_font(s_rows[i].label, &lv_font_montserrat_14, 0);
 
+            // Show/hide: an open eye while the tile is shown, a closed one
+            // while it's hidden (the title is dimmed then, too).
+            s_rows[i].eye_btn = lv_btn_create(row);
+            lv_obj_set_size(s_rows[i].eye_btn, 56, 40);
+            lv_obj_set_user_data(s_rows[i].eye_btn, (void *)(uintptr_t)i);
+            lv_obj_add_event_cb(s_rows[i].eye_btn, eye_btn_cb, LV_EVENT_CLICKED, NULL);
+            s_rows[i].eye_label = lv_label_create(s_rows[i].eye_btn);
+            lv_obj_center(s_rows[i].eye_label);
             s_rows[i].up_btn = create_move_button(row, LV_SYMBOL_UP, i, -1);
             s_rows[i].down_btn = create_move_button(row, LV_SYMBOL_DOWN, i, +1);
         }
@@ -114,10 +126,13 @@ static void sync_rows(void)
     for (size_t i = 0; i < s_row_count; i++) {
         const char *title = dashboard_tileview_tile_title(i);
         lv_label_set_text(s_rows[i].label, title != NULL ? title : "");
+        bool hidden = dashboard_tileview_tile_hidden(i);
+        lv_obj_set_style_text_opa(s_rows[i].label, hidden ? LV_OPA_50 : LV_OPA_COVER, 0);
+        lv_label_set_text(s_rows[i].eye_label, hidden ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_EYE_OPEN);
         set_enabled(s_rows[i].up_btn, i > 0);
         set_enabled(s_rows[i].down_btn, i + 1 < s_row_count);
     }
-    set_enabled(s_reset_btn, tile_order_has_custom());
+    set_enabled(s_reset_btn, tile_order_has_custom() || tile_order_has_hidden());
 }
 
 // LV_EVENT_CLICKED handler for a row's ▲/▼ button: swaps that tile with
@@ -158,8 +173,31 @@ static void move_btn_cb(lv_event_t *e)
     sync_rows();
 }
 
-// LV_EVENT_CLICKED handler for Reset: clears the saved order, rebuilds the
-// dashboard in the default order, and refreshes the list.
+// LV_EVENT_CLICKED handler for a row's eye button: switches that tile
+// off (or back on), saves it, rebuilds the dashboard without (or with) it,
+// and refreshes the list. The row stays where it is either way.
+// e: the click event; its target's user data is the row index. Must not
+// be NULL.
+// Returns: nothing (void).
+static void eye_btn_cb(lv_event_t *e)
+{
+    size_t row = (size_t)(uintptr_t)lv_obj_get_user_data(lv_event_get_target(e));
+    const char *id = dashboard_tileview_tile_id(row);
+    if (id == NULL) {
+        return; // defensive — the list is rebuilt whenever the tiles change
+    }
+    // Copied: rebuilding the dashboard below frees the original.
+    char id_copy[SENSECAP_MEASUREMENT_ID_MAX];
+    strncpy(id_copy, id, sizeof(id_copy) - 1);
+    id_copy[sizeof(id_copy) - 1] = '\0';
+    tile_order_set_hidden(id_copy, !dashboard_tileview_tile_hidden(row));
+    dashboard_tileview_refresh_display();
+    sync_rows();
+}
+
+// LV_EVENT_CLICKED handler for Reset: clears the saved order and the
+// hidden tiles, rebuilds the dashboard in the default order with every
+// tile shown, and refreshes the list.
 // e: the click event; unused.
 // Returns: nothing (void).
 static void reset_btn_cb(lv_event_t *e)

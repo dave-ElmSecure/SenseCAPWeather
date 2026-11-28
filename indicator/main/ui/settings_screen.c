@@ -7,6 +7,8 @@
 #include "../board/display_init.h"
 #include "../storage/theme_store.h"
 #include "../storage/screen_timeout_store.h"
+#include "../storage/brightness_store.h"
+#include "night_dim.h"
 #include "../format/unit_preferences.h"
 
 // The two Appearance options, in the fixed order their buttons are
@@ -70,6 +72,22 @@ static const char *kScreenTimeoutLabels[] = {"10s", "30s", "1 min", "10 min", "O
 // length and s_screen_timeout_buttons's capacity.
 #define SCREEN_TIMEOUT_OPTION_COUNT (sizeof(kScreenTimeoutValues) / sizeof(kScreenTimeoutValues[0]))
 
+// The four Brightness options (see storage/brightness_store.h), dimmest
+// first.
+static const brightness_level_t kBrightnessValues[] = {BRIGHTNESS_25, BRIGHTNESS_50, BRIGHTNESS_75, BRIGHTNESS_100};
+static const char *kBrightnessLabels[] = {"25%", "50%", "75%", "100%"};
+// Number of Brightness options — always 4. Must match the arrays above
+// and s_brightness_buttons's capacity.
+#define BRIGHTNESS_OPTION_COUNT (sizeof(kBrightnessValues) / sizeof(kBrightnessValues[0]))
+
+// The Night Dimming options (see ui/night_dim.h): Off, then the three
+// night windows, earliest first.
+static const night_dim_t kNightDimValues[] = {NIGHT_DIM_OFF, NIGHT_DIM_9PM_6AM, NIGHT_DIM_10PM_7AM, NIGHT_DIM_11PM_7AM};
+static const char *kNightDimLabels[] = {"Off", "9p-6a", "10p-7a", "11p-7a"};
+// Number of Night Dimming options — always 4. Must match the arrays above
+// and s_night_dim_buttons's capacity.
+#define NIGHT_DIM_OPTION_COUNT (sizeof(kNightDimValues) / sizeof(kNightDimValues[0]))
+
 // The currently-shown full-screen settings object, or NULL when no
 // settings screen is currently displayed/being built. Created in
 // settings_screen_show(), deleted (asynchronously) in back_btn_cb().
@@ -91,6 +109,8 @@ static lv_obj_t *s_temperature_buttons[TEMPERATURE_OPTION_COUNT];
 static lv_obj_t *s_pressure_buttons[PRESSURE_OPTION_COUNT];
 static lv_obj_t *s_speed_buttons[SPEED_OPTION_COUNT];
 static lv_obj_t *s_screen_timeout_buttons[SCREEN_TIMEOUT_OPTION_COUNT];
+static lv_obj_t *s_brightness_buttons[BRIGHTNESS_OPTION_COUNT];
+static lv_obj_t *s_night_dim_buttons[NIGHT_DIM_OPTION_COUNT];
 
 // Marks exactly one button in a category as selected (LV_STATE_CHECKED
 // — rendered with an explicit solid-blue background and white text, set
@@ -247,6 +267,38 @@ static void screen_timeout_btn_cb(lv_event_t *e)
     screen_timeout_store_save(timeout);
 }
 
+// LV_EVENT_CLICKED handler for the Brightness buttons — applies the
+// tapped level at once (ui/night_dim.h) and saves it.
+// e: the click event; its target is one of s_brightness_buttons. Must not
+// be NULL.
+// Returns: nothing (void).
+static void brightness_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_brightness_buttons, BRIGHTNESS_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return;
+    }
+    select_button(s_brightness_buttons, BRIGHTNESS_OPTION_COUNT, (size_t)index);
+    night_dim_set_brightness(kBrightnessValues[index]);
+    brightness_store_save_level(kBrightnessValues[index]);
+}
+
+// LV_EVENT_CLICKED handler for the Night Dimming buttons — applies the
+// tapped schedule at once (ui/night_dim.h) and saves it.
+// e: the click event; its target is one of s_night_dim_buttons. Must not
+// be NULL.
+// Returns: nothing (void).
+static void night_dim_btn_cb(lv_event_t *e)
+{
+    int index = find_button_index(s_night_dim_buttons, NIGHT_DIM_OPTION_COUNT, lv_event_get_target(e));
+    if (index < 0) {
+        return;
+    }
+    select_button(s_night_dim_buttons, NIGHT_DIM_OPTION_COUNT, (size_t)index);
+    night_dim_set_schedule(kNightDimValues[index]);
+    brightness_store_save_night(kNightDimValues[index]);
+}
+
 // LV_EVENT_CLICKED handler for the settings screen's "Back" button —
 // returns to the dashboard and deletes this screen. Structurally
 // identical to history_chart.c's own back_btn_cb() (this app's standard
@@ -368,6 +420,12 @@ void settings_screen_show(void)
     add_category(s_screen, "Wind Speed", kSpeedLabels, SPEED_OPTION_COUNT, s_speed_buttons, speed_btn_cb);
     add_category(s_screen, "Screen Timeout", kScreenTimeoutLabels, SCREEN_TIMEOUT_OPTION_COUNT,
                  s_screen_timeout_buttons, screen_timeout_btn_cb);
+    add_category(s_screen, "Brightness", kBrightnessLabels, BRIGHTNESS_OPTION_COUNT, s_brightness_buttons,
+                 brightness_btn_cb);
+    // Dims to 10% at night while the idle screen shows (or all night with
+    // Screen Timeout Off) — see ui/night_dim.h.
+    add_category(s_screen, "Night Dimming", kNightDimLabels, NIGHT_DIM_OPTION_COUNT, s_night_dim_buttons,
+                 night_dim_btn_cb);
 
     // "Tile Order": a single button opening its own page (a list doesn't
     // fit the one-row-of-options shape add_category() builds).
@@ -438,6 +496,26 @@ void settings_screen_show(void)
         }
     }
     select_button(s_screen_timeout_buttons, SCREEN_TIMEOUT_OPTION_COUNT, screen_timeout_index);
+
+    brightness_level_t current_level = night_dim_get_brightness();
+    size_t brightness_index = BRIGHTNESS_OPTION_COUNT - 1;
+    for (size_t i = 0; i < BRIGHTNESS_OPTION_COUNT; i++) {
+        if (kBrightnessValues[i] == current_level) {
+            brightness_index = i;
+            break;
+        }
+    }
+    select_button(s_brightness_buttons, BRIGHTNESS_OPTION_COUNT, brightness_index);
+
+    night_dim_t current_night = night_dim_get_schedule();
+    size_t night_index = 0;
+    for (size_t i = 0; i < NIGHT_DIM_OPTION_COUNT; i++) {
+        if (kNightDimValues[i] == current_night) {
+            night_index = i;
+            break;
+        }
+    }
+    select_button(s_night_dim_buttons, NIGHT_DIM_OPTION_COUNT, night_index);
 
     lv_scr_load(s_screen);
 }

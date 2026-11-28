@@ -10,6 +10,7 @@ original units untouched).
 """
 import datetime
 import json
+import math
 import time
 from zoneinfo import ZoneInfo
 
@@ -785,12 +786,34 @@ DAILY_EXTREMES_LIMIT = 4000
 # Span the tiles' low/high line covers, in milliseconds: 24 hours.
 DAILY_EXTREMES_SPAN_MS = 24 * 3600 * 1000
 
-# _cache.py "endpoint" key and freshness window for `fetch_daily_extremes()`'s
-# cached result. Cached for the same 5 minutes as "latest telemetry" (the
-# cadence SenseCAP refreshes at), so a page view doesn't re-fetch ~3,000
-# history records every time.
-_DAILY_EXTREMES_CACHE_ENDPOINT = "daily_extremes"
-_DAILY_EXTREMES_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
+# _cache.py "endpoint" key and freshness window for `fetch_daily_summary()`'s
+# cached result (ranges plus trends). Cached for the same 5 minutes as
+# "latest telemetry" (the cadence SenseCAP refreshes at), so a page view
+# doesn't re-fetch ~3,000 history records every time. A different key from
+# the old ranges-only "daily_extremes" entry, whose cached body has a
+# different shape.
+_DAILY_SUMMARY_CACHE_ENDPOINT = "daily_summary"
+_DAILY_SUMMARY_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
+
+# The 3-hour trend shown on the Air Temperature and Barometric Pressure tiles
+# (e.g. "↗ +1.2 hPa in 3h"). Three hours is the standard barometric
+# "pressure tendency" window. Window length, in milliseconds.
+TREND_WINDOW_MS = 3 * 3600 * 1000
+
+# How far the reading used as the window's start may be from exactly
+# TREND_WINDOW_MS before the newest one, in milliseconds: 45 minutes, so a
+# few missed ~5-minute reports don't hide the trend, but a gap of hours
+# doesn't pass a 6-hour change off as a 3-hour one.
+TREND_TOLERANCE_MS = 45 * 60 * 1000
+
+# The measurements that get a trend line, mapped to the change (raw unit)
+# below which they read as steady: Air Temperature 0.5 °C (about 1 °F),
+# Barometric Pressure 70 Pa (0.7 hPa, about 0.02 inHg).
+TREND_STEADY_THRESHOLDS = {"4097": 0.5, "4101": 70.0}
+
+# Smallest gap between the feels-like and actual temperature worth showing,
+# in °F — below it the line would just repeat the tile's own value.
+FEELS_LIKE_MIN_DIFFERENCE_F = 1.0
 
 
 def extremes_from_list_payload(payload):
@@ -837,11 +860,197 @@ def extremes_from_list_payload(payload):
     return extremes
 
 
+def trend_from_points(points_ascending):
+    """The change over the last TREND_WINDOW_MS from one measurement's history.
+
+    Args:
+        points_ascending: list of (epoch_ms, value) pairs, ascending by time,
+            any number and spacing.
+
+    Returns:
+        [from_value, to_value] in the raw unit — the value of the reading
+        closest to TREND_WINDOW_MS before the newest one, and the newest
+        value — or None if no reading lies within TREND_TOLERANCE_MS of that
+        time (too little history, or a gap).
+    """
+    if not points_ascending:
+        return None
+    newest_ms, newest_value = points_ascending[-1]
+    target_ms = newest_ms - TREND_WINDOW_MS
+    best = None
+    for point_ms, value in points_ascending[:-1]:
+        distance = abs(point_ms - target_ms)
+        if distance <= TREND_TOLERANCE_MS and (best is None or distance < best[0]):
+            best = (distance, value)
+    return None if best is None else [best[1], newest_value]
+
+
+def trends_from_list_payload(payload):
+    """Each trend measurement's 3-hour change from an all-measurements list_telemetry_data response.
+
+    Args:
+        payload: the parsed JSON response, the same shape
+            `extremes_from_list_payload` takes. Anything else yields {}.
+
+    Returns:
+        dict of measurement_id -> [from_value, to_value] (raw unit), for the
+        measurements in TREND_STEADY_THRESHOLDS that had enough history
+        (see `trend_from_points`). Entries whose time doesn't parse are
+        skipped; two channels for one measurement are merged.
+    """
+    data = payload.get("data") if isinstance(payload, dict) else None
+    raw_list = data.get("list") if isinstance(data, dict) else None
+    if not isinstance(raw_list, list) or len(raw_list) < 2:
+        return {}
+    metadata, series_lists = raw_list[0], raw_list[1]
+    if not isinstance(metadata, list) or not isinstance(series_lists, list):
+        return {}
+
+    points_by_id = {}
+    for meta, series in zip(metadata, series_lists):
+        if not isinstance(meta, list) or len(meta) < 2 or not isinstance(series, list):
+            continue
+        measurement_id = str(meta[1])
+        if measurement_id not in TREND_STEADY_THRESHOLDS:
+            continue
+        for entry in series:
+            if not isinstance(entry, list) or len(entry) < 2:
+                continue
+            value, epoch_ms = as_float(entry[0]), parse_iso_to_epoch_ms(entry[1])
+            if value is not None and epoch_ms is not None:
+                points_by_id.setdefault(measurement_id, []).append((epoch_ms, value))
+
+    trends = {}
+    for measurement_id, points in points_by_id.items():
+        trend = trend_from_points(sorted(points))
+        if trend is not None:
+            trends[measurement_id] = trend
+    return trends
+
+
+def trend_direction(measurement_id, trend):
+    """Classify a trend against its measurement's steady threshold.
+
+    Args:
+        measurement_id: the trend's measurement; one without an entry in
+            TREND_STEADY_THRESHOLDS uses 0 (any change counts).
+        trend: [from_value, to_value] in the raw unit.
+
+    Returns:
+        "rising", "falling", or "steady".
+    """
+    change = trend[1] - trend[0]
+    if change == 0 or abs(change) < TREND_STEADY_THRESHOLDS.get(measurement_id, 0):
+        return "steady"
+    return "rising" if change > 0 else "falling"
+
+
+def format_trend(measurement_id, trend, unit, units):
+    """A trend's display text, e.g. "+1.2 hPa in 3h" or "−0.04 inHg in 3h".
+
+    Both ends are converted to the chosen unit before subtracting (so a
+    temperature change carries no +32 offset), with two decimals for inHg
+    and one otherwise; a typographic minus, and no sign on a change that
+    rounds to zero.
+
+    Args:
+        measurement_id: the trend's measurement ("4097" or "4101").
+        trend: [from_value, to_value] in the raw unit.
+        unit: SenseCAP's raw unit, used if the measurement has no conversion.
+        units: dict of category -> chosen unit string (see
+            `_unit_preferences.current_units()`).
+
+    Returns:
+        The formatted string.
+    """
+    from_value, _ = convert_value(measurement_id, trend[0], unit, units)
+    to_value, to_unit = convert_value(measurement_id, trend[1], unit, units)
+    decimals = 2 if to_unit == "inHg" else 1
+    number = f"{to_value - from_value:+.{decimals}f}"
+    if float(number) == 0:
+        number = f"{0:.{decimals}f}"
+    number = number.replace("-", "\u2212")
+    return f"{number} {to_unit} in 3h" if to_unit else f"{number} in 3h"
+
+
+def _heat_index_f(t, rh):
+    """The NWS heat index.
+
+    Args:
+        t: air temperature, °F.
+        rh: relative humidity, 0–100 %.
+
+    Returns:
+        The heat index, °F: NWS's simple formula, or once that reaches 80 °F
+        the Rothfusz regression with NWS's low/high-humidity adjustments.
+    """
+    simple = 0.5 * (t + 61 + (t - 68) * 1.2 + rh * 0.094)
+    if (simple + t) / 2 < 80:
+        return simple
+    hi = (-42.379 + 2.04901523 * t + 10.14333127 * rh - 0.22475541 * t * rh
+          - 0.00683783 * t * t - 0.05481717 * rh * rh + 0.00122874 * t * t * rh
+          + 0.00085282 * t * rh * rh - 0.00000199 * t * t * rh * rh)
+    if rh < 13 and 80 <= t <= 112:
+        hi -= ((13 - rh) / 4) * math.sqrt((17 - abs(t - 95)) / 17)
+    elif rh > 85 and 80 <= t <= 87:
+        hi += ((rh - 85) / 10) * ((87 - t) / 5)
+    return hi
+
+
+def feels_like_c(air_c, humidity, wind_mps):
+    """The "feels like" temperature for the Air Temperature tile.
+
+    The US National Weather Service's wind chill (at or below 50 °F, wind at
+    least 3 mph) or heat index (at or above 80 °F). Mirrors FeelsLike.swift.
+
+    Args:
+        air_c: air temperature, °C ("4097"), or None.
+        humidity: relative humidity 0–100 % ("4098"), or None (no heat index).
+        wind_mps: wind speed, m/s ("4105"), or None (no wind chill).
+
+    Returns:
+        The feels-like temperature in °C rounded to 0.1, or None when
+        neither formula applies or it's within FEELS_LIKE_MIN_DIFFERENCE_F of
+        the actual temperature.
+    """
+    if air_c is None:
+        return None
+    temp_f = air_c * 9 / 5 + 32
+    feels_f = None
+    if temp_f <= 50 and wind_mps is not None:
+        wind_mph = wind_mps * 2.236936
+        if wind_mph >= 3:
+            v = wind_mph ** 0.16
+            feels_f = 35.74 + 0.6215 * temp_f - 35.75 * v + 0.4275 * temp_f * v
+    elif temp_f >= 80 and humidity is not None:
+        feels_f = _heat_index_f(temp_f, humidity)
+    if feels_f is None or abs(feels_f - temp_f) < FEELS_LIKE_MIN_DIFFERENCE_F:
+        return None
+    return round((feels_f - 32) * 5 / 9, 1)
+
+
 def fetch_daily_extremes(config, device_eui):
-    """Each measurement's lowest/highest value over the last 24 hours, for the tiles.
+    """Each measurement's 24-hour low/high — `fetch_daily_summary`'s "extremes".
+
+    Args:
+        config: dict of settings loaded from config.ini.
+        device_eui: the SenseCAP device EUI to fetch for.
+
+    Returns:
+        dict of measurement_id (str) -> [min, max] in SenseCAP's raw unit.
+
+    Raises:
+        common.ApiError: as `fetch_daily_summary` does.
+    """
+    return fetch_daily_summary(config, device_eui)["extremes"]
+
+
+def fetch_daily_summary(config, device_eui):
+    """Each measurement's lowest/highest value over the last 24 hours, and the 3-hour trends, for the tiles.
 
     One `list_telemetry_data` request with no `measurement_id` returns every
-    measurement's history at once (see `extremes_from_list_payload`). Rain
+    measurement's history at once (see `extremes_from_list_payload` and
+    `trends_from_list_payload`). Rain
     Accumulation's range instead comes from its trailing-24h totals (the
     series its tile and chart show), which needs its own fetch with 24
     hours of lead-in; if only that second fetch fails, every other range is
@@ -855,10 +1064,12 @@ def fetch_daily_extremes(config, device_eui):
         device_eui: the SenseCAP device EUI to fetch for.
 
     Returns:
-        dict of measurement_id (str) -> [min, max] in SenseCAP's raw unit.
+        {"extremes": {measurement_id: [min, max]}, "trends":
+        {measurement_id: [from, to]}}, all in SenseCAP's raw unit.
         Measurements with no readings in the window, or in
         DAILY_EXTREMES_EXCLUDED_IDS (other than Rain's separately computed
-        range), have no entry.
+        range), have no range; only TREND_STEADY_THRESHOLDS' measurements,
+        with enough history, have a trend.
 
     Raises:
         common.ApiError: if the all-measurements request fails (non-200,
@@ -866,7 +1077,7 @@ def fetch_daily_extremes(config, device_eui):
             (`current_weather.py`), which just omits the low/high lines.
     """
     query = {"device_eui": device_eui}
-    cached = cache.read(_DAILY_EXTREMES_CACHE_ENDPOINT, query)
+    cached = cache.read(_DAILY_SUMMARY_CACHE_ENDPOINT, query)
     if cached is not None:
         _, body = cached
         return json.loads(body)
@@ -884,6 +1095,7 @@ def fetch_daily_extremes(config, device_eui):
     if str(payload.get("code")) != "0":
         raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
     extremes = extremes_from_list_payload(payload)
+    summary = {"extremes": extremes, "trends": trends_from_list_payload(payload)}
 
     try:
         history = fetch_history(
@@ -896,9 +1108,9 @@ def fetch_daily_extremes(config, device_eui):
         pass  # Rain's range is optional — the other tiles still get theirs.
 
     cache.write(
-        _DAILY_EXTREMES_CACHE_ENDPOINT, query, 200, json.dumps(extremes).encode("utf-8"), now_ms, _DAILY_EXTREMES_CACHE_MS
+        _DAILY_SUMMARY_CACHE_ENDPOINT, query, 200, json.dumps(summary).encode("utf-8"), now_ms, _DAILY_SUMMARY_CACHE_MS
     )
-    return extremes
+    return summary
 
 
 def _rain_last_24h_mm(config, device_eui, units):

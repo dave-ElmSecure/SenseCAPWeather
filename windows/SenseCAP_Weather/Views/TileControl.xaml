@@ -4,7 +4,7 @@
              xmlns:views="clr-namespace:SenseCAP_Weather.Views">
     <!-- One stat tile — icon, label, value, 24-hour low/high, and a couple of special cases (rotating compass needle for wind direction, risk badge for UV index). Mirrors render_tile() in apache/cgi-bin/current_weather.py and Views/TileView.swift. -->
     <Button x:Name="RootButton" Style="{StaticResource TileButton}" Click="RootButton_Click">
-        <Border Style="{StaticResource CardBorder}" MinHeight="186">
+        <Border Style="{StaticResource CardBorder}" MinHeight="200">
             <StackPanel HorizontalAlignment="Stretch" VerticalAlignment="Top">
                 <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource Brush.AccentSoft}" HorizontalAlignment="Left" Margin="0,0,0,10">
                     <TextBlock x:Name="IconText" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
@@ -17,6 +17,10 @@
                 <TextBlock x:Name="ValueText" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
                 <!-- "↓ low  ↑ high" for the last 24 hours, in the display unit — filled by TileControl.xaml.cs's Render(); collapsed when there's no range to show. Mirrors TileView.swift's ExtremesLine. -->
                 <TextBlock x:Name="ExtremesText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" ToolTip="Last 24 hours: low / high" />
+                <!-- 3-hour trend, e.g. "↗ +1.2 hPa in 3h" — Air Temperature and Barometric Pressure only; collapsed when there's no trend. Mirrors TileView.swift's TrendLine. -->
+                <TextBlock x:Name="TrendText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" ToolTip="Change over the last 3 hours" />
+                <!-- "Feels like …" (wind chill / heat index) — Air Temperature only, and only when one applies. -->
+                <TextBlock x:Name="FeelsLikeText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" />
                 <TextBlock x:Name="SubText" FontSize="11" Foreground="{DynamicResource Brush.TextTertiary}" Visibility="Collapsed" Margin="0,0,0,4" />
                 <views:SeverityBadge x:Name="Badge" Visibility="Collapsed" />
             </StackPanel>

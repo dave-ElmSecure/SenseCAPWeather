@@ -3,8 +3,10 @@
 // Settings → Tile Order: a full-screen page, reached from the Settings
 // screen (ui/settings_screen.h), listing the dashboard's tiles in their
 // current order — SenseCAP readings, Air Quality, and the onboard-sensor
-// tiles — each row with ▲/▼ buttons to move it one place, plus a Reset
-// button for the default order. The Indicator's counterpart to the
+// tiles — each row with an eye button to hide or show the tile and ▲/▼
+// buttons to move it one place, plus a Reset button for the default order
+// with every tile shown. A hidden tile stays listed (dimmed, with a
+// closed eye) and keeps its place. The Indicator's counterpart to the
 // iOS/macOS/Windows apps' Tile Order page; ▲/▼ buttons rather than drag
 // handles, since dragging a row on this small resistive-feel touchscreen is
 // far less reliable than tapping a button.

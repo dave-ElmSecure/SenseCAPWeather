@@ -165,6 +165,8 @@ struct TileOrderSettingsView: View {
 
     /// The saved custom order (see TileOrder.swift); "" = default order.
     @AppStorage(TileOrder.storageKey) private var tileOrderStorage = ""
+    /// The tiles switched off (see TileOrder.swift); "" = all shown.
+    @AppStorage(TileOrder.hiddenStorageKey) private var hiddenTilesStorage = ""
     /// The rows as currently arranged on this page.
     @State private var items: [TileOrderItem] = []
 
@@ -176,15 +178,19 @@ struct TileOrderSettingsView: View {
             } else {
                 Section {
                     ForEach(items) { item in
-                        Label(item.label, systemImage: item.systemImage)
+                        Toggle(isOn: shownBinding(for: item.id)) {
+                            Label(item.label, systemImage: item.systemImage)
+                        }
                     }
                     .onMove(perform: move)
                 } footer: {
-                    Text("Drag the tiles into the order you want on the dashboard.")
+                    Text("Drag the tiles into the order you want on the dashboard. Switch a tile off to hide it.")
                 }
                 Section {
-                    Button("Reset to Default Order", action: resetToDefault)
-                        .disabled(tileOrderStorage.isEmpty)
+                    Button("Reset to Default", action: resetToDefault)
+                        .disabled(tileOrderStorage.isEmpty && hiddenTilesStorage.isEmpty)
+                } footer: {
+                    Text("Restores the default order and shows every tile.")
                 }
             }
         }
@@ -207,8 +213,25 @@ struct TileOrderSettingsView: View {
         tileOrderStorage = TileOrder.encode(saved)
     }
 
-    /// Clears the custom order and puts the rows back in the default order.
+    /// A binding for one row's switch: on = the tile is shown. Writing it
+    /// saves the hidden list at once, so the dashboard updates as you go.
+    ///
+    /// - Parameter id: The row's tile ID.
+    /// - Returns: The binding.
+    private func shownBinding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { !TileOrder.decode(hiddenTilesStorage).contains(id) },
+            set: { shown in
+                let updated = TileOrder.settingHidden(id, hidden: !shown, in: TileOrder.decode(hiddenTilesStorage))
+                hiddenTilesStorage = TileOrder.encode(updated)
+            }
+        )
+    }
+
+    /// Clears the custom order and the hidden list, putting the rows back in
+    /// the default order with every tile shown.
     private func resetToDefault() {
+        hiddenTilesStorage = ""
         tileOrderStorage = ""
         let defaultOrder = TileOrder.ordered(items.map(\.id), saved: [])
         items.sort { defaultOrder.firstIndex(of: $0.id)! < defaultOrder.firstIndex(of: $1.id)! }

@@ -15,6 +15,7 @@ Query params:
 import html
 import os
 import sys
+import time
 
 # Make sibling modules (the `_common`/`_device_position`/`_weather_readings`
 # helpers, etc.) importable regardless of the CGI process's working
@@ -22,8 +23,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
 from _device_position import get_device_name
+from _station_status import fetch_station_status, station_warnings, warning_message
 from _unit_preferences import current_units
-from _weather_readings import fetch_current_readings, format_time, latest_time
+from _weather_readings import fetch_current_readings, format_time, latest_time, parse_iso_to_epoch_ms
 
 # HTML skeleton for the whole page. `{page_title}` fills both the <title>
 # and the <h1>; `{body}` fills the page's main content (either the readings
@@ -42,6 +44,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   th, td {{ text-align: left; padding: 0.4em 0.6em; border-bottom: 1px solid #ddd; }}
   th {{ font-weight: 600; color: #444; width: 55%; }}
   .error {{ color: #b00020; }}
+  .warning {{ color: #9a5200; font-size: 0.9em; }}
 </style>
 </head>
 <body>
@@ -52,7 +55,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 """
 
 
-def render_page(readings, tz_name="UTC", error=None, device_name=None):
+def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=None, now_ms=None):
     """Render the full HTML page for one set of (or a failed) reading fetch.
 
     Args:
@@ -66,6 +69,10 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None):
         device_name: the station's SenseCAP display name to append to the
             page title as " - <device_name>", or None to omit the suffix
             (e.g. when SenseCAP has no name on file, or the lookup failed).
+        warnings: station warnings from `_station_status.station_warnings`,
+            shown one per line under the "As of" line; None/[] for none.
+        now_ms: the current epoch ms, for the warnings' "… ago"; defaults
+            to now.
 
     Returns:
         A complete HTML document as a string, ready to hand to
@@ -80,6 +87,11 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None):
         latest = latest_time(readings)
         if latest:
             parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
+        if warnings:
+            now_ms = round(time.time() * 1000) if now_ms is None else now_ms
+            since_text = format_time(latest, tz_name)
+            for w in warnings:
+                parts.append(f'<p class="warning">&#9888; {html.escape(warning_message(w, now_ms, since_text))}</p>')
         parts.append("<table>")
         for r in readings:
             label = html.escape(r["label"])
@@ -121,13 +133,23 @@ def main():
         readings, error, status = fetch_current_readings(config, device_eui, current_units())
 
         device_name = None
+        warnings = None
         if not error:
             try:
                 device_name = get_device_name(device_eui, config)
             except Exception:
                 device_name = None  # title just omits the " - <name>" suffix
+            try:
+                station_status = fetch_station_status(device_eui, config)
+            except Exception:
+                station_status = None  # staleness is still checked from the readings alone
+            warnings = station_warnings(
+                parse_iso_to_epoch_ms(latest_time(readings)), station_status, round(time.time() * 1000)
+            )
 
-        common.respond_html(status, render_page(readings, tz_name, error=error, device_name=device_name))
+        common.respond_html(
+            status, render_page(readings, tz_name, error=error, device_name=device_name, warnings=warnings)
+        )
     except common.ApiError as exc:
         # A known, well-formed failure — render an error page rather than
         # raw JSON, matching this endpoint's HTML-only contract.

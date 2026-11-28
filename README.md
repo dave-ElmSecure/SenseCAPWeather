@@ -17,7 +17,7 @@ Each platform target above talks to SenseCAP directly (and, where it renders a f
 
 ## Daemons
 
-Separately from the user-facing platforms above, [`daemons/`](daemons/README.md) holds Ubuntu 26 Server background services with no UI: a poller that writes SenseCAP's latest reading to a well-known file, and publisher daemons that forward it to third-party weather aggregators — [Weather Underground](daemons/publishers/weather_underground/README.md) and [CWOP](daemons/publishers/cwop/README.md).
+Separately from the user-facing platforms above, [`daemons/`](daemons/README.md) holds Ubuntu 26 Server background services with no UI: a poller that writes SenseCAP's latest reading to a well-known file, and publisher daemons that forward it to third-party weather aggregators — [Weather Underground](daemons/publishers/weather_underground/README.md), [CWOP](daemons/publishers/cwop/README.md), [PWSWeather](daemons/publishers/pwsweather/README.md), and [Windy](daemons/publishers/windy/README.md).
 
 ## Requirements
 

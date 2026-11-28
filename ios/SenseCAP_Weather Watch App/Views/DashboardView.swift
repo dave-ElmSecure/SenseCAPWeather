@@ -15,6 +15,12 @@ struct DashboardView: View {
     /// (raw units) — fetched alongside `readings`; a failed fetch keeps the
     /// previous values rather than blanking them.
     @State private var dailyExtremes: [String: ValueRange] = [:]
+    /// Air Temperature's and Barometric Pressure's 3-hour trends (raw
+    /// units), from the same fetch as `dailyExtremes` and kept the same way.
+    @State private var dailyTrends: [String: ValueTrend] = [:]
+    /// The station's SenseCAP health (online, battery), or nil until that
+    /// fetch first succeeds — feeds the warning lines.
+    @State private var stationStatus: StationStatus?
     /// The Air Quality row's 24-hour AQI low/high, or nil if unavailable.
     @State private var airQualityExtremes: ValueRange?
     /// Whether a refresh is currently in flight.
@@ -57,6 +63,23 @@ struct DashboardView: View {
                         .foregroundStyle(.tertiary)
                 }
 
+                // Re-evaluated every minute, so the "no new readings"
+                // warning appears on time even between refreshes.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let warnings = StationHealth.warnings(
+                        latestReading: readings.map(\.time).max(), status: stationStatus, now: context.date)
+                    if !warnings.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                                Label(StationHealth.message(for: warning, now: context.date),
+                                      systemImage: warning.systemImage)
+                            }
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                    }
+                }
+
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
@@ -69,7 +92,9 @@ struct DashboardView: View {
                 }
 
                 ForEach(readings) { reading in
-                    ReadingRowView(reading: reading, extremes: dailyExtremes[reading.measurementID])
+                    ReadingRowView(reading: reading, extremes: dailyExtremes[reading.measurementID],
+                                   trend: dailyTrends[reading.measurementID],
+                                   feelsLikeC: reading.measurementID == "4097" ? feelsLikeC : nil)
                 }
 
                 if let airQualityReading {
@@ -98,8 +123,9 @@ struct DashboardView: View {
     private func refreshAll() async {
         async let weather: () = refreshReadings()
         async let extremes: () = refreshDailyExtremes()
+        async let status: () = refreshStationStatus()
         async let air: () = refreshAirQuality()
-        _ = await (weather, extremes, air)
+        _ = await (weather, extremes, status, air)
     }
 
     /// See ios/'s DashboardView.refreshAllDetached() doc comment — the same
@@ -130,10 +156,32 @@ struct DashboardView: View {
     private func refreshDailyExtremes() async {
         guard let client else { return }
         do {
-            dailyExtremes = try await client.fetchDailyExtremes()
+            let summary = try await client.fetchDailySummary()
+            dailyExtremes = summary.extremes
+            dailyTrends = summary.trends
         } catch {
             // Cancelled or failed — leave the previous values in place.
         }
+    }
+
+    /// Fetches the station's SenseCAP health for the warning lines. Never
+    /// surfaces an error of its own: on failure the previous status is kept
+    /// (the readings-based "no new readings" warning still works without it).
+    private func refreshStationStatus() async {
+        guard let client else { return }
+        do {
+            stationStatus = try await client.fetchStationStatus()
+        } catch {
+            // Cancelled or failed — leave the previous status in place.
+        }
+    }
+
+    /// The Air Temperature row's feels-like temperature (°C), from the latest
+    /// temperature, humidity, and wind readings — see FeelsLike.swift.
+    private var feelsLikeC: Double? {
+        func value(_ id: String) -> Double? { readings.first { $0.measurementID == id }?.value }
+        guard let air = value("4097") else { return nil }
+        return FeelsLike.temperatureC(airC: air, humidity: value("4098"), windMetersPerSecond: value("4105"))
     }
 
     /// Never surfaces an error to the UI — mirrors ios/'s

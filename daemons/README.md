@@ -6,7 +6,11 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 
 - [`poller/`](poller/README.md) — polls the SenseCAP portal on a schedule and writes the latest telemetry to `/var/tmp/SenseCAP.data` for other daemons on the host to read. Implemented.
 - [`publishers/weather_underground/`](publishers/weather_underground/README.md) — watches `/var/tmp/SenseCAP.data` and publishes new readings to [Weather Underground](https://www.wunderground.com/) via the PWS Upload Protocol, rather than polling SenseCAP directly. Implemented.
-- [`publishers/cwop/`](publishers/cwop/README.md) — also watches `/var/tmp/SenseCAP.data`, and publishes new readings to the [Citizen Weather Observer Program](http://www.wxqa.com/) over APRS-IS instead of HTTP. Implemented. Further weather-aggregator pusher daemons (if any) would live alongside it under `publishers/`.
+- [`publishers/cwop/`](publishers/cwop/README.md) — also watches `/var/tmp/SenseCAP.data`, and publishes new readings to the [Citizen Weather Observer Program](http://www.wxqa.com/) over APRS-IS instead of HTTP. Implemented.
+- [`publishers/pwsweather/`](publishers/pwsweather/README.md) — publishes new readings to [PWSWeather](https://www.pwsweather.com), which accepts the same upload format as Weather Underground; a copy of the WU publisher with PWSWeather's endpoint, credentials, and response rules. Implemented, not yet tested against a live station.
+- [`publishers/windy/`](publishers/windy/README.md) — publishes new readings to [Windy](https://www.windy.com) via the Windy Stations API v2, in its native metric fields, keeping to Windy's one-upload-per-5-minutes limit. Implemented, not yet tested against a live station.
+
+Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
 
 ## Shared code
 
@@ -14,16 +18,18 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 
 ## Unit tests
 
-Each of `include/`, `poller/`, `publishers/weather_underground/`, and
-`publishers/cwop/` has its own `tests/` directory (stdlib `unittest`, no
+Each of `include/`, `poller/`, and the four `publishers/*/` directories
+has its own `tests/` directory (stdlib `unittest`, no
 third-party test packages), importing that component's `src/` the same way
 the daemon itself does. Network calls are stubbed via
 `unittest.mock.patch`/`mock.patch.object`, and file-based state (data files,
 status files, log files) is exercised against `tempfile.TemporaryDirectory()`
-rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all four suites:
+rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all six suites:
 ```
 python3 -m unittest discover -s daemons/include/tests -v
 python3 -m unittest discover -s daemons/poller/tests -v
 python3 -m unittest discover -s daemons/publishers/weather_underground/tests -v
 python3 -m unittest discover -s daemons/publishers/cwop/tests -v
+python3 -m unittest discover -s daemons/publishers/pwsweather/tests -v
+python3 -m unittest discover -s daemons/publishers/windy/tests -v
 ```

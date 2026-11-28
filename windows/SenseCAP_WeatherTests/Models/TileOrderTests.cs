@@ -43,4 +43,13 @@ public class TileOrderTests
             new List<string> { "4105", "4097", "air_quality" },
             TileOrder.Saving(new List<string> { "4105", "4097" }, new List<string> { "4097", "air_quality", "4105" }));
     }
+
+    /// <summary>Hiding adds a tile once; showing removes it.</summary>
+    [TestMethod]
+    public void SettingHidden()
+    {
+        CollectionAssert.AreEqual(new List<string> { "4105", "4097" }, TileOrder.SettingHidden("4097", true, ["4105"]));
+        CollectionAssert.AreEqual(new List<string> { "4097" }, TileOrder.SettingHidden("4097", true, ["4097"]));
+        CollectionAssert.AreEqual(new List<string> { "4105" }, TileOrder.SettingHidden("4097", false, ["4097", "4105"]));
+    }
 }

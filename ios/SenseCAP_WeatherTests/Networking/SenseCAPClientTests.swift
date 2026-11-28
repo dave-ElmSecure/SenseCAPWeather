@@ -294,4 +294,20 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertNil(ValueRange(of: [Double]()))
         XCTAssertEqual(ValueRange(of: [3.0, -1.5, 7.25]), ValueRange(min: -1.5, max: 7.25))
     }
+
+    /// `parseDailySummary(from:)` gives Air Temperature and Barometric
+    /// Pressure a 3-hour trend from the same all-measurements response.
+    func testParseDailySummaryComputesTrends() throws {
+        let json = """
+        {"code":"0","data":{"list":[
+          [[1,"4097"],[1,"4101"],[1,"4098"]],
+          [[[18.0,"2026-01-01T09:00:00.000Z"],[19.0,"2026-01-01T10:30:00.000Z"],[21.5,"2026-01-01T12:00:00.000Z"]],
+           [[101500,"2026-01-01T12:00:00.000Z"]],
+           [[50,"2026-01-01T09:00:00.000Z"],[60,"2026-01-01T12:00:00.000Z"]]]
+        ]}}
+        """
+        let summary = try SenseCAPClient.parseDailySummary(from: Data(json.utf8))
+        XCTAssertEqual(summary.trends, ["4097": ValueTrend(from: 18.0, to: 21.5)])
+        XCTAssertEqual(summary.extremes["4098"], ValueRange(min: 50, max: 60))
+    }
 }

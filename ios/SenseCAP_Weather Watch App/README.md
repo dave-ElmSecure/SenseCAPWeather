@@ -236,13 +236,19 @@ chrome:
   the Rain Accumulation row's rolling 24-hour total the same way `ios`/
   `macos` do (see [`ios/README.md`](../README.md)'s "Rain Accumulation
   tile" for the full reasoning behind the rolling total itself), and
-  `SenseCAPClient.fetchDailyExtremes()` plus
+  `SenseCAPClient.fetchDailySummary()` plus
   `AirQualityClient.fetchLast24hAQIRange()`, which give every row the same
   "↓ low ↑ high" last-24-hours line as `ios/`'s tiles (none for Wind
   Direction, whose compass-bearing min/max is meaningless; Rain (Last 24h)
-  uses the min/max of its trailing 24-hour totals). Two to three small GETs
-  per refresh — not the "whole chart nobody can read closely" cost this
-  bullet is actually about.
+  uses the min/max of its trailing 24-hour totals). The same
+  `fetchDailySummary()` response also gives the Air Temperature and
+  Barometric Pressure rows their 3-hour trend line ("↗ +1.2 hPa in 3h",
+  `Models/Trend.swift`), and the Air Temperature row adds a "Feels like"
+  line when wind chill or heat index applies (`Models/FeelsLike.swift`),
+  both copied from `ios/`. Two to three small GETs per refresh, plus the
+  one `view_device_running_status` POST described under "Station warnings"
+  below — not the "whole chart nobody can read closely" cost this bullet
+  is actually about.
 - **No NWS forecast screen.** `ios/`'s `ForecastView` (hourly/daily grids)
   is a second pager page reached by swiping; this app has one screen, no
   pager. A future iteration could add it as a second watch page if it turns
@@ -262,6 +268,17 @@ tap-for-history-chart" above for how this app computes it without a
 public `fetchHistory()`) — is unchanged from `ios/`; see
 [`ios/README.md`](../README.md) for the full story. This file only
 covers pairing and what's missing.
+
+## Station warnings
+
+The same warnings as `ios/`'s orange dashboard banner (no new readings,
+offline, battery low — `Models/StationStatus.swift`, copied from `ios/`)
+appear above the rows, re-checked every minute. The online/battery/report
+interval values come from `SenseCAPClient.fetchStationStatus()`, whose
+POST is tested through its extracted `parseStationStatus(from:)` for the
+same watchOS Simulator `URLProtocol` reason as `fetchDeviceInfo()` (see
+"Unit tests" below). There's no Tile Order page here, so there's no tile
+hiding either: the watch shows every row.
 
 ## Setup
 

@@ -158,7 +158,16 @@ Same Settings → **Tile Order** page and `Models/TileOrder.swift` as iOS —
 see [`ios/README.md`](../ios/README.md)'s "Tile order" section. Rows are
 dragged with the mouse (macOS `List` supports `.onMove` drags without edit
 mode, so the iOS-only `.environment(\.editMode, ...)` line is left out).
-The saved order is this Mac's own, separate from the iPhone's.
+Each row's show/hide switch and the hidden-tile list work as on iOS.
+The saved order and hidden tiles are this Mac's own, separate from the
+iPhone's.
+
+## Trends, feels-like, and station warnings
+
+Same as iOS: `Models/Trend.swift`, `Models/FeelsLike.swift`, and
+`Models/StationStatus.swift` are identical copies, and so are the tile lines
+and the orange warning banner. See [`ios/README.md`](../ios/README.md)'s
+"Trends and feels-like" and "Station warnings" sections.
 
 ## Display theme
 

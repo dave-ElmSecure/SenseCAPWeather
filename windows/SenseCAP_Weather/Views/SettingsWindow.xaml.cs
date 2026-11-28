@@ -86,13 +86,32 @@ public partial class SettingsWindow : Window
         AppSettings.Instance.SpeedUnit = UnitExtensions.SpeedUnitsSortedByLabel[SpeedCombo.SelectedIndex];
     }
 
-    /// <summary>Enables Move Up/Down for the selected row's position, and Reset only when a custom order is saved.</summary>
+    /// <summary>Enables Move Up/Down for the selected row's position, labels Hide/Show for the selected row's state, and enables Reset only when a custom order or hidden tile is saved.</summary>
     private void UpdateTileOrderButtons()
     {
         var index = TileOrderList.SelectedIndex;
         MoveUpButton.IsEnabled = index > 0;
         MoveDownButton.IsEnabled = index >= 0 && index < _tileOrderItems.Count - 1;
-        ResetOrderButton.IsEnabled = AppSettings.Instance.TileOrderStorage.Length > 0;
+        HideTileButton.IsEnabled = index >= 0;
+        HideTileButton.Content = index >= 0 && _tileOrderItems[index].Hidden ? "Show" : "Hide";
+        ResetOrderButton.IsEnabled = AppSettings.Instance.TileOrderStorage.Length > 0
+            || AppSettings.Instance.HiddenTilesStorage.Length > 0;
+    }
+
+    /// <summary>Hides the selected tile, or shows it again if it's hidden, saving at once (see <see cref="TileOrder.SettingHidden"/>) and keeping the row selected.</summary>
+    private void HideTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var index = TileOrderList.SelectedIndex;
+        if (index < 0)
+        {
+            return;
+        }
+        var item = _tileOrderItems[index] with { Hidden = !_tileOrderItems[index].Hidden };
+        _tileOrderItems[index] = item;
+        TileOrderList.SelectedIndex = index;
+        var hidden = TileOrder.SettingHidden(item.ID, item.Hidden, TileOrder.Decode(AppSettings.Instance.HiddenTilesStorage));
+        AppSettings.Instance.HiddenTilesStorage = TileOrder.Encode(hidden);
+        UpdateTileOrderButtons();
     }
 
     private void TileOrderList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateTileOrderButtons();
@@ -118,12 +137,13 @@ public partial class SettingsWindow : Window
         UpdateTileOrderButtons();
     }
 
-    /// <summary>Clears the custom order and puts the rows back in the default order.</summary>
+    /// <summary>Clears the custom order and the hidden list, putting the rows back in the default order with every tile shown.</summary>
     private void ResetOrderButton_Click(object sender, RoutedEventArgs e)
     {
         AppSettings.Instance.TileOrderStorage = "";
+        AppSettings.Instance.HiddenTilesStorage = "";
         var defaultOrder = TileOrder.Ordered(_tileOrderItems.Select(item => item.ID), new List<string>());
-        var sorted = _tileOrderItems.OrderBy(item => defaultOrder.IndexOf(item.ID)).ToList();
+        var sorted = _tileOrderItems.OrderBy(item => defaultOrder.IndexOf(item.ID)).Select(item => item with { Hidden = false }).ToList();
         _tileOrderItems.Clear();
         foreach (var item in sorted)
         {

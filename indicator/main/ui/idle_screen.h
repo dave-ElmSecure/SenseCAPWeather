@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include "../storage/screen_timeout_store.h"
 
 // Full-screen "inactivity" display — after a user-configurable timeout
@@ -73,3 +74,9 @@ void idle_screen_set_timeout(screen_timeout_t timeout);
 // run this boot, returns this file's own static default, SCREEN_TIMEOUT_10S
 // — no caller in this app currently needs the value before that point.
 screen_timeout_t idle_screen_get_timeout(void);
+
+// Whether the idle screen is showing right now — read by ui/night_dim.c,
+// which dims the backlight at night only while idle.
+// Takes no arguments. LVGL task (or display_lvgl_lock() held).
+// Returns: true while the idle screen is the active screen.
+bool idle_screen_is_idle(void);
