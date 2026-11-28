@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include <time.h>
+#include <limits.h>
 #include "tile.h"
 #include "history_chart.h"
 #include "settings_screen.h"
@@ -9,6 +10,7 @@
 #include "../format/unit_preferences.h"
 #include "../format/local_time.h"
 #include "../sensor/onboard_sensor.h"
+#include "../storage/tile_order_store.h"
 
 // 3x3 grid of tiles per screen, swipe left/right (LV_DIR_HOR, same as the
 // old one-tile-per-page layout) between pages of 9. Requested directly:
@@ -275,12 +277,72 @@ static void place_in_grid(lv_obj_t *card, int slot)
     lv_obj_set_grid_cell(card, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
 }
 
+// Which kind of tile one tile_entry_t describes — decides which
+// tile_create*() function builds it and where its data comes from.
+typedef enum {
+    // A SenseCAP reading; tile_entry_t.index is into s_cached_readings.
+    TILE_KIND_READING = 0,
+    // The Air Quality tile (s_cached_air_quality); index unused.
+    TILE_KIND_AIR_QUALITY = 1,
+    // An onboard-sensor tile; index is its onboard_sensor_kind_t.
+    TILE_KIND_ONBOARD = 2,
+} tile_kind_t;
+
+// One tile to place on the dashboard, with everything rebuild_tiles()
+// needs to sort it into display order before creating it.
+typedef struct {
+    // What builds this tile — see tile_kind_t.
+    tile_kind_t kind;
+    // Index into this kind's data (see tile_kind_t's per-value notes).
+    size_t index;
+    // The tile's ID (measurement_id, TILE_AIR_QUALITY_ID, or an onboard
+    // "indoor_..." sentinel); points at storage that outlives the sort.
+    const char *id;
+    // Its position in the user's saved order (storage/tile_order_store.h),
+    // or INT_MAX when it isn't in it — saved tiles sort first.
+    int saved_rank;
+    // Its place in the default order within its kind: the measurement's
+    // priority (measurement_priority_rank(), INT_MAX if unknown) for a
+    // reading, 0 for Air Quality, the onboard_sensor_kind_t for an onboard
+    // tile. The kind itself orders the groups: readings, then Air Quality,
+    // then the onboard tiles — the order before tile ordering existed.
+    int default_rank;
+} tile_entry_t;
+
+// Most tiles one rebuild can place: every cached reading, Air Quality, and
+// the four onboard tiles. Same value as MAX_TILE_CARDS.
+#define MAX_TILE_ENTRIES (MAX_CACHED_READINGS + 1 + 4)
+
+// Whether tile `a` belongs before tile `b` on the dashboard: by saved
+// position, then kind, then default rank within the kind, then ID.
+// a, b: the two entries to compare; must not be NULL.
+// Returns: true if `a` sorts strictly before `b`.
+static bool tile_entry_before(const tile_entry_t *a, const tile_entry_t *b)
+{
+    if (a->saved_rank != b->saved_rank) return a->saved_rank < b->saved_rank;
+    if (a->kind != b->kind) return a->kind < b->kind;
+    if (a->default_rank != b->default_rank) return a->default_rank < b->default_rank;
+    return strcmp(a->id, b->id) < 0;
+}
+
+// Fills in an entry's saved_rank from the user's saved tile order.
+// entry: the entry to update, whose `id` is already set; must not be NULL.
+// Returns: nothing (void).
+static void set_saved_rank(tile_entry_t *entry)
+{
+    int saved = tile_order_saved_index(entry->id);
+    entry->saved_rank = saved < 0 ? INT_MAX : saved;
+}
+
 // Rebuilds every page of s_tileview from s_cached_readings/
 // s_cached_reading_count/s_cached_air_quality/s_cached_has_air_quality —
 // the shared implementation behind both dashboard_tileview_update()
 // (after refreshing the cache with new data) and
 // dashboard_tileview_refresh_display() (reusing whatever's already
-// cached, e.g. after a unit-preference change).
+// cached, e.g. after a unit-preference or tile-order change). Tiles are
+// placed in the user's saved order (storage/tile_order_store.h), then the
+// default order: readings by measurement_priority_rank(), Air Quality,
+// then the four onboard-sensor tiles.
 // Takes no arguments (reads this file's own cache statics).
 // Returns: nothing (void). Same threading requirement as
 // dashboard_tileview_update() (LVGL task, or display_lvgl_lock() held).
@@ -289,75 +351,16 @@ static void rebuild_tiles(void)
     lv_obj_clean(s_tileview);
     s_tile_card_count = 0; // the cards it listed were just deleted
 
-    // Sort indices by tile display order (measurement_priority_rank) —
-    // insertion sort is plenty for the handful of channels a real device
-    // reports, and avoids depending on qsort_r (not consistently
-    // available across newlib configs) for a context-carrying comparator.
-    // order[]: holds, after the sort below, the indices into
-    // s_cached_readings in tile display order — order[0] is the index of
-    // the highest-priority reading.
-    size_t order[MAX_CACHED_READINGS];
-    size_t count = s_cached_reading_count;
-    for (size_t i = 0; i < count; i++) {
-        order[i] = i;
-    }
-    for (size_t i = 1; i < count; i++) {
-        size_t key = order[i];
-        int key_rank = measurement_priority_rank(s_cached_readings[key].measurement_id);
-        size_t j = i;
-        while (j > 0 && measurement_priority_rank(s_cached_readings[order[j - 1]].measurement_id) > key_rank) {
-            order[j] = order[j - 1];
-            j--;
-        }
-        order[j] = key;
-    }
-
-    // A new page is created every TILES_PER_PAGE-th tile (including the
-    // very first) — `page`/`column` persist across loop iterations (and
-    // across the readings-vs-air-quality boundary below) so a page never
-    // starts back at column 0 partway through.
-    lv_obj_t *page = NULL;
-    int column = 0;
-    int slot_in_page = 0;
-
-    for (size_t i = 0; i < count; i++) {
-        if (slot_in_page == 0) {
-            page = create_grid_page(s_tileview, column++);
-        }
-        lv_obj_t *card = tile_create(page, &s_cached_readings[order[i]]);
-        lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
-        track_tile_card(card);
-        place_in_grid(card, slot_in_page);
-        slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
-    }
-
-    if (s_cached_has_air_quality) {
-        if (slot_in_page == 0) {
-            page = create_grid_page(s_tileview, column++);
-        }
-        lv_obj_t *card = tile_create_air_quality(page, &s_cached_air_quality);
-        lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
-        track_tile_card(card);
-        place_in_grid(card, slot_in_page);
-        slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
-    }
-
-    // Onboard-sensor tiles (see sensor/onboard_sensor.h) — appended
-    // last, always shown regardless of what SenseCAP reports or whether
-    // a position is on file (unlike every tile above, these don't come
-    // from a fetch at all, so there's no "has this reading" gate to
-    // check). Given the same tile_card_click_cb as every other tile —
-    // tapping one opens its history chart, backed by
-    // sensor/onboard_sensor_history.h's local rolling 24h history rather
-    // than net/history_cache.h's network-fetched one (see
-    // ui/history_chart.c's own onboard-sentinel routing). Seeded here
-    // with whatever sensor/onboard_sensor.h has received so far
-    // (possibly nothing — tile_create_onboard_sensor() shows its own "no
-    // data yet" placeholder in that case); onboard_sensor_refresh_cb()
-    // keeps them current afterward on its own independent timer.
+    // Onboard-sensor readings (see sensor/onboard_sensor.h) — always shown
+    // regardless of what SenseCAP reports or whether a position is on
+    // file, since they don't come from a fetch at all. Seeded with
+    // whatever's been received so far (possibly nothing —
+    // tile_create_onboard_sensor() shows its own "no data yet" placeholder
+    // then); onboard_sensor_refresh_cb() keeps them current afterward. Each
+    // opens a history chart backed by sensor/onboard_sensor_history.h's
+    // local rolling 24h history (see ui/history_chart.c).
     onboard_sensor_data_t onboard_data;
     onboard_sensor_get(&onboard_data);
-
     const onboard_sensor_kind_t onboard_kinds[4] = {
         ONBOARD_SENSOR_CO2,
         ONBOARD_SENSOR_TVOC,
@@ -376,15 +379,78 @@ static void rebuild_tiles(void)
         onboard_data.temp_valid,
         onboard_data.humidity_valid,
     };
+
+    // Every tile to place, then sorted into display order: the user's
+    // saved order (Settings → Tile Order) first, then the default order.
+    // Insertion sort is plenty for this handful of tiles, and avoids
+    // depending on qsort_r (not consistently available across newlib
+    // configs).
+    tile_entry_t entries[MAX_TILE_ENTRIES];
+    size_t count = 0;
+    for (size_t i = 0; i < s_cached_reading_count; i++) {
+        tile_entry_t *entry = &entries[count++];
+        entry->kind = TILE_KIND_READING;
+        entry->index = i;
+        entry->id = s_cached_readings[i].measurement_id;
+        entry->default_rank = measurement_priority_rank(entry->id);
+        set_saved_rank(entry);
+    }
+    if (s_cached_has_air_quality) {
+        tile_entry_t *entry = &entries[count++];
+        entry->kind = TILE_KIND_AIR_QUALITY;
+        entry->index = 0;
+        entry->id = TILE_AIR_QUALITY_ID;
+        entry->default_rank = 0;
+        set_saved_rank(entry);
+    }
     for (int i = 0; i < 4; i++) {
+        tile_entry_t *entry = &entries[count++];
+        entry->kind = TILE_KIND_ONBOARD;
+        entry->index = (size_t)i;
+        entry->id = tile_onboard_sensor_id(onboard_kinds[i]);
+        entry->default_rank = i;
+        set_saved_rank(entry);
+    }
+    for (size_t i = 1; i < count; i++) {
+        tile_entry_t key = entries[i];
+        size_t j = i;
+        while (j > 0 && tile_entry_before(&key, &entries[j - 1])) {
+            entries[j] = entries[j - 1];
+            j--;
+        }
+        entries[j] = key;
+    }
+
+    // A new page is created every TILES_PER_PAGE-th tile (including the
+    // very first) — `page`/`column` persist across iterations so a page
+    // never starts back at column 0 partway through.
+    lv_obj_t *page = NULL;
+    int column = 0;
+    int slot_in_page = 0;
+    for (size_t i = 0; i < count; i++) {
         if (slot_in_page == 0) {
             page = create_grid_page(s_tileview, column++);
         }
-        lv_obj_t *card = tile_create_onboard_sensor(page, onboard_kinds[i], onboard_values[i], onboard_valid[i]);
+        const tile_entry_t *entry = &entries[i];
+        lv_obj_t *card;
+        switch (entry->kind) {
+        case TILE_KIND_READING:
+            card = tile_create(page, &s_cached_readings[entry->index]);
+            break;
+        case TILE_KIND_AIR_QUALITY:
+            card = tile_create_air_quality(page, &s_cached_air_quality);
+            break;
+        case TILE_KIND_ONBOARD:
+        default: {
+            size_t k = entry->index;
+            card = tile_create_onboard_sensor(page, onboard_kinds[k], onboard_values[k], onboard_valid[k]);
+            s_onboard_tiles[onboard_kinds[k]] = card;
+            break;
+        }
+        }
         lv_obj_add_event_cb(card, tile_card_click_cb, LV_EVENT_CLICKED, NULL);
-        track_tile_card(card);
         place_in_grid(card, slot_in_page);
-        s_onboard_tiles[onboard_kinds[i]] = card;
+        track_tile_card(card);
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
     }
 }
@@ -460,6 +526,27 @@ void dashboard_tileview_update(const sensecap_reading_t *readings, size_t readin
     }
 
     rebuild_tiles();
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+size_t dashboard_tileview_tile_count(void)
+{
+    return s_tile_card_count;
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+const char *dashboard_tileview_tile_id(size_t index)
+{
+    return index < s_tile_card_count ? tile_measurement_id(s_tile_cards[index]) : NULL;
+}
+
+// See dashboard_tileview.h for this function's full argument/return-value
+// contract.
+const char *dashboard_tileview_tile_title(size_t index)
+{
+    return index < s_tile_card_count ? tile_title(s_tile_cards[index]) : NULL;
 }
 
 // See dashboard_tileview.h for this function's full argument/return-value

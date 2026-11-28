@@ -419,6 +419,19 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 }
 
 // See tile.h for this function's full argument/return-value contract.
+const char *tile_title(lv_obj_t *tile)
+{
+    tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
+    return lv_label_get_text(data->label_title);
+}
+
+// See tile.h for this function's full argument/return-value contract.
+const char *tile_onboard_sensor_id(onboard_sensor_kind_t kind)
+{
+    return ONBOARD_SENSOR_IDS[kind];
+}
+
+// See tile.h for this function's full argument/return-value contract.
 const char *tile_measurement_id(lv_obj_t *tile)
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);

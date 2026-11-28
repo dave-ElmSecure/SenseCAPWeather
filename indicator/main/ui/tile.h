@@ -142,6 +142,30 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 // internal state; valid only until the tile itself is deleted.
 const char *tile_measurement_id(lv_obj_t *tile);
 
+// Returns the title text shown on a tile — its icon glyph, two spaces,
+// and its name (e.g. LV_SYMBOL_UP "  Air Temperature"), exactly as drawn.
+// Used by Settings → Tile Order (ui/tile_order_screen.h) for its rows.
+// tile: a card returned by one of the tile_create*() functions; must not
+// be NULL. Must be called from the LVGL task (or with display_lvgl_lock()
+// held).
+// Returns: a NUL-terminated string owned by the tile's title label —
+// valid only until that tile is deleted or its title changes, so callers
+// that keep it must copy it.
+const char *tile_title(lv_obj_t *tile);
+
+// Returns the tile ID an onboard-sensor tile of `kind` will have (one of
+// the "indoor_..." sentinels — see tile_measurement_id()), before any such
+// tile is created — used by ui/dashboard_tileview.c to work out the tile
+// order ahead of creating the tiles.
+// kind: any onboard_sensor_kind_t value.
+// Returns: a non-NULL, NUL-terminated static string constant.
+const char *tile_onboard_sensor_id(onboard_sensor_kind_t kind);
+
+// The Air Quality tile's ID — the "air_quality" sentinel
+// tile_measurement_id() returns for it. Fixed; matches TileOrder's
+// airQualityTileID on iOS/macOS/Windows.
+#define TILE_AIR_QUALITY_ID "air_quality"
+
 // Re-reads this tile's 24-hour low/high from the right history source
 // (sensor/onboard_sensor_history.h for an onboard tile, otherwise
 // net/history_cache.h — the same data its chart plots) and redraws the

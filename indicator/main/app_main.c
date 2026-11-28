@@ -75,6 +75,7 @@
 #include "storage/unit_preferences_store.h"
 #include "storage/theme_store.h"
 #include "storage/screen_timeout_store.h"
+#include "storage/tile_order_store.h"
 #include "format/unit_preferences.h"
 #include "format/local_time.h"
 #include "format/rain_accumulation.h"
@@ -774,6 +775,7 @@ void app_main(void)
     unit_preferences_init(); // loads saved (or default) display units — see ui/settings_screen.h
     ESP_ERROR_CHECK(theme_store_init());
     ESP_ERROR_CHECK(screen_timeout_store_init());
+    ESP_ERROR_CHECK(tile_order_store_init()); // saved dashboard tile order — see ui/tile_order_screen.h
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it
