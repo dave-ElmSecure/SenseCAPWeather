@@ -13,7 +13,7 @@ A multi-platform application that pulls weather data from the [SenseCAP Portal](
 | Windows app | Complete | [windows/README.md](windows/README.md) |
 | SenseCAP Indicator firmware (companion touchscreen display) | Complete, verified on hardware | [indicator/README.md](indicator/README.md) |
 
-Each platform target above talks to SenseCAP directly (and, where it renders a forecast or air quality, to the National Weather Service / Open-Meteo directly too) — there's no shared server between them. watchOS and the SenseCAP Indicator are the exception: each is a companion rather than an independent target — watchOS built as an embedded target inside the iOS Xcode project and paired to it over WatchConnectivity, the Indicator a separate ESP32-S3 firmware paired to it over a local-network pairing flow the iOS app initiates.
+Each platform target above talks to SenseCAP directly (and, where it renders a forecast or air quality, to the National Weather Service / Open-Meteo directly too) — there's no shared server between them. watchOS and the SenseCAP Indicator are the exception: each is a companion rather than an independent target — watchOS built as an embedded target inside the iOS Xcode project and paired to it over WatchConnectivity, the Indicator a separate ESP32-S3 firmware paired to it over a BLE pairing flow the iOS app initiates.
 
 ## Daemons
 
