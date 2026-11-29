@@ -3,6 +3,7 @@
 #include <string.h>
 #include "lvgl.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "../net/sensecap_client.h"
 #include "../net/history_cache.h"
 #include "../sensor/onboard_sensor_history.h"
@@ -187,6 +188,15 @@ static lv_obj_t *s_zoom_in_btn = NULL;
 // is in [0, MAX_CHART_POINTS], 0 when nothing is cached.
 static const sensecap_history_point_t *s_points = NULL;
 static size_t s_point_count = 0;
+// Rain Accumulation ("4213") only: the running rain cumulative (mm)
+// behind each of s_points' trailing 24-hour totals, parallel to s_points
+// (entry i belongs to s_points[i]) — see net/history_cache.h's
+// history_cache_get_rain(). Lets update_extremes_label() add a "Total"
+// for exactly the stretch on screen: s_rain_cumulative[last] -
+// s_rain_cumulative[first]. Points at history_chart_show()'s
+// lazily-allocated PSRAM buffer; NULL for every other chart, or when no
+// cumulative is available (the "Total" is then simply left off).
+static const double *s_rain_cumulative = NULL;
 // The id the current chart is for (copied, NUL-terminated, at most
 // SENSECAP_MEASUREMENT_ID_MAX - 1 chars) and its raw-unit fallback suffix
 // (a pointer to a string literal, never NULL) — what format_extreme()
@@ -236,7 +246,10 @@ static void format_extreme(char *out, size_t out_size, double raw_value, const c
 // layout), so the visible index range follows from the scroll offset.
 // Uses s_points/s_point_count/s_measurement_id/s_fallback_unit; leaves
 // the label empty when nothing is cached, and shows dashes if no point
-// happens to fall in view. Called after every plot, scroll, and zoom.
+// happens to fall in view. For Rain Accumulation (when s_rain_cumulative
+// is set) it also appends "Total": the rain that fell between the first
+// and last points in view, so that figure follows the zoom/scroll too.
+// Called after every plot, scroll, and zoom.
 // Takes no arguments. Returns: nothing (void).
 static void update_extremes_label(void)
 {
@@ -264,7 +277,9 @@ static void update_extremes_label(void)
         }
     }
     if (first > last) {
-        lv_label_set_text(s_extremes_label, LV_SYMBOL_DOWN " Min --      " LV_SYMBOL_UP " Max --");
+        lv_label_set_text(s_extremes_label, s_rain_cumulative != NULL
+                                                ? LV_SYMBOL_DOWN " Min --   " LV_SYMBOL_UP " Max --   Total --"
+                                                : LV_SYMBOL_DOWN " Min --      " LV_SYMBOL_UP " Max --");
         return;
     }
     double min_value = s_points[first].value;
@@ -277,6 +292,17 @@ static void update_extremes_label(void)
     char max_text[24];
     format_extreme(min_text, sizeof(min_text), min_value, s_measurement_id, s_fallback_unit);
     format_extreme(max_text, sizeof(max_text), max_value, s_measurement_id, s_fallback_unit);
+    if (s_rain_cumulative != NULL) {
+        // Narrower gaps than the plain Min/Max line, so all three figures
+        // fit on one line of this 480px-wide screen.
+        double total = s_rain_cumulative[last] - s_rain_cumulative[first];
+        char total_text[24];
+        format_extreme(total_text, sizeof(total_text), total > 0.0 ? total : 0.0, s_measurement_id,
+                       s_fallback_unit);
+        lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s   " LV_SYMBOL_UP " Max %s   Total %s",
+                              min_text, max_text, total_text);
+        return;
+    }
     lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s      " LV_SYMBOL_UP " Max %s", min_text,
                           max_text);
 }
@@ -562,6 +588,7 @@ void history_chart_show(const char *measurement_id)
     s_fallback_unit = "";
     s_points = NULL;
     s_point_count = 0;
+    s_rain_cumulative = NULL;
 
     // Min/max summary for the 24 hours shown — see s_extremes_label.
     // Starts empty; apply_points_to_chart() below fills it in.
@@ -641,6 +668,27 @@ void history_chart_show(const char *measurement_id)
     size_t count = 0;
     if (is_onboard) {
         onboard_sensor_history_get(measurement_id, points, MAX_CHART_POINTS, &count);
+    } else if (strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
+        // Rain also needs the cumulative behind each point for its "Total"
+        // (see s_rain_cumulative), read in the same locked copy as the
+        // points so the two line up. Its buffer is allocated from PSRAM
+        // on first use and kept for the life of the program (charts open
+        // and close repeatedly; this is MAX_CHART_POINTS doubles, ~2.4KB,
+        // which would otherwise land in scarce internal DRAM as a static
+        // array). If that allocation fails, the chart still shows
+        // normally, just without the Total.
+        static double *cumulative = NULL;
+        if (cumulative == NULL) {
+            cumulative = heap_caps_malloc(MAX_CHART_POINTS * sizeof(double), MALLOC_CAP_SPIRAM);
+        }
+        if (cumulative != NULL) {
+            bool has_cumulative = false;
+            history_cache_get_rain(points, cumulative, MAX_CHART_POINTS, &count, &has_cumulative);
+            s_rain_cumulative = has_cumulative ? cumulative : NULL;
+        } else {
+            ESP_LOGW(TAG, "chart: no memory for rain cumulative; showing rain without its total");
+            history_cache_get(measurement_id, points, MAX_CHART_POINTS, &count);
+        }
     } else {
         history_cache_get(measurement_id, points, MAX_CHART_POINTS, &count);
     }

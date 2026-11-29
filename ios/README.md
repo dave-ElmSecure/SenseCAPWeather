@@ -224,6 +224,15 @@ The chart's y-axis is anchored at 0 for this measurement (see
 `paddedYDomain`): rainfall is a quantity, not a level, so the filled area
 under the line should be read against zero.
 
+**Total for the period shown.** Under Min/Max, a "Total for period shown"
+row gives the rain that fell across exactly what the chart is displaying:
+the whole selected range, or the zoomed-in window. It's recomputed on every
+pinch, zoom button and scroll (`visibleRainTotal`). The plotted trailing-24h
+points can't give that figure, because their windows overlap. So the view
+also keeps the raw readings it fetched (`rawRainPoints`), and
+`RainAccumulation.total(from:in:)` applies `rollingTotal(from:)` to just the
+ones inside the visible window, following the same rules as the tile.
+
 ## Dashboard title
 
 The title bar shows "SenseCAP Weather" as the large title, with the

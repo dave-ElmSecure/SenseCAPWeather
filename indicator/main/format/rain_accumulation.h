@@ -96,9 +96,21 @@ double rain_rolling_total(const sensecap_history_point_t *points_ascending, size
 // SIZE_MAX]. If more input points qualify than this, the *oldest*
 // qualifying points are dropped, keeping the most recent max_points —
 // matching what the chart would show anyway.
-// out_count: set to the number of entries written to out_points; must not
-// be NULL. Always <= max_points.
+// out_cumulative: optional caller-owned array (NULL to skip it) with room
+// for max_points entries, filled in parallel to out_points (entry i
+// belongs to out_points[i]) with the reset-safe running rain total, in
+// mm, at that point — non-decreasing, >= 0.0, measured from the first
+// input point (lead-in included). Only differences between its entries
+// mean anything: out_cumulative[j] - out_cumulative[i] (i <= j) is the
+// rain that fell between those two output points — the same figure
+// rain_rolling_total() gives over the raw readings from i to j. That is
+// what lets ui/history_chart.c show the rain total for whatever stretch
+// is on screen as the user zooms; the overlapping trailing-window values
+// in out_points can't be combined to give it.
+// out_count: set to the number of entries written to out_points (and to
+// out_cumulative, if given); must not be NULL. Always <= max_points.
 // Returns: nothing (void).
 void rain_trailing_totals(const sensecap_history_point_t *points_ascending, size_t count,
                           time_t display_start, long window_seconds,
-                          sensecap_history_point_t *out_points, size_t max_points, size_t *out_count);
+                          sensecap_history_point_t *out_points, double *out_cumulative, size_t max_points,
+                          size_t *out_count);

@@ -454,6 +454,25 @@ class RainTrailingTotalsTests(unittest.TestCase):
     def test_empty_history_returns_no_points(self):
         """An empty point list must produce an empty point list rather than failing."""
         self.assertEqual(wr.rain_trailing_totals(self._history([]))["points"], [])
+        self.assertEqual(wr.rain_trailing_totals(self._history([]))["cumulative"], [])
+
+    def test_cumulative_is_parallel_to_the_returned_points(self):
+        """"cumulative" must have one entry per returned point, lead-in points excluded."""
+        result = wr.rain_trailing_totals(self._history(), window_ms=3 * self.HOUR_MS, display_start_ms=3 * self.HOUR_MS)
+        self.assertEqual(len(result["cumulative"]), len(result["points"]))
+
+    def test_cumulative_differences_give_the_rain_between_two_points(self):
+        """cumulative[j] - cumulative[i] must equal rolling_rain_total_mm() over the raw readings from i to j — what the chart's "Total" shows for a zoomed window."""
+        raw = [1, 3, 3, 5, 10, 10, 10, 10, 11, 11]
+        result = wr.rain_trailing_totals(self._history(raw), window_ms=3 * self.HOUR_MS, display_start_ms=2 * self.HOUR_MS)
+        cumulative = result["cumulative"]  # returned points are raw[2:]
+        self.assertEqual(cumulative[3] - cumulative[0], wr.rolling_rain_total_mm(raw[2:6]))
+        self.assertEqual(cumulative[-1] - cumulative[0], wr.rolling_rain_total_mm(raw[2:]))
+
+    def test_cumulative_survives_a_station_reset(self):
+        """Across a counter reset, the cumulative difference must count the post-reset reading whole, never go negative."""
+        result = wr.rain_trailing_totals(self._history([100, 120, 3]))
+        self.assertEqual(result["cumulative"][-1] - result["cumulative"][0], 23.0)
 
 
 class RollingRainTotalMmTests(unittest.TestCase):

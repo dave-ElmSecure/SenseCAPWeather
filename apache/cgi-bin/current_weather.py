@@ -210,6 +210,13 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .chart-extremes .ext-value {{ color: var(--ink-primary); font-weight: 600; font-size: 1.05em; font-variant-numeric: tabular-nums; }}
   .chart-extremes .ext-max {{ text-align: right; }}
   .chart-extremes {{ align-items: center; gap: 8px; }}
+  /* Rain (Last 24h) only: the rain that fell across exactly what the chart
+     is showing (filled in by showRainTotal() below; hidden for every other
+     chart and while nothing is plotted). */
+  .chart-rain-total {{ text-align: center; margin: -4px 0 12px; }}
+  .chart-rain-total[hidden] {{ display: none; }}
+  .chart-rain-total .ext-title {{ color: var(--ink-muted); font-size: 0.8em; margin-right: 6px; }}
+  .chart-rain-total .ext-value {{ color: var(--ink-primary); font-weight: 600; font-size: 1.05em; font-variant-numeric: tabular-nums; }}
   .zoom-controls {{ display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }}
   .zoom-btn {{
     background: transparent; border: 1px solid var(--border); color: var(--ink-secondary);
@@ -268,6 +275,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       </div>
       <div class="ext-max"><div class="ext-title">&uarr; Max</div><div class="ext-value" id="chartMax"></div></div>
     </div>
+    <div class="chart-rain-total" id="chartRainTotal" hidden>
+      <span class="ext-title">&#128167; Total for period shown</span><span class="ext-value" id="chartRainTotalValue"></span>
+    </div>
     <div class="chart-body" id="chartBody">
       <div class="chart-status" id="chartStatus">Loading&hellip;</div>
       <svg id="chartSvg" viewBox="0 0 640 280" aria-hidden="true"></svg>
@@ -303,6 +313,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   var extremesEl = document.getElementById('chartExtremes');
   var minEl = document.getElementById('chartMin');
   var maxEl = document.getElementById('chartMax');
+  var rainTotalEl = document.getElementById('chartRainTotal');
+  var rainTotalValueEl = document.getElementById('chartRainTotalValue');
   // The two rain measurements (Rainfall (hourly), Rain (Last 24h)), whose
   // min/max always show exactly one decimal place — matching how their
   // dashboard tiles render them — rather than fmtNum()'s magnitude-based
@@ -328,6 +340,12 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   // re-fetch; null/'' when nothing is loaded.
   var chartPoints = null;
   var chartUnit = '';
+  // Rain (Last 24h) only: weather_history.py's "cumulative" array — one
+  // reset-safe running rain total (mm) per entry of chartPoints, in the
+  // same order — so the rain between any two plotted points is the
+  // difference of their entries (see _weather_readings.rain_trailing_totals).
+  // null for every other chart, or if the response didn't include it.
+  var chartCumulative = null;
   // The zoomed-in window as [startMs, endMs], or null when not zoomed (the
   // whole loaded range is shown). When set, always inside the data's span
   // and at least MIN_ZOOM_MS long (or the whole span, if shorter) —
@@ -626,11 +644,36 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     var d = drawnDomain();
     var visible = chartPoints.filter(function (p) {{ return p[0] >= d[0] && p[0] <= d[1]; }});
     showExtremes(visible, chartUnit);
+    showRainTotal(d);
     tooltip.style.display = 'none';
     renderChart(chartPoints, visible, d[0], d[1], chartUnit);
     var span = d[1] - d[0];
     zoomInBtn.disabled = span <= MIN_ZOOM_MS;
     zoomOutBtn.disabled = zoomLeftBtn.disabled = zoomRightBtn.disabled = zoomResetBtn.disabled = !zoom;
+  }}
+
+  // Rain (Last 24h) only: fill in and show the "Total for period shown"
+  // row — the rain that fell between the first and last plotted points
+  // inside `domain` ([startMs, endMs], the zoom window or the whole
+  // range), i.e. chartCumulative's difference across them. That's the
+  // same figure _weather_readings.rolling_rain_total_mm() gives over those
+  // raw readings, so it follows every zoom/scroll; a dash if no point is
+  // in view. Hidden (and nothing computed) for every other chart.
+  function showRainTotal(domain) {{
+    if (!chartCumulative || chartCumulative.length !== chartPoints.length) {{
+      rainTotalEl.hidden = true;
+      return;
+    }}
+    var first = -1, last = -1;
+    for (var i = 0; i < chartPoints.length; i++) {{
+      if (chartPoints[i][0] < domain[0] || chartPoints[i][0] > domain[1]) continue;
+      if (first === -1) first = i;
+      last = i;
+    }}
+    rainTotalValueEl.textContent = first === -1
+      ? '\u2014'
+      : Math.max(0, chartCumulative[last] - chartCumulative[first]).toFixed(1) + (chartUnit ? ' ' + chartUnit : '');
+    rainTotalEl.hidden = false;
   }}
 
   // Fill in and show the min/max row above the chart for the points
@@ -693,6 +736,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       var points = result.json.points || [];
       if (points.length === 0) {{
         extremesEl.hidden = true;
+        rainTotalEl.hidden = true;
         statusEl.hidden = false;
         statusEl.textContent = 'No data available for this range.';
         svg.style.opacity = '0';
@@ -704,11 +748,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       svg.style.opacity = '1';
       chartPoints = points;
       chartUnit = result.json.unit || '';
+      chartCumulative = currentChartSource === 'weather' && currentMeasurementId === '4213'
+        ? (result.json.cumulative || null) : null;
       zoom = null; // a new range never opens zoomed into the previous one's window
       drawChart();
     }}).catch(function (err) {{
       if (token !== requestToken) return;
       extremesEl.hidden = true;
+      rainTotalEl.hidden = true;
       statusEl.hidden = false;
       statusEl.textContent = 'Could not load history: ' + err.message;
       svg.style.opacity = '0';
@@ -725,6 +772,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     currentChartSource = chartSource || 'weather';
     currentRange = '24h';
     extremesEl.hidden = true;
+    rainTotalEl.hidden = true;
     zoom = null;
     titleEl.textContent = label;
     updateRangeButtons();

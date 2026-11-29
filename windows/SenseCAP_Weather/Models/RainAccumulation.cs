@@ -184,4 +184,31 @@ public static class RainAccumulation
         }
         return Math.Max(0, total);
     }
+
+    /// <summary>
+    /// The rain that fell during one stretch of time — the figure a Rain
+    /// Accumulation history chart shows as "Total" for whatever it's
+    /// currently displaying (the whole selected range, or the zoomed-in
+    /// window), recomputed on every zoom/scroll. Mirrors
+    /// RainAccumulation.swift's <c>total(from:in:)</c>.
+    /// </summary>
+    /// <remarks>
+    /// Applies <see cref="RollingTotal"/> to just the raw readings inside
+    /// the window, so it follows the same rules as the dashboard tile: only
+    /// non-negative increases between consecutive readings count, a station
+    /// reset counts its whole post-reset reading as new rain, and the first
+    /// reading inside the window is the baseline. That's also why this needs
+    /// the <i>raw</i> series rather than the trailing 24-hour totals the
+    /// chart plots: those overlap, so no combination of them gives the rain
+    /// in an arbitrary window.
+    /// </remarks>
+    /// <param name="pointsAscending">Raw "4213" points, in SenseCAP's own unit (mm), sorted ascending by time — may include the chart's lead-in history from before the window, which is simply ignored.</param>
+    /// <param name="start">Start of the window to total, inclusive.</param>
+    /// <param name="end">End of the window to total, inclusive; expected to be &gt;= <paramref name="start"/>.</param>
+    /// <returns>Millimeters of rain that fell during the window, always &gt;= 0; null if no reading falls inside it at all (nothing to measure from — e.g. zoomed into a gap in the data), and 0 if exactly one does.</returns>
+    public static double? Total(IEnumerable<HistoryPoint> pointsAscending, DateTimeOffset start, DateTimeOffset end)
+    {
+        var values = pointsAscending.Where(p => p.Date >= start && p.Date <= end).Select(p => p.Value).ToList();
+        return values.Count == 0 ? null : RollingTotal(values);
+    }
 }

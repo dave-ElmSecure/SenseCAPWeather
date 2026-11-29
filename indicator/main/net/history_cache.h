@@ -118,6 +118,32 @@ void history_cache_refresh(const sensecap_credentials_t *creds, const sensecap_r
 bool history_cache_get(const char *measurement_id, sensecap_history_point_t *out_points, size_t max_points,
                         size_t *out_count);
 
+// Rain Accumulation ("4213") counterpart of history_cache_get(): copies
+// that measurement's cached trailing 24-hour totals AND, in the same
+// locked read, the running rain cumulative behind each of them (see
+// format/rain_accumulation.h's rain_trailing_totals()), so the two arrays
+// always line up even if a background refresh is mid-flight.
+// ui/history_chart.c uses the cumulative to show the rain that fell
+// across whatever part of the chart is on screen:
+// out_cumulative[last] - out_cumulative[first].
+//
+// out_points: same contract as history_cache_get()'s.
+// out_cumulative: caller-owned array with room for max_points doubles;
+// must not be NULL. Entry i belongs to out_points[i], in mm. Only written
+// when *out_has_cumulative comes back true.
+// max_points: capacity of both arrays, in elements; same truncation as
+// history_cache_get() (the oldest points are kept).
+// out_count: set to the number of points copied (into both arrays); must
+// not be NULL. Set to 0 first, as in history_cache_get().
+// out_has_cumulative: set to true if out_cumulative was filled in, false
+// if no cumulative is available (its buffers failed to allocate at
+// boot); must not be NULL. Always false when this returns false.
+//
+// Returns: same meaning as history_cache_get() for "4213" — true once
+// that measurement has been fetched successfully at least once.
+bool history_cache_get_rain(sensecap_history_point_t *out_points, double *out_cumulative, size_t max_points,
+                            size_t *out_count, bool *out_has_cumulative);
+
 // Looks up the lowest and highest value in the most recently cached
 // history for `measurement_id` — the dashboard tiles' 24-hour low/high —
 // without copying the points out (computed under the cache's own lock).

@@ -30,7 +30,8 @@ double rain_rolling_total(const sensecap_history_point_t *points_ascending, size
 // See rain_accumulation.h for this function's full argument contract.
 void rain_trailing_totals(const sensecap_history_point_t *points_ascending, size_t count,
                           time_t display_start, long window_seconds,
-                          sensecap_history_point_t *out_points, size_t max_points, size_t *out_count)
+                          sensecap_history_point_t *out_points, double *out_cumulative, size_t max_points,
+                          size_t *out_count)
 {
     *out_count = 0;
 
@@ -80,6 +81,9 @@ void rain_trailing_totals(const sensecap_history_point_t *points_ascending, size
         double window_total = total_here - total_window_start;
         out_points[*out_count].time = points_ascending[i].time;
         out_points[*out_count].value = window_total > 0.0 ? window_total : 0.0;
+        if (out_cumulative != NULL) {
+            out_cumulative[*out_count] = total_here;
+        }
         (*out_count)++;
     }
 }

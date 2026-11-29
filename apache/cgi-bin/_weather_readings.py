@@ -666,7 +666,17 @@ def rain_trailing_totals(history, window_ms=RAIN_TRAILING_WINDOW_MS, display_sta
         dict: the same "label"/"unit" as `history`, with "points" replaced
         by [[epoch_ms, mm_in_the_trailing_window], ...] — one entry per
         input point at or after `display_start_ms`, in the same ascending
-        order, every value >= 0.0.
+        order, every value >= 0.0 — plus "cumulative": a list parallel to
+        "points" (same length, same order) of the reset-safe running rain
+        total, in mm, at each of those points (non-decreasing, >= 0.0,
+        measured from the first input point, lead-in included). Only its
+        differences mean anything: the rain that fell between returned
+        points i and j (i <= j) is cumulative[j] - cumulative[i]. That is
+        what lets current_weather.py's chart show the rain total for
+        whatever stretch is on screen as the user zooms — the overlapping
+        trailing-window "points" can't be combined to give it — and it
+        equals `rolling_rain_total_mm()` over the raw readings from i to j,
+        the same rule the tile uses.
     """
     points = history["points"]
     # Pass 1: a monotonically non-decreasing "rain so far" figure for each
@@ -691,6 +701,9 @@ def rain_trailing_totals(history, window_ms=RAIN_TRAILING_WINDOW_MS, display_sta
     # `window_index` only ever moves forward, so this stays O(n) overall
     # rather than searching back from every point.
     totals = []
+    # The pass-1 cumulative at each *returned* point, kept parallel to
+    # `totals` — see the "cumulative" entry in this function's Returns.
+    displayed_cumulative = []
     window_index = 0
     for index, (timestamp, _) in enumerate(points):
         window_start = timestamp - window_ms
@@ -701,8 +714,14 @@ def rain_trailing_totals(history, window_ms=RAIN_TRAILING_WINDOW_MS, display_sta
         if display_start_ms is not None and timestamp < display_start_ms:
             continue
         totals.append([timestamp, max(0.0, cumulative[index] - cumulative[window_index])])
+        displayed_cumulative.append(cumulative[index])
 
-    return {"label": history["label"], "unit": history["unit"], "points": totals}
+    return {
+        "label": history["label"],
+        "unit": history["unit"],
+        "points": totals,
+        "cumulative": displayed_cumulative,
+    }
 
 
 def rolling_rain_total_mm(values_ascending):

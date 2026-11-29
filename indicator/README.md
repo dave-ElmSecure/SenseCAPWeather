@@ -866,6 +866,18 @@ Where the history doesn't reach a full window back (a station newer than
 under-reporting, rather than counting the raw since-reset counter as
 rainfall that just fell.
 
+**Total for the period shown.** The rain chart's Min/Max line also shows a
+"Total": the rain that fell across exactly the stretch on screen (the whole
+24 hours, or the zoomed-in part), updated on every zoom and scroll. The
+plotted points' 24-hour windows overlap, so they can't give that figure.
+Instead, `rain_trailing_totals()` can also write the running cumulative at
+each output point. `net/history_cache.c` keeps those values beside the
+`4213` slot, in PSRAM. `history_cache_get_rain()` copies them together with
+the points under one lock, so a background refresh can't misalign the two.
+`ui/history_chart.c` then subtracts the first visible point's entry from the
+last one's. If either PSRAM buffer fails to allocate, the chart still works,
+just without the Total.
+
 ## History is fetched continuously, not on tap
 
 Originally, tapping a tile kicked off a fresh SenseCAP/Open-Meteo fetch
