@@ -115,6 +115,36 @@ enum RainAccumulation {
         return totals
     }
 
+    /// The rain that fell during one stretch of time — the figure a Rain
+    /// Accumulation history chart shows as "Total" for whatever it's
+    /// currently displaying (the whole selected range, or the zoomed-in
+    /// window), recomputed on every zoom/scroll.
+    ///
+    /// Applies `rollingTotal(from:)` to just the raw readings inside
+    /// `window`, so it follows the same rules as the dashboard tile: only
+    /// non-negative increases between consecutive readings count, a
+    /// station reset counts its whole post-reset reading as new rain, and
+    /// the first reading inside the window is the baseline (rain between
+    /// the last reading before the window and the first one inside it is
+    /// left out). That's also why this needs the *raw* series rather than
+    /// the trailing 24-hour totals the chart plots: those overlap, so no
+    /// combination of them gives the rain in an arbitrary window.
+    ///
+    /// - Parameters:
+    ///   - pointsAscending: Raw "4213" points, in SenseCAP's own unit (mm),
+    ///     sorted ascending by time — may include the chart's lead-in
+    ///     history from before `window`, which is simply ignored.
+    ///   - window: The time span to total, endpoints inclusive.
+    /// - Returns: Millimeters of rain that fell during `window`, always
+    ///   `>= 0`; nil if no reading falls inside `window` at all (nothing
+    ///   to measure from — e.g. zoomed into a gap in the data), and `0`
+    ///   if exactly one does.
+    static func total(from pointsAscending: [HistoryPoint], in window: ClosedRange<Date>) -> Double? {
+        let values = pointsAscending.filter { window.contains($0.date) }.map(\.value)
+        guard !values.isEmpty else { return nil }
+        return rollingTotal(from: values)
+    }
+
     /// Sums the rain that fell across an ascending series of raw Rain
     /// Accumulation readings.
     ///

@@ -103,8 +103,9 @@ replaces measurement `4213`'s raw since-last-reset value with one computed
 via `Models/RainAccumulation.cs`'s `RollingTotal()`, the same delta-summing
 approach as `ios`/`macos`) and the rain chart behind that tile (every point
 is the rain that fell in the 24 hours ending at it, via the same file's
-`TrailingTotals()`, fetched with a 24-hour lead-in beyond the charted range
-— see [`ios/README.md`](../ios/README.md)'s "Rain Accumulation tile" and
+`TrailingTotals()`, fetched with a 24-hour lead-in beyond the charted range,
+plus a "Total for period shown" row under Min/Max that follows the zoom, via
+`Total()` — see [`ios/README.md`](../ios/README.md)'s "Rain Accumulation tile" and
 "The Rain Accumulation chart" for the full reasoning on both), the forecast
 grids — is
 described in detail in [`ios/README.md`](../ios/README.md) and

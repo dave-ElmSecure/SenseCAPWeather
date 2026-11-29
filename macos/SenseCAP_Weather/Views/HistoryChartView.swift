@@ -48,6 +48,12 @@ struct HistoryChartView: View {
     /// The loaded chart points for `range`, in SenseCAP's own raw unit —
     /// see `convertedPoints` for the values this view actually plots.
     @State private var points: [HistoryPoint] = []
+    /// Rain Accumulation only: the raw since-reset "4213" readings (mm,
+    /// ascending, including the 24 hours of lead-in before the charted
+    /// range) that `points`' trailing totals were computed from — kept so
+    /// the "Total" row can measure the rain in whatever window is on
+    /// screen (see `visibleRainTotal`). Empty for every other chart.
+    @State private var rawRainPoints: [HistoryPoint] = []
     /// The user's currently-selected display units (Settings menu on
     /// DashboardView) — same `@AppStorage`-same-key pattern as TileView, so
     /// this chart updates immediately if a preference changes while it's
@@ -145,6 +151,10 @@ struct HistoryChartView: View {
                         VStack(spacing: 12) {
                             extremesRow
                                 .padding(.horizontal)
+                            if isRainAccumulation {
+                                rainTotalRow
+                                    .padding(.horizontal)
+                            }
                             chart
                                 .padding(.horizontal)
                         }
@@ -389,6 +399,39 @@ struct HistoryChartView: View {
         return (low, high)
     }
 
+    /// Rain Accumulation only: the rain that fell during the stretch of
+    /// time currently on screen — the whole selected range un-zoomed, or
+    /// just the zoomed-in window — in the selected display unit, so it
+    /// follows every zoom and scroll the same way `extremes` does. Measured
+    /// from the raw readings (`rawRainPoints`), not the plotted trailing
+    /// 24-hour totals; see `RainAccumulation.total(from:in:)`.
+    ///
+    /// - Returns: The total (>= 0) in the display unit, or nil when this
+    ///   isn't a Rain Accumulation chart or no reading falls in the
+    ///   visible window.
+    private var visibleRainTotal: Double? {
+        guard isRainAccumulation, let domain = visibleDomain,
+              let totalMM = RainAccumulation.total(from: rawRainPoints, in: domain) else {
+            return nil
+        }
+        return ReadingFormatter.chartValue(measurementID: RainAccumulation.measurementID, rawValue: totalMM, fallbackUnit: "", preferences: preferences).value
+    }
+
+    /// Rain Accumulation only: the row under Min/Max showing
+    /// `visibleRainTotal` — the rain that fell across exactly what the
+    /// chart is showing ("—" if the visible window holds no readings).
+    private var rainTotalRow: some View {
+        HStack(spacing: 6) {
+            Label("Total for period shown", systemImage: "drop.fill")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(visibleRainTotal.map(formatExtreme) ?? "—")
+                .font(.headline)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     /// Formats one min/max figure with its unit — the same formatting the
     /// tooltip uses, except that the two rain measurements ("4113",
     /// "4213") always get exactly one decimal place, matching how their
@@ -556,11 +599,14 @@ struct HistoryChartView: View {
                     from: raw,
                     displayStart: Date().addingTimeInterval(-range.spanSeconds)
                 )
+                rawRainPoints = raw
             case .sensecap(let measurementID):
                 guard let client else { return }
                 points = try await client.fetchHistory(measurementID: measurementID, range: range)
+                rawRainPoints = []
             case .airQuality(let position):
                 points = try await airQualityClient.fetchHistory(latitude: position.latitude, longitude: position.longitude, range: range)
+                rawRainPoints = []
             }
             errorMessage = nil
             resetZoom()

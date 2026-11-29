@@ -124,4 +124,40 @@ public sealed class RainAccumulationTests
     {
         Assert.AreEqual(0, RainAccumulation.TrailingTotals([], DateTimeOffset.UnixEpoch).Count);
     }
+
+    /// <summary>The total for a window must be the rain between its first and last readings — readings outside it (the chart's lead-in included) must be ignored.</summary>
+    [TestMethod]
+    public void TotalCountsOnlyReadingsInsideTheWindow()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        // Readings at hours 2..5 are 3, 5, 10, 10: 7 mm fell between them.
+        Assert.AreEqual(7.0, RainAccumulation.Total(ExampleSeries(start), start.AddHours(2), start.AddHours(5)));
+    }
+
+    /// <summary>The whole series' window must give the same figure as RollingTotal over every value.</summary>
+    [TestMethod]
+    public void TotalOverTheWholeSeriesMatchesRollingTotal()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var series = ExampleSeries(start);
+        Assert.AreEqual(RainAccumulation.RollingTotal(series.Select(p => p.Value)), RainAccumulation.Total(series, series[0].Date, series[^1].Date));
+    }
+
+    /// <summary>A station reset inside the window must count the post-reset reading as new rain, not as negative rain.</summary>
+    [TestMethod]
+    public void TotalAcrossAStationResetNeverGoesNegative()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        Assert.AreEqual(23.0, RainAccumulation.Total(ExampleSeries(start, [100, 120, 3]), start, start.AddHours(2)));
+    }
+
+    /// <summary>A window holding one reading has nothing to measure a change from (0); one holding none has no figure at all (null).</summary>
+    [TestMethod]
+    public void TotalForAWindowWithOneOrNoReadings()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var series = ExampleSeries(start);
+        Assert.AreEqual(0.0, RainAccumulation.Total(series, start, start.AddMinutes(1)));
+        Assert.IsNull(RainAccumulation.Total(series, start.AddMinutes(1), start.AddMinutes(2)));
+    }
 }

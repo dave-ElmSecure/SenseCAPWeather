@@ -42,6 +42,30 @@ typedef struct {
 // for the rest of the program if that allocation failed.
 static history_cache_entry_t *s_entries = NULL;
 
+// Rain Accumulation ("4213") only: rain_trailing_totals()'s running
+// cumulative (mm) for each point in that measurement's cache slot, in the
+// same order — entry i belongs to the slot's points[i], and only the
+// first s_rain_cumulative_count entries are meaningful. Lets
+// ui/history_chart.c total the rain in whatever stretch of the chart is
+// on screen (see history_cache_get_rain()). Kept beside s_entries rather
+// than inside every slot, since only one measurement ever has one. A
+// HISTORY_CACHE_MAX_POINTS-element PSRAM array allocated by
+// history_cache_init() (NULL until then, or if that failed); written and
+// read only under s_mutex, in the same critical section as the rain
+// slot's own points so the two never disagree.
+static double *s_rain_cumulative = NULL;
+// Number of valid entries in s_rain_cumulative, in range
+// [0, HISTORY_CACHE_MAX_POINTS]; always equal to the rain slot's `count`
+// once that slot exists. Guarded by s_mutex.
+static size_t s_rain_cumulative_count = 0;
+// Scratch buffer fetch_rain_trailing_totals() writes the cumulative into
+// before refresh_one() copies it into s_rain_cumulative under the lock —
+// the cumulative counterpart of s_fetch_scratch. HISTORY_CACHE_MAX_POINTS
+// doubles in PSRAM (not a static array, which would land in scarce
+// internal DRAM), allocated by history_cache_init(); NULL until then. Only
+// touched from the single refresh task, so it needs no lock.
+static double *s_rain_cumulative_scratch = NULL;
+
 // Guards every read/write of s_entries — history_cache_refresh() (the
 // writer, on its own background task) and history_cache_get() (the
 // reader, called from the LVGL task via ui/history_chart.c) run on
@@ -67,6 +91,20 @@ esp_err_t history_cache_init(void)
         return ESP_ERR_NO_MEM;
     }
     memset(s_entries, 0, bytes);
+
+    size_t cumulative_bytes = HISTORY_CACHE_MAX_POINTS * sizeof(double);
+    s_rain_cumulative = heap_caps_malloc(cumulative_bytes, MALLOC_CAP_SPIRAM);
+    s_rain_cumulative_scratch = heap_caps_malloc(cumulative_bytes, MALLOC_CAP_SPIRAM);
+    if (s_rain_cumulative == NULL || s_rain_cumulative_scratch == NULL) {
+        // Not fatal: the cache itself works without these — the rain
+        // chart just can't show its "Total" figure (history_cache_get_rain()
+        // reports none), which beats losing every chart over 2.4KB.
+        ESP_LOGW(TAG, "failed to allocate rain cumulative buffers; rain chart totals disabled");
+        heap_caps_free(s_rain_cumulative);
+        heap_caps_free(s_rain_cumulative_scratch);
+        s_rain_cumulative = NULL;
+        s_rain_cumulative_scratch = NULL;
+    }
     return ESP_OK;
 }
 
@@ -123,12 +161,19 @@ static history_cache_entry_t *find_or_create_slot(const char *measurement_id)
 // out_points: caller-owned array the converted points are written to;
 // must not be NULL, and must have room for HISTORY_CACHE_MAX_POINTS
 // entries.
+// out_cumulative: caller-owned array, parallel to out_points, that each
+// converted point's running rain cumulative (mm) is written to — see
+// rain_trailing_totals()'s doc comment; room for HISTORY_CACHE_MAX_POINTS
+// entries, or NULL to skip it (s_rain_cumulative_scratch is NULL if its
+// allocation failed at boot).
 // out_count: set to the number of converted points written (0 ..
-// HISTORY_CACHE_MAX_POINTS); must not be NULL.
+// HISTORY_CACHE_MAX_POINTS) — the same count applies to out_cumulative;
+// must not be NULL.
 // Returns: ESP_OK on success, ESP_ERR_NO_MEM if the scratch allocation
 // failed, or whatever error sensecap_client_fetch_history() returned.
 static esp_err_t fetch_rain_trailing_totals(const sensecap_credentials_t *creds,
-                                            sensecap_history_point_t *out_points, size_t *out_count)
+                                            sensecap_history_point_t *out_points, double *out_cumulative,
+                                            size_t *out_count)
 {
     *out_count = 0;
     // 48 hours at SenseCAP's densest ~5-minute reporting cadence — the
@@ -152,7 +197,8 @@ static esp_err_t fetch_rain_trailing_totals(const sensecap_credentials_t *creds,
                                                   &raw_count, RAIN_TRAILING_WINDOW_SECONDS);
     if (err == ESP_OK) {
         rain_trailing_totals(raw, raw_count, time(NULL) - RAIN_TRAILING_WINDOW_SECONDS,
-                             RAIN_TRAILING_WINDOW_SECONDS, out_points, HISTORY_CACHE_MAX_POINTS, out_count);
+                             RAIN_TRAILING_WINDOW_SECONDS, out_points, out_cumulative, HISTORY_CACHE_MAX_POINTS,
+                             out_count);
     }
     heap_caps_free(raw);
     return err;
@@ -180,8 +226,9 @@ static void refresh_one(const char *measurement_id, const sensecap_credentials_t
     sensecap_history_point_t *points = s_fetch_scratch;
     size_t count = 0;
     esp_err_t err;
-    if (strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
-        err = fetch_rain_trailing_totals(creds, points, &count);
+    bool is_rain = strcmp(measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0;
+    if (is_rain) {
+        err = fetch_rain_trailing_totals(creds, points, s_rain_cumulative_scratch, &count);
     } else {
         err = sensecap_client_fetch_history(creds, measurement_id, points, HISTORY_CACHE_MAX_POINTS, &count, 0);
     }
@@ -196,6 +243,12 @@ static void refresh_one(const char *measurement_id, const sensecap_credentials_t
         memcpy(slot->points, points, count * sizeof(sensecap_history_point_t));
         slot->count = count;
         slot->valid = true;
+        if (is_rain && s_rain_cumulative != NULL) {
+            // Same critical section as the slot's points, so
+            // history_cache_get_rain() never sees one updated without the other.
+            memcpy(s_rain_cumulative, s_rain_cumulative_scratch, count * sizeof(double));
+            s_rain_cumulative_count = count;
+        }
     } else {
         ESP_LOGW(TAG, "history_cache_refresh: cache full, dropping %s", measurement_id);
     }
@@ -257,6 +310,36 @@ bool history_cache_get(const char *measurement_id, sensecap_history_point_t *out
         if (s_entries[i].valid && strcmp(s_entries[i].measurement_id, measurement_id) == 0) {
             size_t copy_count = s_entries[i].count < max_points ? s_entries[i].count : max_points;
             memcpy(out_points, s_entries[i].points, copy_count * sizeof(sensecap_history_point_t));
+            *out_count = copy_count;
+            found = true;
+            break;
+        }
+    }
+    xSemaphoreGive(s_mutex);
+    return found;
+}
+
+// See history_cache.h for this function's full argument/return-value
+// contract.
+bool history_cache_get_rain(sensecap_history_point_t *out_points, double *out_cumulative, size_t max_points,
+                            size_t *out_count, bool *out_has_cumulative)
+{
+    *out_count = 0;
+    *out_has_cumulative = false;
+    if (s_entries == NULL) {
+        return false;
+    }
+
+    bool found = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (int i = 0; i < HISTORY_CACHE_CAPACITY; i++) {
+        if (s_entries[i].valid && strcmp(s_entries[i].measurement_id, RAIN_ACCUMULATION_MEASUREMENT_ID) == 0) {
+            size_t copy_count = s_entries[i].count < max_points ? s_entries[i].count : max_points;
+            memcpy(out_points, s_entries[i].points, copy_count * sizeof(sensecap_history_point_t));
+            if (s_rain_cumulative != NULL && s_rain_cumulative_count == s_entries[i].count) {
+                memcpy(out_cumulative, s_rain_cumulative, copy_count * sizeof(double));
+                *out_has_cumulative = true;
+            }
             *out_count = copy_count;
             found = true;
             break;

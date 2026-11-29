@@ -64,6 +64,19 @@
             </StackPanel>
         </Grid>
 
+        <!-- Rain Accumulation only: the rain that fell across exactly what
+             the chart below shows right now (the zoomed-in window when
+             zoomed, else the whole selected range), in the selected display
+             unit — filled in by Redraw() from the raw readings, collapsed
+             for every other chart and while nothing is plotted. Mirrors
+             HistoryChartView.swift's rainTotalRow. -->
+        <StackPanel x:Name="RainTotalPanel" DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center"
+                    Margin="0,0,0,10" Visibility="Collapsed">
+            <TextBlock Text="&#x1F4A7; Total for period shown" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"
+                       Foreground="{DynamicResource Brush.TextSecondary}" />
+            <TextBlock x:Name="RainTotalText" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+
         <Grid>
             <ProgressBar x:Name="LoadingSpinner" IsIndeterminate="True" Width="120" Height="4" VerticalAlignment="Center" HorizontalAlignment="Center" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Brush.Error}" FontSize="12" TextWrapping="Wrap"

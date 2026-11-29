@@ -117,4 +117,39 @@ final class RainAccumulationTests: XCTestCase {
     func testEmptySeriesReturnsNoPoints() {
         XCTAssertTrue(RainAccumulation.trailingTotals(from: [], displayStart: Date(timeIntervalSince1970: 0)).isEmpty)
     }
+
+    // MARK: - total(from:in:)
+
+    /// The total for a window must be the rain between its first and last
+    /// readings — readings outside it (the chart's lead-in included) must
+    /// be ignored.
+    func testTotalCountsOnlyReadingsInsideTheWindow() {
+        let start = Date(timeIntervalSince1970: 0)
+        // Readings at hours 2...5 are 3, 5, 10, 10: 7 mm fell between them.
+        let window = start.addingTimeInterval(2 * 3600)...start.addingTimeInterval(5 * 3600)
+        XCTAssertEqual(RainAccumulation.total(from: exampleSeries(start: start), in: window), 7)
+    }
+
+    /// The whole series' window must give the same figure as rollingTotal(from:) over every value.
+    func testTotalOverTheWholeSeriesMatchesRollingTotal() {
+        let start = Date(timeIntervalSince1970: 0)
+        let series = exampleSeries(start: start)
+        let window = series.first!.date...series.last!.date
+        XCTAssertEqual(RainAccumulation.total(from: series, in: window), RainAccumulation.rollingTotal(from: series.map(\.value)))
+    }
+
+    /// A station reset inside the window must count the post-reset reading as new rain, not as negative rain.
+    func testTotalAcrossAStationResetNeverGoesNegative() {
+        let start = Date(timeIntervalSince1970: 0)
+        let series = [100.0, 120, 3].enumerated().map { HistoryPoint(date: start.addingTimeInterval(Double($0.offset) * 3600), value: $0.element) }
+        XCTAssertEqual(RainAccumulation.total(from: series, in: start...start.addingTimeInterval(2 * 3600)), 23)
+    }
+
+    /// A window holding one reading has nothing to measure a change from (0); one holding none has no figure at all (nil).
+    func testTotalForAWindowWithOneOrNoReadings() {
+        let start = Date(timeIntervalSince1970: 0)
+        let series = exampleSeries(start: start)
+        XCTAssertEqual(RainAccumulation.total(from: series, in: start...start.addingTimeInterval(60)), 0)
+        XCTAssertNil(RainAccumulation.total(from: series, in: start.addingTimeInterval(60)...start.addingTimeInterval(120)))
+    }
 }

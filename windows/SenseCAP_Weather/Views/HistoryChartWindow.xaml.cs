@@ -48,6 +48,8 @@ public partial class HistoryChartWindow : Window
     private CancellationTokenSource? _loadCts;
     /// <summary>Raw points from the last successful load, in SenseCAP's own unit — re-converted (not re-fetched) on a unit-preference change, same as HistoryChartView.swift's <c>convertedPoints</c>.</summary>
     private IReadOnlyList<HistoryPoint> _rawPoints = [];
+    /// <summary>Rain Accumulation only: the raw since-reset "4213" readings (mm, ascending, including the 24 hours of lead-in before the charted range) that <see cref="_rawPoints"/>' trailing totals were computed from — kept so Redraw() can measure the rain in whatever window is on screen (see <see cref="RainAccumulation.Total"/>). Empty for every other chart.</summary>
+    private IReadOnlyList<HistoryPoint> _rawRainPoints = [];
     private string _unit = "";
     /// <summary>The plotted (converted) points behind the current drawing, kept around so mouse-move can find the nearest one without recomputing.</summary>
     private readonly List<(Point Screen, HistoryPoint Point)> _plotted = [];
@@ -138,6 +140,7 @@ public partial class HistoryChartWindow : Window
         try
         {
             IReadOnlyList<HistoryPoint> points;
+            IReadOnlyList<HistoryPoint> rawRain = [];
             if (_source.IsAirQuality)
             {
                 points = await _airQualityClient.FetchHistoryAsync(_source.Position!.Latitude, _source.Position.Longitude, range, token);
@@ -158,6 +161,7 @@ public partial class HistoryChartWindow : Window
                     var raw = await client.FetchHistoryAsync(
                         _source.MeasurementID!, range, token, RainAccumulation.TrailingWindow);
                     points = RainAccumulation.TrailingTotals(raw, DateTimeOffset.UtcNow - range.Span());
+                    rawRain = raw;
                 }
                 else
                 {
@@ -173,6 +177,7 @@ public partial class HistoryChartWindow : Window
                 return;
             }
             _rawPoints = points;
+            _rawRainPoints = rawRain;
             // A new range never opens zoomed into the previous one's window.
             _zoom = null;
             Redraw();
@@ -184,8 +189,9 @@ public partial class HistoryChartWindow : Window
         }
         catch (Exception ex)
         {
-            // Don't leave a previous range's min/max on screen beside an error.
+            // Don't leave a previous range's min/max (or rain total) on screen beside an error.
             ExtremesPanel.Visibility = Visibility.Collapsed;
+            RainTotalPanel.Visibility = Visibility.Collapsed;
             ErrorText.Text = ex.Message;
             ErrorText.Visibility = Visibility.Visible;
         }
@@ -222,6 +228,7 @@ public partial class HistoryChartWindow : Window
         if (_rawPoints.Count == 0)
         {
             ExtremesPanel.Visibility = Visibility.Collapsed;
+            RainTotalPanel.Visibility = Visibility.Collapsed;
             EmptyText.Visibility = ErrorText.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             return;
         }
@@ -277,6 +284,7 @@ public partial class HistoryChartWindow : Window
         {
             ShowNoExtremes();
         }
+        ShowRainTotal(preferences);
 
         var minY = converted.Min(p => p.Value);
         var maxY = converted.Max(p => p.Value);
@@ -348,6 +356,22 @@ public partial class HistoryChartWindow : Window
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
         });
+    }
+
+    /// <summary>Rain Accumulation only: fills in and shows RainTotalPanel with the rain that fell across <see cref="_drawnDomain"/> (the zoom window, or the whole range) — "—" if no raw reading falls inside it. Collapses the panel for every other chart. Called from Redraw() after <see cref="_drawnDomain"/> is set, so it follows every zoom/scroll.</summary>
+    /// <param name="preferences">The user's current display units, used to convert the millimeter total (e.g. to inches).</param>
+    private void ShowRainTotal(UnitPreferences preferences)
+    {
+        if (_source.IsAirQuality || _source.MeasurementID != RainAccumulation.MeasurementID)
+        {
+            RainTotalPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var totalMM = RainAccumulation.Total(_rawRainPoints, _drawnDomain.Start, _drawnDomain.End);
+        RainTotalText.Text = totalMM is { } mm
+            ? FormatExtreme(ReadingFormatter.ChartValue(RainAccumulation.MeasurementID, mm, "", preferences).Value)
+            : "—";
+        RainTotalPanel.Visibility = Visibility.Visible;
     }
 
     /// <summary>Shows the min/max row with "—" for both values — used when the zoom window holds no points.</summary>

@@ -287,6 +287,18 @@ Two details worth knowing:
 so that `_rain_last_24h_mm()` still sees the raw since-reset series it
 computes the tile's total from; only the chart endpoint applies it.
 
+**Total for the period shown.** Under Min/Max, this chart also shows the
+rain that fell across exactly what's on screen: the whole selected range, or
+the zoomed-in window, recomputed on every zoom and scroll. The plotted
+points can't give that figure, because their 24-hour windows overlap. So
+`rain_trailing_totals()` also returns a `cumulative` array alongside
+`points`, holding the reset-safe running total at each returned point, and
+the page's `showRainTotal()` subtracts the entry at the first visible point
+from the entry at the last one. That's the same result
+`rolling_rain_total_mm()` gives over those raw readings, so it follows the
+tile's rules: resets are handled the same way, and the first reading in view
+is the baseline.
+
 ## Trends, feels-like, and station warnings (current_weather.py / current_weather_txt.py)
 
 The Air Temperature and Barometric Pressure tiles show the change over the
