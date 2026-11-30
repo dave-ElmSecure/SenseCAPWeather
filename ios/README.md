@@ -559,6 +559,95 @@ saved credentials to the watch over `WatchConnectivity` whenever
 onboarding UI of its own — see the watch app's README's "Pairing" for the
 full mechanism.
 
+## Station cards
+
+Below the tile grid, the dashboard shows five cards — the same set, and the
+same maths, as `apache/cgi-bin/current_weather.py`'s (see
+[apache/README.md](../apache/README.md)'s "Sun & Moon, Derived, Records, Wind
+Rose and Radar"). Each card is left out when it has nothing to show (no
+station position, no wind data yet, and so on). The views are in
+`Views/StationCards.swift` and `Views/RadarCard.swift`.
+
+- **Sun & Moon** (`Models/Astronomy.swift`) — sunrise, sunset, day length,
+  moonrise, moonset, the moon's phase and illumination (drawn as a lit disc),
+  and the next full and new moon. It's computed on-device for the station's
+  SenseCAP position, using the Astronomical Almanac's low-precision Sun and
+  Moon series, which lands rise and set times within a minute or two. Rise and
+  set come from sampling the altitude every 10 minutes across the local day and
+  bisecting each horizon crossing, so a day with no moonrise (or a polar day or
+  night) reads "Up all day"/"Down all day" instead of a wrong time.
+- **Derived** (`Models/DerivedValues.swift`) — the NWS heat index (at or above
+  80 °F) and wind chill (at or below 50 °F, wind at least 3 mph), each shown
+  whenever it's defined, unlike the tile's single "Feels like" line. Also
+  heating and cooling degree days, for the last 24 hours and month to date, on
+  a 65 °F (18.3 °C) base, and FAO-56 Hargreaves reference evapotranspiration
+  (ET₀, mm/day) from the 24-hour temperature range and the station's latitude.
+- **Records** (`Models/RecordsStore.swift`) — the highest and lowest
+  temperature, strongest gust and wettest day, each with its date. SenseCAP
+  only keeps about 3 months of raw readings, so the app keeps its own summary
+  of each complete local day (high, low, gust, rain) in Application Support,
+  one JSON file per device. Rain is the sum of the non-negative steps in Rain
+  Accumulation, so a station reset can't count as negative rainfall. Each
+  refresh fetches up to 3 missing days, newest first, back to 90 days, with one
+  all-measurements request per day. Days already stored are never fetched
+  again, so the history fills in over the first few refreshes and then keeps
+  growing. Today's running figures come from the 24-hour series the dashboard
+  already downloads (`DailySummary.series`).
+- **Wind Rose** (`Models/WindRose.swift`) — 16 compass sectors by five speed
+  bands (0.5–2, 2–4, 4–6, 6–8 and ≥ 8 m/s, labelled in the user's units), from
+  the same 24 hours of Wind Direction and Wind Speed readings, paired when
+  they're within 60 seconds of each other. Readings below 0.5 m/s count as
+  calm. The card also names the prevailing direction and the calm share.
+- **Radar** (`Networking/RainViewerClient.swift`, `Views/RadarCard.swift`) —
+  RainViewer's past ~2 hours of radar frames, animated every 0.7 s over an
+  `MKMapView` centred on the station, with Pause/Play and the required
+  "Weather data by RainViewer" credit. Frames come from RainViewer's free,
+  keyless public API (`weather-maps.json`), and the list is reloaded every 10
+  minutes, since RainViewer drops frames older than about 2 hours. The radar
+  is **not** an `MKTileOverlay`. Swapping one tile overlay per frame made
+  MapKit refetch every frame's tiles each step, so the map flashed blank, and
+  hiding the other frames through renderer alpha doesn't work either (MapKit
+  bakes the alpha into tiles as it draws them). Instead, a single
+  `RadarOverlay` is drawn by a custom `RadarRenderer` from `RadarTileStore`,
+  an in-memory cache of decoded tiles. Every frame's on-screen tiles are
+  prefetched, the player only moves to frames whose tiles are all in, and
+  switching frames is just a redraw from memory. RainViewer's free tiles
+  stop at zoom 7 (deeper requests return a placeholder image), so deeper map
+  zooms draw upscaled crops of the zoom-7 tile (`RadarTiles.source`), and
+  the radar stays visible when zoomed in.
+
+## Widgets
+
+`Widgets/Shared/WeatherWidget.swift` is one WidgetKit widget, compiled into
+three extensions, each against its own app's `Models/`, `Networking/` and
+`Formatting/`:
+
+| Extension | Target (`project.yml`) | Families |
+| --- | --- | --- |
+| iOS Home Screen / Lock Screen | `SenseCAP_Weather Widgets` | small, medium, circular, rectangular, inline |
+| watchOS complications | `SenseCAP_Weather Watch Widgets` | circular, rectangular, inline, corner |
+| macOS desktop / Notification Center | `SenseCAP_Weather Widgets` in `macos/project.yml` | small, medium |
+
+The widget fetches the latest reading from SenseCAP itself, every 15 minutes
+(WidgetKit rations reloads, so it can't follow SenseCAP's 5-minute cadence).
+It shows temperature, humidity, wind, rain, pressure, UV and today's
+sunrise/sunset. It needs the credentials, the display units and the station
+position, which the app hands over as one JSON item, `WidgetConfig`
+(`Models/WidgetConfig.swift`). The app saves that item after each refresh and
+asks WidgetKit to reload only when it changes. Settings → Reset clears it, so
+the widgets go back to "Open SenseCAP Weather to set up".
+
+The handover goes through the **keychain**, not an App Group. This project's
+wildcard ad-hoc profile (`439DFSB44F.*`) can't carry an App Group, but it does
+grant keychain sharing. So each app and its extension list
+`$(AppIdentifierPrefix)org.davemercer.sensecap-weather.shared` as their first
+`keychain-access-groups` entry (in each target's `.entitlements`, generated
+from `project.yml`). New keychain items land in that first group by default,
+which is why `KeychainStore` needs no access-group parameter. Items saved
+before the entitlement existed stay readable, because an app's own
+application-identifier group is always searched. On the watch, the
+companion's paired credentials take the same route to its complications.
+
 ## Unit tests
 
 `SenseCAP_WeatherTests/` (XCTest, no third-party test packages) mirrors
@@ -572,11 +661,15 @@ to `.shared` for every real caller) so tests can exercise their actual
 request-building/response-parsing code offline, via the stub
 `Support/MockURLProtocol.swift`. `WatchConnectivityManagerTests` is limited
 to a smoke test — see its doc comment for why there's nothing more
-meaningful to assert without a real device pairing.
+meaningful to assert without a real device pairing. `AstronomyTests` checks
+against US Naval Observatory sunrise/sunset times and published 2024 moon
+phases, `DerivedValuesTests` against the NWS charts and FAO-56's worked
+examples, and `RecordsStoreTests` uses a temporary directory and a stub
+SenseCAP session. `WidgetConfigTests` exercises the real keychain.
 
 Run the suite:
 ```
-xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather -destination 'platform=iOS Simulator,name=iPhone 17' test
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather -destination 'platform=iOS Simulator,name=iPhone 12,OS=26.5' test
 ```
 Don't pass `CODE_SIGNING_ALLOWED=NO` here (unlike the plain compile-check
 command above) — an unsigned test bundle can't read/write the Simulator's

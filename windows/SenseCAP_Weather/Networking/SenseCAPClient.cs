@@ -394,6 +394,8 @@ public sealed class SenseCAPClient
             ["limit"] = DailyExtremesLimit.ToString(CultureInfo.InvariantCulture),
         }, cancellationToken).ConfigureAwait(false);
         var summary = ParseDailySummary(data);
+        // The same 24 hours also feed the Wind Rose and today's Records line.
+        summary.Series = ParseSeries(data);
         var extremes = summary.Extremes;
 
         try
@@ -414,6 +416,96 @@ public sealed class SenseCAPClient
             // Rain's range is optional — the other tiles still get theirs.
         }
         return summary;
+    }
+
+    /// <summary>Every measurement's readings between two moments — one all-measurements <c>list_telemetry_data</c> request. Used by <see cref="RecordsStore"/> to summarize one complete day. Mirrors SenseCAPClient.swift's <c>fetchSeries(start:end:)</c>.</summary>
+    /// <param name="start">Window start.</param>
+    /// <param name="end">Window end.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns><see cref="ParseSeries"/> of the response.</returns>
+    /// <exception cref="SenseCAPException">On any request/API failure.</exception>
+    public async Task<Dictionary<string, List<HistoryPoint>>> FetchSeriesAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken = default)
+    {
+        var data = await FetchAsync("list_telemetry_data", new Dictionary<string, string>
+        {
+            ["device_eui"] = _credentials.DeviceEUI,
+            ["time_start"] = start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["time_end"] = end.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            ["limit"] = DailyExtremesLimit.ToString(CultureInfo.InvariantCulture),
+        }, cancellationToken).ConfigureAwait(false);
+        return ParseSeries(data);
+    }
+
+    /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's timestamped readings, ascending (two channels for one measurement merge). Empty if there's no list.</summary>
+    /// <param name="data">The raw response body (shape as in <see cref="ParseDailySummary"/>).</param>
+    /// <exception cref="SenseCAPException">MalformedResponse if the body isn't a SenseCAP JSON envelope; Api on a non-"0" code.</exception>
+    public static Dictionary<string, List<HistoryPoint>> ParseSeries(byte[] data)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        using var _ = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("code", out var codeElement)
+            || codeElement.ValueKind != JsonValueKind.String)
+        {
+            throw SenseCAPException.MalformedResponse();
+        }
+        if (codeElement.GetString() != "0")
+        {
+            var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String ? msgElement.GetString() : null;
+            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+        }
+        var result = new Dictionary<string, List<HistoryPoint>>();
+        if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Object
+            || !dataElement.TryGetProperty("list", out var listElement) || listElement.ValueKind != JsonValueKind.Array
+            || listElement.GetArrayLength() <= 1 || listElement[0].ValueKind != JsonValueKind.Array
+            || listElement[1].ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+        var metadata = listElement[0];
+        var seriesLists = listElement[1];
+        var count = Math.Min(metadata.GetArrayLength(), seriesLists.GetArrayLength());
+        for (var i = 0; i < count; i++)
+        {
+            var meta = metadata[i];
+            if (meta.ValueKind != JsonValueKind.Array || meta.GetArrayLength() < 2 || seriesLists[i].ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+            var idElement = meta[1];
+            var measurementID = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : idElement.ToString();
+            if (string.IsNullOrEmpty(measurementID))
+            {
+                continue;
+            }
+            foreach (var entry in seriesLists[i].EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2 || !entry[0].TryGetDouble(out var value)
+                    || entry[1].ValueKind != JsonValueKind.String
+                    || !DateTimeOffset.TryParse(entry[1].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date))
+                {
+                    continue;
+                }
+                if (!result.TryGetValue(measurementID, out var list))
+                {
+                    result[measurementID] = list = [];
+                }
+                list.Add(new HistoryPoint(date, value));
+            }
+        }
+        foreach (var list in result.Values)
+        {
+            list.Sort((a, b) => a.Date.CompareTo(b.Date));
+        }
+        return result;
     }
 
     /// <summary>Parses an all-measurements <c>list_telemetry_data</c> response into each measurement's value range — kept for callers/tests that only need the ranges; see <see cref="ParseDailySummary"/>.</summary>

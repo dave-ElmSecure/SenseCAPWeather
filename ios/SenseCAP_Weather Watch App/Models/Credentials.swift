@@ -68,6 +68,8 @@ final class CredentialsStore {
         UserDefaults.standard.removeObject(forKey: Key.deviceEUI)
         KeychainStore.delete(forKey: Key.apiID)
         KeychainStore.delete(forKey: Key.apiKey)
+        // The widgets' copy too, so they fall back to their setup placeholder.
+        WidgetConfigStore.clear()
         credentials = nil
     }
 

@@ -180,6 +180,20 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
                                          size_t *out_count,
                                          long lead_in_seconds);
 
+// Fetches one measurement's readings between two moments — used by
+// storage/records_store.c to summarize one complete past day for the
+// Records card. Same parsing, ordering, truncation and error contract as
+// sensecap_client_fetch_history(); the `limit` sent is HISTORY_LIMIT
+// scaled to the window (288 per 24 hours).
+// creds/measurement_id/out_points/max_points/out_count: as in
+// sensecap_client_fetch_history().
+// start/end: the window, real Unix seconds (UTC); start <= end.
+// Returns: as sensecap_client_fetch_history().
+esp_err_t sensecap_client_fetch_history_range(const sensecap_credentials_t *creds,
+                                               const char *measurement_id, time_t start, time_t end,
+                                               sensecap_history_point_t *out_points, size_t max_points,
+                                               size_t *out_count);
+
 // Fetches the station's own registered position and display name —
 // mirrors SenseCAPClient.fetchDeviceInfo(); feeds net/air_quality_client.h
 // and the dashboard's title bar. out->has_position is false (not an

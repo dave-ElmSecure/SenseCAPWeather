@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// The watch app's only screen — a single scrollable column of the same
 /// readings as ios/'s DashboardView tile grid, plus the Air Quality row.
@@ -34,6 +35,8 @@ struct DashboardView: View {
     @State private var airQualityReading: AirQualityReading?
     /// The station's display name, shown above the readings list.
     @State private var deviceName: String?
+    /// The station's SenseCAP position, for the Sun & Moon and Derived rows.
+    @State private var devicePosition: DevicePosition?
 
     // Same cadence as ios/'s DashboardView — SenseCAP only refreshes
     // "latest telemetry" every ~5 minutes, so refreshing more often than
@@ -100,6 +103,16 @@ struct DashboardView: View {
                 if let airQualityReading {
                     AirQualityRowView(reading: airQualityReading, extremes: airQualityExtremes)
                 }
+
+                if !readings.isEmpty {
+                    DerivedRowView(
+                        values: Dictionary(readings.map { ($0.measurementID, $0.value) }, uniquingKeysWith: { a, _ in a }),
+                        temperatureRange: dailyExtremes["4097"], latitude: devicePosition?.latitude)
+                }
+
+                if let devicePosition {
+                    SunMoonRowView(position: devicePosition)
+                }
             }
             .navigationTitle("Weather")
             .toolbar {
@@ -126,6 +139,16 @@ struct DashboardView: View {
         async let status: () = refreshStationStatus()
         async let air: () = refreshAirQuality()
         _ = await (weather, extremes, status, air)
+        updateWidgets()
+    }
+
+    /// Shares the current credentials, units and station position with the
+    /// widgets (see WidgetConfig.swift), reloading them when that changed.
+    private func updateWidgets() {
+        guard let credentials = credentialsStore.credentials else { return }
+        if WidgetConfigStore.save(credentials: credentials, position: devicePosition) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     /// See ios/'s DashboardView.refreshAllDetached() doc comment — the same
@@ -193,6 +216,7 @@ struct DashboardView: View {
         do {
             let info = try await client.fetchDeviceInfo()
             deviceName = info.name
+            devicePosition = info.position
             let reading = try await airQualityClient.fetchCurrent(
                 latitude: info.position.latitude, longitude: info.position.longitude
             )

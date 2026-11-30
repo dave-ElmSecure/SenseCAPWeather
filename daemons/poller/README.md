@@ -94,11 +94,19 @@ Every poll that finds a *new* reading (see "Scheduling" below) writes `/var/tmp/
   "timestamp": "2026-08-17T12:00:00.000Z",
   "timestamp_ms": 1786968000000,
   "polled_at": "2026-08-17T12:00:03Z",
+  "station_status": {
+    "online": true,
+    "battery_low": false,
+    "battery_percent": 100,
+    "report_interval_minutes": 5
+  },
   "data": [ /* SenseCAP's own "data" array, verbatim */ ]
 }
 ```
 
 `timestamp`/`timestamp_ms` is the newest data-point timestamp SenseCAP returned (the same value the poller itself uses to detect an unchanged reading and to schedule the next poll — see below); `polled_at` is when this poller actually made the request. `data` is passed through unmodified from SenseCAP's response, so any other daemon reading this file gets the full, un-reinterpreted set of channels/measurements for the device.
+
+`station_status` is the station's own health as of this poll, from a second request each time a new reading is written: SenseCAP's `view_device_running_status` (`POST`, `{"device_euis": [...]}`), reduced to whether SenseCAP considers it online, whether the battery is low, the battery percentage, and the station's report interval in minutes (`null` when unknown). The [ntfy notifier](../notifier/README.md) uses it for its low-battery alert. The field is optional: if that request fails, the poller logs a WARNING and writes the reading without it.
 
 The file is written atomically (temp file + rename) so a concurrent reader never sees a partial write.
 

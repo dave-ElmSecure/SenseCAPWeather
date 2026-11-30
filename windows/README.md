@@ -208,7 +208,34 @@ offline, or battery low. The banner is re-checked every minute by a
 `DispatcherTimer`. See [`ios/README.md`](../ios/README.md)'s "Trends and
 feels-like" and "Station warnings" sections.
 
+## Station cards
+
+Below the tiles, `Views/StationCards.cs` builds the same five cards as the
+other apps (see [ios/README.md](../ios/README.md)'s "Station cards"). It
+draws them in code rather than XAML, because each is a column of label/value
+rows. The models are line-for-line C# ports: `Models/Astronomy.cs`,
+`Models/DerivedValues.cs`, `Models/WindRose.cs` and `Models/RecordsStore.cs`.
+The cards rebuild after each refresh and whenever a unit preference changes.
+The Windows-specific parts:
+
+- **Records** are kept in `%LOCALAPPDATA%\SenseCAP_Weather\records-<EUI>.json`,
+  next to `settings.json`, with the same `SENSECAP_WEATHER_STORAGE_SCOPE`
+  suffix. Each refresh backfills up to 3 missing days through
+  `SenseCAPClient.FetchSeriesAsync`, and today's figures come from
+  `DailySummary.Series`.
+- **Radar.** WPF has no map control, and the app takes no third-party
+  packages (so no WebView2 or Leaflet). `RadarCard` therefore draws its own
+  fixed 3×2 grid of 256 px Web Mercator tiles at zoom 6, centred on the
+  station: OpenStreetMap tiles underneath (requested with an identifying
+  User-Agent, as OSM's tile policy asks) and one RainViewer layer per past
+  frame on top at 70% opacity, cycled every 0.7 s. There's no pan or zoom.
+  The card credits both RainViewer and OpenStreetMap.
+
 ## Unit tests
+
+`AstronomyTests`, `DerivedValuesTests`, `WindRoseTests`, `RecordsStoreTests`
+(using a temp directory) and `RainViewerClientTests` mirror the Swift suites'
+reference values.
 
 `SenseCAP_WeatherTests/` mirrors `ios/SenseCAP_WeatherTests/`/
 `macos/SenseCAP_WeatherTests/` closely — same layout, same

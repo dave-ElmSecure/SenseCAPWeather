@@ -1,0 +1,27 @@
+[awekas]
+# Your AWEKAS data-account username and password (not the shop or forum
+# account). The password is sent only as its MD5 hash, which is masked in
+# this daemon's log. AWEKAS's FAQ warns that special characters (ä, ö, ü,
+# !, @) in the password can cause "password wrong" errors.
+username = YOUR_USERNAME
+password = YOUR_PASSWORD
+
+# The station's position in decimal degrees, sent with every upload.
+latitude = YOUR_LATITUDE
+longitude = YOUR_LONGITUDE
+
+# Language code sent with each upload: en, de, ...
+language = en
+
+# AWEKAS's upload endpoint. Here mainly so a local test double can
+# override it.
+host = http://data.awekas.at/eingabe_pruefung.php
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum 10.
+check_interval_seconds = 60
+
+# Shortest gap between uploads, in seconds. AWEKAS asks for no more than
+# one upload every 5 minutes, so the minimum is 300.
+upload_interval_seconds = 300

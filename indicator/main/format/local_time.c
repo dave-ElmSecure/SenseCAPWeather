@@ -18,3 +18,9 @@ time_t local_time_now(void)
 {
     return time(NULL) + (time_t)s_utc_offset_seconds;
 }
+
+// See local_time.h for this function's full contract.
+long local_time_utc_offset_seconds(void)
+{
+    return s_utc_offset_seconds;
+}

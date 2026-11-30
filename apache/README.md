@@ -13,7 +13,10 @@ returning its JSON responses unmodified.
   weather pages), `_device_position.py` (the station's location, from
   SenseCAP itself — see "Station location" below), `_forecast.py` (National
   Weather Service forecast), and `_air_quality.py` (Open-Meteo air quality)
-  — see below for both.
+  — see below for both. `_astronomy.py`, `_derived.py`, `_records.py` and
+  `_wind_rose.py` compute the dashboard's extra cards, and
+  `_dashboard_cards.py` renders them (see "Sun & Moon, Derived, Records,
+  Wind Rose and Radar" below).
 - `config/config.ini.example` — template for your SenseCAP API ID/API key.
 - `conf/weatherstation.conf` — Apache config snippet (ScriptAlias + CGI setup).
 
@@ -39,7 +42,7 @@ permissions, firewall) — see the comment header in that script for usage. It
 deploys a copy of `apache/` to `/opt/weatherstation` by default rather than
 serving directly from your clone, so file permissions stay predictable
 regardless of where/how you checked the repo out; re-run it after `git pull`
-to sync code changes (it leaves `config.ini` and `cache/` alone). The first
+to sync code changes (it leaves `config.ini`, `cache/` and `data/` alone). The first
 time it creates `config.ini`, it interactively prompts for your Device EUI,
 Application ID, and API Key and writes them straight in (or take them from
 `--device-eui`/`--api-id`/`--api-key` for a non-interactive install) — no
@@ -328,6 +331,57 @@ check still works from the readings alone. Same rules as the native apps'
 `StationHealth` (see [`ios/README.md`](../ios/README.md)'s "Station
 warnings").
 
+## Sun & Moon, Derived, Records, Wind Rose and Radar (current_weather.py only)
+
+Below the tiles, the dashboard shows four cards and a radar map. All of them
+use the station's SenseCAP position and the readings the page already
+fetches. The only new network requests are the Records backfill and the
+radar's frames.
+
+- **Sun & Moon** (`_astronomy.py`): sunrise, sunset, day length, moonrise,
+  moonset and phase (name, % lit, dates of the next full and new moon). It's
+  computed locally with the Astronomical Almanac's low-precision solar and
+  lunar series. Rise and set are found by sampling altitude every 10 minutes
+  across the local day and bisecting each horizon crossing. That covers days
+  with no moonrise or moonset, and polar day and night. Times are within a
+  minute or two of the USNO's.
+- **Derived** (`_derived.py`): NWS heat index and wind chill, each shown
+  separately whenever it's defined (≥ 80 °F; ≤ 50 °F with wind ≥ 3 mph), or
+  "—" otherwise. There are also heating/cooling degree days and FAO-56
+  Hargreaves reference evapotranspiration (ET₀). Hargreaves needs only the
+  temperature range and the latitude, unlike Penman–Monteith, which also
+  needs solar radiation. Degree days use a 65 °F (18.3 °C) base. The
+  last-24-hour values come from the tiles' low/high, and the month-to-date
+  totals come from the Records store.
+- **Records** (`_records.py`): the highest and lowest temperature, top gust
+  and wettest day, each with its date. SenseCAP keeps only ~3 months of
+  readings, so the page builds its own history in
+  `apache/data/records-<device_eui>.json` (gitignored, never swept): one
+  summary per complete local day. Each page view fetches at most 2 missing
+  days, newest first, one all-measurements `list_telemetry_data` request
+  each, so a new install fills in its 90 days over ~45 views. A stored day is
+  never fetched again, so records keep accumulating past SenseCAP's window.
+  Today's running figures come from the 24-hour fetch the tiles already make,
+  so today can set a record before it's over. Daily rain is the sum of the
+  non-negative steps in Rain Accumulation, so a station reset can't count as
+  negative rain. Set `SENSECAP_APACHE_DATA_DIR` to move the directory. The
+  Apache user needs write access to it; `install_pi.sh` creates it owned by
+  `www-data`.
+- **Wind Rose** (`_wind_rose.py`): the last 24 hours of paired Wind
+  Direction and Wind Speed readings, from the same 24-hour fetch. They're
+  binned into 16 sectors and five speed bands (0.5–2, 2–4, 4–6, 6–8, ≥ 8 m/s,
+  labeled in the visitor's speed unit). Readings under 0.5 m/s count as calm.
+  The rose is drawn as server-side SVG.
+- **Radar**: an animated map of RainViewer's past ~2 hours of radar frames,
+  over OpenStreetMap, centred on the station. It uses
+  [Leaflet](https://leafletjs.com/) 1.9.4 from unpkg (pinned with SRI
+  hashes) and RainViewer's free
+  [public API](https://www.rainviewer.com/api.html) (colour scheme 2,
+  smoothed, snow shown). RainViewer's free tiles stop at zoom 7, so Leaflet
+  upscales them past that. The free API is for personal use and needs the
+  "Weather data by RainViewer" attribution, which the map shows. The card is
+  left out when SenseCAP has no position for the station.
+
 ## Testing without Apache
 
 Each script is a normal CGI program, so it can be run directly by setting
@@ -342,7 +396,8 @@ QUERY_STRING="device_eui=2CF7F1C0XXXXXXXX" python3 apache/cgi-bin/view_latest_te
 packages) covering every `_*.py` helper module and every endpoint script —
 network calls are stubbed via `unittest.mock.patch("urllib.request.urlopen")`,
 `apache/cache/` is never touched (a `tempfile.TemporaryDirectory()` stands in
-for it), and each endpoint script is driven end-to-end through a fake
+for it), `apache/data/` neither (`testutil.py` points
+`SENSECAP_APACHE_DATA_DIR` at a temporary directory), and each endpoint script is driven end-to-end through a fake
 `QUERY_STRING` with `sys.stdout` captured, asserting on the emitted
 status/header lines and JSON/HTML body. Run the whole suite with:
 ```

@@ -9,6 +9,7 @@ cgi-bin module.
 import io
 import os
 import sys
+import tempfile
 from unittest import mock
 
 # Absolute path to apache/cgi-bin, derived from this file's own location
@@ -17,6 +18,10 @@ from unittest import mock
 CGI_BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cgi-bin")
 if CGI_BIN not in sys.path:
     sys.path.insert(0, CGI_BIN)
+
+# Station records (_records.py) persist to disk; point them at a throwaway
+# directory for the whole test run so no test writes into apache/data/.
+os.environ["SENSECAP_APACHE_DATA_DIR"] = tempfile.mkdtemp(prefix="sensecap-apache-tests-")
 
 
 class FakeHTTPResponse:

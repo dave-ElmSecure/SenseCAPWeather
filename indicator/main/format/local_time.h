@@ -59,3 +59,12 @@ void local_time_set_utc_offset_seconds(long offset_seconds);
 // time(NULL) directly for that, same as every other file in this app
 // already does.
 time_t local_time_now(void);
+
+// The UTC offset local_time_set_utc_offset_seconds() last set, seconds
+// east of UTC (0 until it's called) — for code that needs local *day
+// boundaries* as real Unix timestamps (format/astronomy.c's rise/set
+// search, storage/records_store.c's per-day summaries): local midnight
+// is a real timestamp minus this offset. Same DST caveat as above.
+// Takes no arguments.
+// Returns: the cached offset, any long.
+long local_time_utc_offset_seconds(void);

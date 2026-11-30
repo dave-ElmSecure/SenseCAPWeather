@@ -10,6 +10,11 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 - [`publishers/pwsweather/`](publishers/pwsweather/README.md) — publishes new readings to [PWSWeather](https://www.pwsweather.com), which accepts the same upload format as Weather Underground; a copy of the WU publisher with PWSWeather's endpoint, credentials, and response rules. Implemented, not yet tested against a live station.
 - [`publishers/windy/`](publishers/windy/README.md) — publishes new readings to [Windy](https://www.windy.com) via the Windy Stations API v2, in its native metric fields, keeping to Windy's one-upload-per-5-minutes limit. Implemented, not yet tested against a live station.
 
+- [`publishers/weathercloud/`](publishers/weathercloud/README.md) — publishes new readings to [Weathercloud](https://weathercloud.net) via its device upload API, in tenths of metric units, keeping to Weathercloud's 10-minute minimum for free accounts. Implemented, not yet tested against a live station.
+- [`publishers/openweathermap/`](publishers/openweathermap/README.md) — publishes new readings to [OpenWeatherMap](https://openweathermap.org/stations) via its Weather Stations API 3.0, registering the station on first run. Implemented, not yet tested against a live station.
+- [`publishers/awekas/`](publishers/awekas/README.md) — publishes new readings to [AWEKAS](https://www.awekas.at) via its semicolon-separated upload format. Implemented, not yet tested against a live station.
+- [`notifier/`](notifier/README.md) — not a publisher: watches the same file and sends a push notification through [ntfy](https://ntfy.sh) when the station stops reporting, goes offline, or its battery runs low. Implemented.
+
 Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
 
 ## Shared code
@@ -18,13 +23,13 @@ Further weather-aggregator pusher daemons (if any) would live alongside these un
 
 ## Unit tests
 
-Each of `include/`, `poller/`, and the four `publishers/*/` directories
+Each of `include/`, `poller/`, `notifier/`, and the seven `publishers/*/` directories
 has its own `tests/` directory (stdlib `unittest`, no
 third-party test packages), importing that component's `src/` the same way
 the daemon itself does. Network calls are stubbed via
 `unittest.mock.patch`/`mock.patch.object`, and file-based state (data files,
 status files, log files) is exercised against `tempfile.TemporaryDirectory()`
-rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all six suites:
+rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all ten suites:
 ```
 python3 -m unittest discover -s daemons/include/tests -v
 python3 -m unittest discover -s daemons/poller/tests -v
@@ -32,4 +37,8 @@ python3 -m unittest discover -s daemons/publishers/weather_underground/tests -v
 python3 -m unittest discover -s daemons/publishers/cwop/tests -v
 python3 -m unittest discover -s daemons/publishers/pwsweather/tests -v
 python3 -m unittest discover -s daemons/publishers/windy/tests -v
+python3 -m unittest discover -s daemons/publishers/weathercloud/tests -v
+python3 -m unittest discover -s daemons/publishers/openweathermap/tests -v
+python3 -m unittest discover -s daemons/publishers/awekas/tests -v
+python3 -m unittest discover -s daemons/notifier/tests -v
 ```

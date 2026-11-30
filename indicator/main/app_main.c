@@ -94,6 +94,9 @@
 #include "ui/night_dim.h"
 #include "ui/provisioning_choice_screen.h"
 #include "ui/manual_entry_screen.h"
+#include "ui/station_cards.h"
+#include "storage/records_store.h"
+#include "format/local_time.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -367,6 +370,40 @@ static void substitute_rain_rolling_total(sensecap_reading_t *readings, size_t *
     readings[index].value = rain_rolling_total(history, count);
 }
 
+// Snapshots everything the station cards (ui/station_cards.h) draw from:
+// the position, the latest temperature/humidity/wind, the 24-hour
+// temperature range and wind readings from net/history_cache.h, and the
+// records from storage/records_store.h. Runs on the refresh task, after
+// history_cache_refresh(), and touches no LVGL object.
+// readings/reading_count: this cycle's readings (count may be 0).
+// out: filled in; must not be NULL.
+// Returns: nothing (void).
+static void build_station_cards(const sensecap_reading_t *readings, size_t reading_count, station_cards_data_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->has_position = s_has_position;
+    out->latitude = s_latitude;
+    out->longitude = s_longitude;
+    out->utc_offset_s = local_time_utc_offset_seconds();
+    for (size_t i = 0; i < reading_count; i++) {
+        const sensecap_reading_t *r = &readings[i];
+        if (strcmp(r->measurement_id, "4097") == 0) { out->has_air = true; out->air_c = r->value; }
+        else if (strcmp(r->measurement_id, "4098") == 0) { out->has_humidity = true; out->humidity = r->value; }
+        else if (strcmp(r->measurement_id, "4105") == 0) { out->has_wind = true; out->wind_mps = r->value; }
+    }
+    out->has_temp_range = history_cache_get_range("4097", &out->temp_min_c, &out->temp_max_c);
+    records_store_compute(out->utc_offset_s, &out->records);
+    // static: 2 × 300 points × 16 bytes is too much for this task's stack.
+    static sensecap_history_point_t directions[HISTORY_CACHE_MAX_POINTS], speeds[HISTORY_CACHE_MAX_POINTS];
+    size_t direction_count = 0, speed_count = 0;
+    if (history_cache_get("4104", directions, HISTORY_CACHE_MAX_POINTS, &direction_count)
+        && history_cache_get("4105", speeds, HISTORY_CACHE_MAX_POINTS, &speed_count)) {
+        wind_rose_from_series(directions, direction_count, speeds, speed_count, &out->rose);
+    } else {
+        wind_rose_init(&out->rose);
+    }
+}
+
 // Fetches latest readings + Air Quality (if a position is on file) and
 // pushes them into the dashboard tileview, then (see the
 // history_cache_refresh() call below) re-fetches every one of those
@@ -452,9 +489,16 @@ static void refresh_task(void *arg)
 
     history_cache_refresh(&s_credentials, readings, reading_count, s_has_position, s_latitude, s_longitude);
 
+    // One missing past day per cycle into the Records store (three
+    // requests), then the station cards from the now-fresh history.
+    records_store_backfill_one(&s_credentials, local_time_utc_offset_seconds());
+    static station_cards_data_t cards;
+    build_station_cards(readings, reading_count, &cards);
+
     // The tiles were rebuilt above from the *previous* cycle's history;
     // now that it's fresh, bring their 24-hour low/high lines up to date.
     display_lvgl_lock();
+    dashboard_tileview_set_cards(&cards);
     dashboard_tileview_refresh_extremes();
     display_lvgl_unlock();
 
@@ -789,6 +833,9 @@ void app_main(void)
     ESP_ERROR_CHECK(screen_timeout_store_init());
     ESP_ERROR_CHECK(tile_order_store_init()); // saved dashboard tile order — see ui/tile_order_screen.h
     ESP_ERROR_CHECK(brightness_store_init()); // Brightness / Night Dimming — see ui/night_dim.h
+    // Records card's per-day summaries — non-fatal: on an NVS error the
+    // store just starts empty (see storage/records_store.h).
+    records_store_init();
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it

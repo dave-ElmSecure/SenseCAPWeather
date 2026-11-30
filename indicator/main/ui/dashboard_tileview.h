@@ -5,6 +5,7 @@
 #include "lvgl.h"
 #include "../net/sensecap_client.h"
 #include "../net/air_quality_client.h"
+#include "station_cards.h"
 
 // The dashboard's lv_tileview — mirrors DashboardView.swift's tile grid,
 // adapted to swipe-between-full-screen pages for this display's smaller
@@ -150,3 +151,12 @@ void dashboard_tileview_set_station_status(const sensecap_station_status_t *stat
 // station that genuinely reports no Air Temperature channel), in which
 // case *out_value/*out_unit are left untouched.
 bool dashboard_tileview_get_temperature(double *out_value, const char **out_unit);
+
+// Replaces the data behind the station-card pages (Sun & Moon, Derived,
+// Records, Wind Rose — see ui/station_cards.h) and rebuilds the
+// dashboard so they appear after the tile pages. Same threading
+// requirement as dashboard_tileview_update() (LVGL task, or
+// display_lvgl_lock() held).
+// cards: the new data; must not be NULL (copied).
+// Returns: nothing (void).
+void dashboard_tileview_set_cards(const station_cards_data_t *cards);

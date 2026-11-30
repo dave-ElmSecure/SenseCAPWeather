@@ -120,6 +120,15 @@ class RunOnePollTests(unittest.TestCase):
         }
         self.logger = mock.MagicMock()
         self.status_tracker = mock.MagicMock()
+        # Every new reading also fetches the station's running status —
+        # stubbed here so no test reaches the network.
+        status_patch = mock.patch.object(
+            sensecap_client, "fetch_station_status",
+            return_value={"online": True, "battery_low": False, "battery_percent": 90,
+                          "report_interval_minutes": 5},
+        )
+        self.fetch_station_status = status_patch.start()
+        self.addCleanup(status_patch.stop)
 
     def test_failed_poll_keeps_last_timestamp_and_schedules_now_plus_interval(self):
         """A failed poll must keep the previous last_timestamp_ms unchanged, schedule the next poll for now + interval, and not write the data file."""
@@ -151,6 +160,26 @@ class RunOnePollTests(unittest.TestCase):
         self.assertEqual(new_ts, reading_ts_ms)
         self.assertEqual(next_poll_at, (reading_ts_ms / 1000) + 360)
         self.assertTrue(os.path.exists(self._data_path))
+
+    def test_new_reading_carries_station_status(self):
+        """A new reading's data file must include the station status fetched in the same poll."""
+        with mock.patch.object(sensecap_client, "fetch_latest_telemetry", return_value=({"data": []}, 5000)), \
+             mock.patch("time.time", return_value=1000.0):
+            poller._run_one_poll(self.cfg, self.logger, self.status_tracker, last_timestamp_ms=None)
+        with open(self._data_path) as f:
+            envelope = json.load(f)
+        self.assertEqual(envelope["station_status"]["battery_percent"], 90)
+
+    def test_failed_status_fetch_still_writes_reading_without_it(self):
+        """If the status fetch fails, the reading must still be written, just without a station_status field."""
+        self.fetch_station_status.side_effect = sensecap_client.StationStatusError("down")
+        with mock.patch.object(sensecap_client, "fetch_latest_telemetry", return_value=({"data": []}, 5000)), \
+             mock.patch("time.time", return_value=1000.0):
+            poller._run_one_poll(self.cfg, self.logger, self.status_tracker, last_timestamp_ms=None)
+        with open(self._data_path) as f:
+            envelope = json.load(f)
+        self.assertNotIn("station_status", envelope)
+        self.logger.warning.assert_called()
 
     def test_stale_reading_timestamp_falls_back_to_now_plus_interval(self):
         """A reading timestamp old enough that scheduling from it would land in the past must fall back to scheduling from now + interval instead."""
@@ -197,7 +226,8 @@ class MainTests(unittest.TestCase):
         }
         payload = {"data": [{"points": [{"measurement_id": 4097}]}]}
         with mock.patch("poller.config.load_config", return_value=cfg), \
-             mock.patch.object(sensecap_client, "fetch_latest_telemetry", return_value=(payload, 1704067200000)):
+             mock.patch.object(sensecap_client, "fetch_latest_telemetry", return_value=(payload, 1704067200000)), \
+             mock.patch.object(sensecap_client, "fetch_station_status", return_value={"online": True}):
             exit_code = poller.main(["--once"])
         self.assertEqual(exit_code, 0)
         self.assertTrue(os.path.exists(self._data_path))

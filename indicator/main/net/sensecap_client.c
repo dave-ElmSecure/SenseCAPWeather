@@ -315,29 +315,25 @@ esp_err_t sensecap_client_fetch_latest_readings(const sensecap_credentials_t *cr
 // happen since it's the request's own upper bound.
 #define HISTORY_LIMIT 288
 
-// See sensecap_client.h for this function's full argument/return-value
-// contract.
-esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
-                                         const char *measurement_id,
-                                         sensecap_history_point_t *out_points,
-                                         size_t max_points,
-                                         size_t *out_count,
-                                         long lead_in_seconds)
+// Fetches one measurement's readings in [start, end] — the shared body of
+// sensecap_client_fetch_history() (a trailing 24-hour window) and
+// sensecap_client_fetch_history_range() (an arbitrary one).
+// creds/measurement_id/out_points/max_points/out_count: as in
+// sensecap_client_fetch_history().
+// start/end: the window, real Unix seconds; start <= end.
+// limit: the `limit` sent to SenseCAP, > 0.
+// Returns: as sensecap_client_fetch_history().
+static esp_err_t fetch_window(const sensecap_credentials_t *creds, const char *measurement_id,
+                              time_t start, time_t end, int limit,
+                              sensecap_history_point_t *out_points, size_t max_points, size_t *out_count)
 {
     *out_count = 0;
-
-    time_t now = time(NULL);
-    long span_seconds = HISTORY_SPAN_SECONDS + (lead_in_seconds > 0 ? lead_in_seconds : 0);
-    time_t start = now - (time_t)span_seconds;
-    // Scaled with the window so a lead-in adds capacity for its own
-    // readings rather than crowding out the 24 hours actually displayed.
-    int limit = (int)((long long)HISTORY_LIMIT * span_seconds / HISTORY_SPAN_SECONDS);
 
     char url[320];
     snprintf(url, sizeof(url),
              "%s/list_telemetry_data?device_eui=%s&measurement_id=%s&time_start=%lld&time_end=%lld&limit=%d",
              HOST, creds->device_eui, measurement_id,
-             (long long)start * 1000LL, (long long)now * 1000LL, limit);
+             (long long)start * 1000LL, (long long)end * 1000LL, limit);
 
     char auth_header[AUTH_HEADER_BUF_LEN];
     build_basic_auth_header(creds, auth_header, sizeof(auth_header));
@@ -417,6 +413,36 @@ esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
         out_points[j] = key;
     }
     return ESP_OK;
+}
+
+// See sensecap_client.h for this function's full argument/return-value
+// contract.
+esp_err_t sensecap_client_fetch_history(const sensecap_credentials_t *creds,
+                                         const char *measurement_id,
+                                         sensecap_history_point_t *out_points,
+                                         size_t max_points,
+                                         size_t *out_count,
+                                         long lead_in_seconds)
+{
+    time_t now = time(NULL);
+    long span_seconds = HISTORY_SPAN_SECONDS + (lead_in_seconds > 0 ? lead_in_seconds : 0);
+    // Scaled with the window so a lead-in adds capacity for its own
+    // readings rather than crowding out the 24 hours actually displayed.
+    int limit = (int)((long long)HISTORY_LIMIT * span_seconds / HISTORY_SPAN_SECONDS);
+    return fetch_window(creds, measurement_id, now - (time_t)span_seconds, now, limit,
+                        out_points, max_points, out_count);
+}
+
+// See sensecap_client.h for this function's full argument/return-value
+// contract.
+esp_err_t sensecap_client_fetch_history_range(const sensecap_credentials_t *creds,
+                                               const char *measurement_id, time_t start, time_t end,
+                                               sensecap_history_point_t *out_points, size_t max_points,
+                                               size_t *out_count)
+{
+    long span = (long)(end - start);
+    int limit = (int)((long long)HISTORY_LIMIT * (span > 0 ? span : 1) / HISTORY_SPAN_SECONDS) + 1;
+    return fetch_window(creds, measurement_id, start, end, limit, out_points, max_points, out_count);
 }
 
 // See sensecap_client.h for this function's full argument/return-value

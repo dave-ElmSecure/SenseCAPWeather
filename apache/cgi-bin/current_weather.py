@@ -39,6 +39,10 @@ from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
+from _dashboard_cards import (
+    render_derived_card, render_radar_section, render_records_card, render_sun_moon_card, render_wind_rose_card,
+)
+from _records import get_records
 from _unit_preferences import current_units
 from _station_status import fetch_station_status, station_warnings, warning_message
 from _weather_readings import (
@@ -177,6 +181,35 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .day-card .d-gust {{ color: var(--ink-muted); font-size: 0.72em; }}
   .day-card .badge {{ margin: 0 auto; }}
   .day-card .d-desc {{ color: var(--ink-muted); font-size: 0.72em; line-height: 1.3; }}
+
+  /* Sun & Moon, Derived, Records, Wind Rose and Radar cards (see _dashboard_cards.py). */
+  .card-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 28px; }}
+  .card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }}
+  .card h3 {{ font-size: 0.95em; margin: 0 0 10px; }}
+  .card-row {{ display: flex; justify-content: space-between; gap: 10px; font-size: 0.88em; padding: 4px 0;
+               border-bottom: 1px solid var(--border); }}
+  .card-row:last-of-type {{ border-bottom: none; }}
+  .card-row span:first-child {{ color: var(--ink-secondary); }}
+  .card-row span:last-child {{ font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }}
+  .card-date {{ color: var(--ink-muted); font-weight: 400; font-size: 0.9em; margin-left: 4px; }}
+  .card-note {{ color: var(--ink-muted); font-size: 0.78em; margin: 8px 0 0; }}
+  .moon-phase {{ display: flex; gap: 12px; align-items: center; margin-top: 10px; }}
+  .moon-name {{ font-weight: 600; font-size: 0.92em; }}
+  .moon-phase .card-note {{ margin: 2px 0 0; }}
+  .moon-dark {{ fill: var(--grid); }}
+  .moon-lit {{ fill: #f2e6b8; }}
+  .wind-rose {{ display: block; width: 100%; max-width: 240px; margin: 0 auto; }}
+  .rose-ring {{ fill: none; stroke: var(--grid); stroke-width: 1; }}
+  .rose-label {{ fill: var(--ink-muted); font-size: 11px; }}
+  .rose-legend {{ display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; font-size: 0.72em;
+                  color: var(--ink-secondary); margin-top: 6px; }}
+  .rose-key i {{ display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }}
+  .radar-card {{ margin-top: 12px; }}
+  .radar-head {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; }}
+  .radar-head h3 {{ margin: 0; }}
+  .radar-controls {{ display: flex; align-items: center; gap: 8px; }}
+  .radar-controls .card-note {{ margin: 0; }}
+  .radar-map {{ height: 360px; border-radius: 10px; margin-top: 10px; z-index: 0; }}
 
   .overlay {{
     position: fixed; inset: 0; background: var(--overlay); display: flex;
@@ -1302,7 +1335,7 @@ def render_units_row(units):
 
 def render_page(
     readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None, units=None,
-    warnings_html="",
+    warnings_html="", cards_html="",
 ):
     """Render the full HTML dashboard page.
 
@@ -1334,6 +1367,9 @@ def render_page(
         warnings_html: pre-rendered station-warning banner from
             `render_station_warnings`, shown under the "As of" line.
             Defaults to "".
+        cards_html: pre-rendered Sun & Moon/Derived/Records/Wind Rose/Radar
+            cards from `build_cards_html`, shown between the tile grid and
+            the forecast. Defaults to "".
 
     Returns:
         A complete HTML document as a string, ready to hand to
@@ -1355,6 +1391,7 @@ def render_page(
         parts.extend(render_tile(r) for r in readings)
         parts.append(air_quality_html)
         parts.append("</div>")
+        parts.append(cards_html)
         parts.append(forecast_html)
         body = "\n".join(parts)
 
@@ -1415,12 +1452,13 @@ def add_daily_summary_display(readings, config, device_eui, units):
             `_unit_preferences.current_units()`).
 
     Returns:
-        None.
+        The `fetch_daily_summary` dict (reused by `build_cards_html`), or
+        None if it failed.
     """
     try:
         summary = fetch_daily_summary(config, device_eui)
     except Exception:
-        return
+        return None
     extremes, trends = summary.get("extremes", {}), summary.get("trends", {})
     for r in readings:
         low_high = extremes.get(r["measurement_id"])
@@ -1434,6 +1472,44 @@ def add_daily_summary_display(readings, config, device_eui, units):
                 trend_direction(r["measurement_id"], trend),
                 format_trend(r["measurement_id"], trend, r["unit"], units),
             )
+    return summary
+
+
+def build_cards_html(readings, summary, config, device_eui, lat, lon, tz_name, units, now_s=None):
+    """The Sun & Moon, Derived, Records and Wind Rose cards, then the Radar card.
+
+    Best-effort throughout: each card renders its own "unavailable" note
+    when its inputs are missing, and a failed records update just leaves
+    the Records card on its placeholder.
+
+    Args:
+        readings: the page's reading dicts (for current values).
+        summary: `fetch_daily_summary` output, or None.
+        config: dict of settings loaded from config.ini.
+        device_eui: the station's device EUI.
+        lat: station latitude, or None.
+        lon: station longitude, or None.
+        tz_name: IANA timezone name.
+        units: the visitor's display units.
+        now_s: Unix seconds; defaults to now.
+
+    Returns:
+        HTML: a `.card-grid` of four cards, followed by the radar card (or
+        nothing for it, without a position).
+    """
+    summary = summary or {}
+    values = {r["measurement_id"]: as_float(r.get("value")) for r in readings}
+    try:
+        records = get_records(config, device_eui, tz_name, summary.get("today") or {}, now_s)
+    except Exception:
+        records = None
+    cards = [
+        render_sun_moon_card(lat, lon, tz_name, now_s),
+        render_derived_card(values, summary.get("extremes") or {}, lat, units, records, now_s, tz_name),
+        render_records_card(records, units),
+        render_wind_rose_card(summary.get("wind_rose"), units),
+    ]
+    return '<div class="card-grid">' + "".join(cards) + "</div>" + render_radar_section(lat, lon)
 
 
 def build_warnings_html(readings, config, device_eui, tz_name, now_ms=None):
@@ -1493,8 +1569,9 @@ def main():
 
         readings, error, status = fetch_current_readings(config, device_eui, units)
         warnings_html = ""
+        summary = None
         if not error:
-            add_daily_summary_display(readings, config, device_eui, units)
+            summary = add_daily_summary_display(readings, config, device_eui, units)
             add_feels_like_display(readings, units)
             warnings_html = build_warnings_html(readings, config, device_eui, tz_name)
 
@@ -1515,11 +1592,15 @@ def main():
 
         forecast_html = render_forecast_section(lat, lon, tz_name, units, position_error) if not error else ""
         air_quality_html = render_air_quality_tile(lat, lon) if not error else ""
+        cards_html = (
+            build_cards_html(readings, summary, config, device_eui, lat, lon, tz_name, units) if not error else ""
+        )
         common.respond_html(
             status,
             render_page(
                 readings, tz_name, device_eui, forecast_html, air_quality_html,
                 error=error, device_name=device_name, units=units, warnings_html=warnings_html,
+                cards_html=cards_html,
             ),
         )
     except common.ApiError as exc:

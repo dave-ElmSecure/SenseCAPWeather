@@ -18,8 +18,10 @@ import urllib.request
 
 #: Query-parameter names whose values are secrets and must never reach a
 #: log file. Matched case-insensitively, so Weather Underground's
-#: ``PASSWORD`` and a lowercase ``password`` are both covered.
-_SECRET_QUERY_PARAMS = frozenset({"password", "passwd", "pass"})
+#: ``PASSWORD`` and a lowercase ``password`` are both covered. ``key`` is
+#: Weathercloud's device key and ``appid`` OpenWeatherMap's API key — both
+#: carried in the query string by those publishers' upload requests.
+_SECRET_QUERY_PARAMS = frozenset({"password", "passwd", "pass", "key", "appid"})
 
 #: What a redacted value is replaced with in logged URLs — a fixed-width
 #: mask, deliberately not the secret's real length, so the log doesn't
@@ -91,7 +93,7 @@ class RequestFailed(Exception):
         self.reason = reason
 
 
-def logged_request(request, description, logger, status_tracker=None, timeout=15):
+def logged_request(request, description, logger, status_tracker=None, timeout=15, logged_url=None):
     """Sends a urllib Request, logging and status-tracking the outcome.
 
     Args:
@@ -115,6 +117,13 @@ def logged_request(request, description, logger, status_tracker=None, timeout=15
             deliberately shouldn't count toward those totals (uncommon —
             in practice every daemon should track every request it makes).
         timeout (int | float): Socket timeout in seconds for the request.
+        logged_url (str | None): The URL to write to the log and status
+            file in place of the real one, for a request whose secret
+            isn't a plain query parameter :func:`redact_url` can find —
+            e.g. AWEKAS's password hash, which is one field of a
+            semicolon-separated ``val`` string, or the ntfy topic, which
+            is part of the URL *path*. The caller masks it itself.
+            ``None`` (the default) logs ``redact_url(request.full_url)``.
 
     Returns:
         tuple[int, bytes]: ``(status_code, response_body)``. An HTTP
@@ -135,7 +144,7 @@ def logged_request(request, description, logger, status_tracker=None, timeout=15
     url = request.full_url
     # Everything below logs or status-tracks `logged_url`, never `url` —
     # see redact_url() for why the raw URL must not reach a log file.
-    logged_url = redact_url(url)
+    logged_url = redact_url(url) if logged_url is None else logged_url
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             status = response.status

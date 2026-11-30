@@ -54,6 +54,13 @@ static const lv_coord_t GRID_ROW_DSC[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_
 // dashboard_tileview_create() runs.
 static lv_obj_t *s_tileview = NULL;
 
+// The station-card data from the last dashboard_tileview_set_cards(),
+// replayed by every rebuild_tiles(); only valid when s_has_cards.
+static station_cards_data_t s_cards;
+// Whether s_cards has been set yet (false until the first refresh
+// cycle's cards arrive).
+static bool s_has_cards = false;
+
 // The most recent data passed to dashboard_tileview_update() — cached so
 // dashboard_tileview_refresh_display() can redraw the same tiles (e.g.
 // after a unit-preference change) without a new network fetch. Mirrors
@@ -411,6 +418,16 @@ static void set_saved_rank(tile_entry_t *entry)
 // dashboard_tileview_update() (LVGL task, or display_lvgl_lock() held).
 static void rebuild_tiles(void)
 {
+    // The page being viewed, so a background refresh (every 5 minutes,
+    // twice: tiles then station cards) doesn't snap the user back to the
+    // first page — restored at the end if that page still exists.
+    int active_column = 0;
+    lv_obj_t *active = lv_tileview_get_tile_act(s_tileview);
+    lv_coord_t page_width = lv_obj_get_width(s_tileview);
+    if (active != NULL && page_width > 0) {
+        active_column = lv_obj_get_x(active) / page_width;
+    }
+
     lv_obj_clean(s_tileview);
     s_tile_card_count = 0; // the cards it listed were just deleted
     s_listed_tile_count = 0;
@@ -563,6 +580,23 @@ static void rebuild_tiles(void)
         track_tile_card(card);
         slot_in_page = (slot_in_page + 1) % TILES_PER_PAGE;
     }
+
+    // The station cards follow the last tile page.
+    if (s_has_cards) {
+        station_cards_add_pages(s_tileview, column, &s_cards);
+    }
+
+    if (active_column > 0 && (uint32_t)active_column < lv_obj_get_child_cnt(s_tileview)) {
+        lv_obj_set_tile_id(s_tileview, (uint32_t)active_column, 0, LV_ANIM_OFF);
+    }
+}
+
+// See dashboard_tileview.h for this function's full contract.
+void dashboard_tileview_set_cards(const station_cards_data_t *cards)
+{
+    s_cards = *cards;
+    s_has_cards = true;
+    rebuild_tiles();
 }
 
 // See dashboard_tileview.h for this function's full contract.

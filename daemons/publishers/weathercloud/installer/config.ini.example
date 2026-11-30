@@ -1,0 +1,20 @@
+[weathercloud]
+# Obtain these from https://app.weathercloud.net: Devices -> the device's
+# settings (gear icon) -> Link device. The key is masked in this
+# daemon's log.
+weathercloud_id = YOUR_WEATHERCLOUD_ID
+weathercloud_key = YOUR_WEATHERCLOUD_KEY
+
+# Weathercloud's device-upload endpoint. This is here mainly so a local
+# test double can override it.
+host = http://api.weathercloud.net/v01/set
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum 10.
+check_interval_seconds = 60
+
+# Shortest gap between uploads, in seconds. Weathercloud's free Basic and
+# Plus plans accept one upload every 10 minutes (600); Pro and Premium
+# accept one a minute (minimum 60).
+upload_interval_seconds = 600
