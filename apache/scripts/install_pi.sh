@@ -17,7 +17,8 @@
 #      prompts for your Device EUI / Application ID / API Key and writes
 #      them in, and locks the file down to be unreadable by anyone but
 #      root/www-data.
-#   5. Creates the cache directory, owned by www-data.
+#   5. Creates the cache and data (station records) directories, owned by
+#      www-data.
 #   6. Runs `apache2ctl configtest`, reloads Apache, and (if ufw is active)
 #      opens port 80.
 #
@@ -142,7 +143,7 @@ python3 -m py_compile "$SOURCE_DIR"/apache/cgi-bin/*.py
 # ---------------------------------------------------------------------------
 # Deploy a clean copy of apache/ to the install directory.
 #
-# config/config.ini and cache/ are excluded from --delete so an already
+# config/config.ini, cache/ and data/ are excluded from --delete so an already
 # configured/running install survives re-running this script to pick up
 # code updates.
 # ---------------------------------------------------------------------------
@@ -151,11 +152,14 @@ log "Syncing apache/ tree ..."
 rsync -a --delete \
     --exclude 'config/config.ini' \
     --exclude 'cache/' \
+    --exclude 'data/' \
     "$SOURCE_DIR/apache/" "$INSTALL_DIR/apache/"
 
 CGI_DIR="$INSTALL_DIR/apache/cgi-bin"
 CONFIG_DIR="$INSTALL_DIR/apache/config"
 CACHE_DIR="$INSTALL_DIR/apache/cache"
+# Station records (_records.py): kept indefinitely, unlike the cache.
+DATA_DIR="$INSTALL_DIR/apache/data"
 CONF_FILE="$INSTALL_DIR/apache/conf/weatherstation.conf"
 
 chmod +x "$CGI_DIR"/*.py
@@ -220,9 +224,9 @@ chmod 750 "$CONFIG_DIR"
 chmod 640 "$CONFIG_DIR/config.ini"
 
 # Cache directory: written by the CGI process (runs as www-data).
-mkdir -p "$CACHE_DIR"
-chown -R www-data:www-data "$CACHE_DIR"
-chmod 750 "$CACHE_DIR"
+mkdir -p "$CACHE_DIR" "$DATA_DIR"
+chown -R www-data:www-data "$CACHE_DIR" "$DATA_DIR"
+chmod 750 "$CACHE_DIR" "$DATA_DIR"
 
 # Everything else under cgi-bin just needs to be world-readable/traversable
 # so www-data can execute it, regardless of INSTALL_DIR's parent perms.

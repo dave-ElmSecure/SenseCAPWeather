@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""HTML for current_weather.py's extra cards: Sun & Moon, Derived, Records, Wind Rose and Radar.
+
+Each `render_*` function returns one self-contained HTML fragment (a
+`<section class="card">`) built from data the page already has, or that its
+own module computes locally. All of them degrade to a short "unavailable"
+note rather than raising, so a missing position or a failed fetch never
+breaks the rest of the dashboard.
+"""
+import datetime
+import html
+import json
+import math
+import time
+from zoneinfo import ZoneInfo
+
+import _astronomy as astronomy
+import _derived as derived
+import _wind_rose as wind_rose
+from _weather_readings import SPEED_CONVERTERS, format_reading
+
+# RainViewer's public radar API (https://www.rainviewer.com/api.html): the
+# frame index the page's script fetches, and the deepest zoom its free
+# tiles serve. Beyond that zoom, Leaflet upscales the zoom-7 tiles.
+RAINVIEWER_MAPS_URL = "https://api.rainviewer.com/public/weather-maps.json"
+RAINVIEWER_MAX_ZOOM = 7
+
+# Leaflet, loaded from unpkg only on pages that show the radar card. Pinned
+# with Subresource Integrity hashes from Leaflet's own download page.
+LEAFLET_CSS = (
+    '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" '
+    'integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">'
+)
+LEAFLET_JS = (
+    '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" '
+    'integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>'
+)
+
+
+def _zone(tz_name):
+    """ZoneInfo for a name, UTC if it's unknown."""
+    try:
+        return ZoneInfo(tz_name)
+    except Exception:
+        return datetime.timezone.utc
+
+
+def format_clock(epoch_s, tz_name):
+    """A local clock time, e.g. "7:34 AM".
+
+    Args:
+        epoch_s: Unix seconds, or None.
+        tz_name: IANA timezone name.
+
+    Returns:
+        The time, or "—" for None.
+    """
+    if epoch_s is None:
+        return "—"
+    local = datetime.datetime.fromtimestamp(round(epoch_s / 60) * 60, _zone(tz_name))
+    return f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
+
+
+def format_day(date_text):
+    """A stored "YYYY-MM-DD" date as "Jul 14, 2026".
+
+    Args:
+        date_text: ISO date string.
+
+    Returns:
+        The readable date, or the input unchanged if it doesn't parse.
+    """
+    try:
+        d = datetime.date.fromisoformat(date_text)
+    except (TypeError, ValueError):
+        return date_text
+    return d.strftime(f"%b {d.day}, %Y")
+
+
+def format_duration(seconds):
+    """A day length, e.g. "9h 46m".
+
+    Args:
+        seconds: duration, or None.
+
+    Returns:
+        "Xh Ym", or "—" for None.
+    """
+    if seconds is None:
+        return "—"
+    minutes = round(seconds / 60)
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def _row(label, value, title=None):
+    """One label/value line of a card.
+
+    Args:
+        label: left-hand text (escaped here).
+        value: right-hand HTML (already escaped by the caller).
+        title: optional hover text.
+
+    Returns:
+        A `<div class="card-row">` string.
+    """
+    tip = f' title="{html.escape(title)}"' if title else ""
+    return f'<div class="card-row"{tip}><span>{html.escape(label)}</span><span>{value}</span></div>'
+
+
+def _card(title, body, extra_class=""):
+    """Wraps a card body in its section and heading.
+
+    Args:
+        title: card heading text.
+        body: inner HTML.
+        extra_class: additional class names.
+
+    Returns:
+        A `<section class="card ...">` string.
+    """
+    return f'<section class="card {extra_class}"><h3>{html.escape(title)}</h3>{body}</section>'
+
+
+def _unavailable(title, reason):
+    """A card that just explains why it has nothing to show."""
+    return _card(title, f'<p class="card-note">{html.escape(reason)}</p>')
+
+
+def moon_svg(elongation, size=44):
+    """A drawing of the Moon's lit portion.
+
+    The terminator is half an ellipse whose x-radius is |cos(elongation)| of
+    the Moon's radius: on the far side of the centre line while the Moon is
+    gibbous, on the near side while it's a crescent. Lit on the right while
+    waxing (as seen from the northern hemisphere).
+
+    Args:
+        elongation: degrees east of the Sun, [0, 360) (0 new, 180 full).
+        size: width/height, px.
+
+    Returns:
+        An inline `<svg>` string.
+    """
+    r = size / 2 - 1
+    c = size / 2
+    rx = abs(math.cos(math.radians(elongation))) * r
+    waxing = elongation < 180
+    gibbous = 90 < elongation < 270
+    # Outer limb on the lit side, then back along the terminator.
+    limb_sweep = 1 if waxing else 0
+    term_sweep = (1 if gibbous else 0) if waxing else (0 if gibbous else 1)
+    lit = (f"M{c:.1f},{c - r:.1f} A{r:.1f},{r:.1f} 0 0 {limb_sweep} {c:.1f},{c + r:.1f} "
+           f"A{rx:.1f},{r:.1f} 0 0 {term_sweep} {c:.1f},{c - r:.1f} Z")
+    return (f'<svg class="moon-icon" viewBox="0 0 {size} {size}" width="{size}" height="{size}" aria-hidden="true">'
+            f'<circle cx="{c}" cy="{c}" r="{r:.1f}" class="moon-dark"/><path d="{lit}" class="moon-lit"/></svg>')
+
+
+def render_sun_moon_card(lat, lon, tz_name, now_s=None):
+    """The Sun & Moon card: sunrise/sunset, day length, moonrise/moonset, phase.
+
+    Args:
+        lat: station latitude, or None if SenseCAP has no position on file.
+        lon: station longitude, or None.
+        tz_name: IANA timezone the times are shown in.
+        now_s: Unix seconds; defaults to now.
+
+    Returns:
+        The card's HTML.
+    """
+    title = "Sun & Moon"
+    if lat is None or lon is None:
+        return _unavailable(title, "Station position unavailable.")
+    now_s = time.time() if now_s is None else now_s
+    try:
+        s = astronomy.sun_moon_summary(lat, lon, tz_name, now_s)
+    except Exception:  # pragma: no cover - defensive
+        return _unavailable(title, "Couldn't compute sun and moon times.")
+    sun, moon, phase = s["sun"], s["moon"], s["phase"]
+
+    def event(body, key, stuck_up, stuck_down):
+        """A rise/set time, or why there isn't one today."""
+        if body[key] is not None:
+            return html.escape(format_clock(body[key], tz_name))
+        if body["up_all_day"]:
+            return stuck_up
+        if body["down_all_day"]:
+            return stuck_down
+        return "None today"
+
+    rows = [
+        _row("Sunrise", event(sun, "rise", "Up all day", "Down all day")),
+        _row("Sunset", event(sun, "set", "Up all day", "Down all day")),
+        _row("Day length", html.escape(format_duration(s["day_length_s"]))),
+        _row("Moonrise", event(moon, "rise", "Up all day", "Down all day")),
+        _row("Moonset", event(moon, "set", "Up all day", "Down all day")),
+    ]
+    next_full = datetime.datetime.fromtimestamp(s["next_full_s"], _zone(tz_name)).date().isoformat()
+    next_new = datetime.datetime.fromtimestamp(s["next_new_s"], _zone(tz_name)).date().isoformat()
+    phase_html = (
+        f'<div class="moon-phase">{moon_svg(phase["elongation"])}'
+        f'<div><div class="moon-name">{html.escape(phase["name"])}</div>'
+        f'<div class="card-note">{round(phase["illumination"] * 100)}% lit · '
+        f'full {html.escape(format_day(next_full))} · new {html.escape(format_day(next_new))}</div></div></div>'
+    )
+    return _card(title, "".join(rows) + phase_html)
+
+
+def _temperature(value_c, units):
+    """A °C value in the visitor's temperature unit."""
+    return html.escape(format_reading("4097", value_c, "°C", units))
+
+
+def _degree_days_text(heating_c_days, cooling_c_days, units):
+    """Heating/cooling degree days in the visitor's temperature unit, e.g. "12.6 / 0.0 °F·d".
+
+    Args:
+        heating_c_days: heating degree days, °C·days.
+        cooling_c_days: cooling degree days, °C·days.
+        units: the visitor's display units.
+
+    Returns:
+        "<heating> / <cooling> <unit>", one decimal each.
+    """
+    scale, unit = (1.8, "°F·d") if units.get("temperature") == "fahrenheit" else (1.0, "°C·d")
+    return f"{heating_c_days * scale:.1f} / {cooling_c_days * scale:.1f} {unit}"
+
+
+def render_derived_card(values, extremes, lat, units, records=None, now_s=None, tz_name="UTC"):
+    """The Derived card: heat index, wind chill, degree days and ET₀.
+
+    Args:
+        values: dict of measurement_id -> current float value (raw units).
+        extremes: dict of measurement_id -> [min, max] over 24 hours (raw
+            units), from `fetch_daily_summary`; may be {}.
+        lat: station latitude (for ET₀), or None.
+        units: the visitor's display units.
+        records: `_records.get_records` output (for month-to-date degree
+            days), or None.
+        now_s: Unix seconds; defaults to now.
+        tz_name: IANA timezone (for the day of year).
+
+    Returns:
+        The card's HTML.
+    """
+    now_s = time.time() if now_s is None else now_s
+    air, humidity, wind = values.get("4097"), values.get("4098"), values.get("4105")
+    heat = derived.heat_index_c(air, humidity)
+    chill = derived.wind_chill_c(air, wind)
+    rows = [
+        _row("Heat index", _temperature(heat, units) if heat is not None else "—",
+             "NWS heat index; defined at 80 °F (26.7 °C) and above"),
+        _row("Wind chill", _temperature(chill, units) if chill is not None else "—",
+             "NWS wind chill; defined at 50 °F (10 °C) and below with wind of 3 mph or more"),
+    ]
+    low_high = extremes.get("4097") if extremes else None
+    if low_high:
+        hdd, cdd = derived.degree_days(low_high[0], low_high[1])
+        rows.append(_row("Heat / cool deg. days", _degree_days_text(hdd, cdd, units),
+                         "Heating / cooling degree days from the last 24 hours' mean temperature, 65 °F (18.3 °C) base"))
+        if lat is not None:
+            day_of_year = datetime.datetime.fromtimestamp(now_s, _zone(tz_name)).timetuple().tm_yday
+            et0 = derived.hargreaves_et0(low_high[0], low_high[1], lat, day_of_year)
+            rows.append(_row("ET₀ (Hargreaves)", f"{et0:.1f} mm/day",
+                             "Reference evapotranspiration from the last 24 hours' temperature range"))
+    if records and records.get("day_count"):
+        rows.append(_row("Deg. days this month", _degree_days_text(records["month_hdd"], records["month_cdd"], units),
+                         "Heating / cooling degree days so far this month"))
+    return _card("Derived", "".join(rows))
+
+
+def render_records_card(records, units):
+    """The Records card: highest/lowest temperature, top gust, wettest day.
+
+    Args:
+        records: `_records.get_records` output, or None if it failed.
+        units: the visitor's display units.
+
+    Returns:
+        The card's HTML.
+    """
+    title = "Records"
+    if not records or not records.get("day_count"):
+        return _unavailable(title, "Building history from SenseCAP — check back after a few page views.")
+
+    def line(key, formatter):
+        """One record's value and date, or a dash."""
+        entry = records.get(key)
+        if not entry:
+            return "—"
+        value, date = entry
+        return f'{formatter(value)} <span class="card-date">{html.escape(format_day(date))}</span>'
+
+    rows = [
+        _row("Highest", line("high", lambda v: _temperature(v, units))),
+        _row("Lowest", line("low", lambda v: _temperature(v, units))),
+        _row("Top gust", line("gust", lambda v: html.escape(format_reading("4191", v, "m/s", units)))),
+        _row("Wettest day", line("wettest", lambda v: f"{v:.1f} mm")),
+    ]
+    note = (f'<p class="card-note">Over {records["day_count"]} day{"s" if records["day_count"] != 1 else ""} '
+            f'since {html.escape(format_day(records["since"]))}.</p>')
+    return _card(title, "".join(rows) + note)
+
+
+def speed_band_labels(units):
+    """Wind-rose legend labels in the visitor's speed unit.
+
+    Args:
+        units: the visitor's display units.
+
+    Returns:
+        One label per `wind_rose.SPEED_BANDS_MPS` band, e.g. "1–4 kn", "≥ 16 kn".
+    """
+    convert, suffix = SPEED_CONVERTERS.get(units.get("speed"), SPEED_CONVERTERS["metersPerSecond"])
+    edges = [convert(v) for v in wind_rose.SPEED_BANDS_MPS]
+
+    def fmt(v):
+        """Whole numbers, except for tiny values."""
+        return f"{v:.0f}" if v >= 10 or float(v).is_integer() else f"{v:.1f}"
+
+    labels = [f"{fmt(a)}–{fmt(b)} {suffix}" for a, b in zip(edges, edges[1:])]
+    labels.append(f"≥ {fmt(edges[-1])} {suffix}")
+    return labels
+
+
+def render_wind_rose_card(rose, units):
+    """The Wind Rose card for the last 24 hours.
+
+    Args:
+        rose: `_wind_rose.bin_pairs` output, or None.
+        units: the visitor's display units.
+
+    Returns:
+        The card's HTML.
+    """
+    title = "Wind Rose (24h)"
+    if not rose or not rose.get("total"):
+        return _unavailable(title, "No wind readings in the last 24 hours.")
+    prevailing = wind_rose.prevailing_sector(rose)
+    calm_pct = round(100 * rose["calm"] / rose["total"])
+    summary = (f"Mostly from {wind_rose.SECTOR_NAMES[prevailing]}" if prevailing is not None else "Calm") + \
+        f" · calm {calm_pct}%"
+    return _card(title, wind_rose.render_svg(rose, speed_band_labels(units)) +
+                 f'<p class="card-note">{html.escape(summary)}</p>', "card-rose")
+
+
+def render_radar_section(lat, lon):
+    """The Radar card: an animated RainViewer precipitation map around the station.
+
+    Args:
+        lat: station latitude, or None.
+        lon: station longitude, or None.
+
+    Returns:
+        The section's HTML, including Leaflet and the script that loads
+        RainViewer's frame list and steps through its past frames, or "" when
+        there's no position to centre on.
+    """
+    if lat is None or lon is None:
+        return ""
+    config = json.dumps({"lat": lat, "lon": lon, "mapsUrl": RAINVIEWER_MAPS_URL, "maxZoom": RAINVIEWER_MAX_ZOOM})
+    return f"""<section class="card radar-card">
+<div class="radar-head"><h3>Radar</h3>
+<div class="radar-controls"><button type="button" class="zoom-btn" id="radarPlay">Pause</button>
+<span class="card-note" id="radarTime"></span></div></div>
+<div id="radarMap" class="radar-map"></div>
+<p class="card-note" id="radarStatus" hidden></p>
+</section>
+{LEAFLET_CSS}
+{LEAFLET_JS}
+<script>
+(function () {{
+  // Station position and RainViewer settings, injected server-side.
+  var CFG = {config};
+  if (!window.L) {{ return; }}
+  var map = L.map('radarMap', {{ zoomControl: true, attributionControl: true, maxZoom: 10, scrollWheelZoom: false }})
+    .setView([CFG.lat, CFG.lon], 6);
+  L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+    maxZoom: 10, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }}).addTo(map);
+  L.circleMarker([CFG.lat, CFG.lon], {{ radius: 5, weight: 2, color: '#fff', fillColor: '#2a78d6', fillOpacity: 1 }}).addTo(map);
+  var frames = [], layers = {{}}, index = 0, timer = null;
+  var playBtn = document.getElementById('radarPlay');
+  var timeEl = document.getElementById('radarTime');
+  var statusEl = document.getElementById('radarStatus');
+  function layerFor(host, frame) {{
+    if (!layers[frame.path]) {{
+      // Colour scheme 2, smoothed, with snow shown — RainViewer's documented defaults.
+      layers[frame.path] = L.tileLayer(host + frame.path + '/256/{{z}}/{{x}}/{{y}}/2/1_1.png', {{
+        opacity: 0, maxNativeZoom: CFG.maxZoom, maxZoom: 10, zIndex: 10,
+        attribution: 'Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'
+      }});
+      layers[frame.path].addTo(map);
+    }}
+    return layers[frame.path];
+  }}
+  function show(i, host) {{
+    var previous = frames[index];
+    index = (i + frames.length) % frames.length;
+    if (previous) {{ layerFor(host, previous).setOpacity(0); }}
+    layerFor(host, frames[index]).setOpacity(0.7);
+    var t = new Date(frames[index].time * 1000);
+    timeEl.textContent = t.toLocaleTimeString([], {{ hour: 'numeric', minute: '2-digit' }});
+  }}
+  fetch(CFG.mapsUrl).then(function (r) {{ return r.json(); }}).then(function (data) {{
+    frames = (data.radar && data.radar.past) || [];
+    if (!frames.length) {{ throw new Error('no frames'); }}
+    var host = data.host;
+    index = frames.length - 1;
+    show(index, host);
+    function play() {{ timer = setInterval(function () {{ show(index + 1, host); }}, 700); playBtn.textContent = 'Pause'; }}
+    function pause() {{ clearInterval(timer); timer = null; playBtn.textContent = 'Play'; show(frames.length - 1, host); }}
+    playBtn.addEventListener('click', function () {{ if (timer) {{ pause(); }} else {{ play(); }} }});
+    play();
+  }}).catch(function () {{
+    statusEl.textContent = 'Radar unavailable right now.';
+    statusEl.hidden = false;
+    playBtn.hidden = true;
+  }});
+}})();
+</script>"""

@@ -22,7 +22,11 @@ public enum TrendDirection
 /// <summary>What the dashboard tiles derive from the last 24 hours of history — see <see cref="Networking.SenseCAPClient.FetchDailySummaryAsync"/>. All values in raw units.</summary>
 /// <param name="Extremes">Each measurement's 24-hour low/high, keyed by measurement_id.</param>
 /// <param name="Trends">The 3-hour trend for each measurement in <see cref="Trend.SteadyThresholds"/> that had enough history, keyed by measurement_id.</param>
-public sealed record DailySummary(Dictionary<string, ValueRange> Extremes, Dictionary<string, ValueTrend> Trends);
+public sealed record DailySummary(Dictionary<string, ValueRange> Extremes, Dictionary<string, ValueTrend> Trends)
+{
+    /// <summary>Every measurement's raw readings over the 24 hours, ascending, keyed by measurement_id — for the Wind Rose and today's Records line.</summary>
+    public Dictionary<string, List<HistoryPoint>> Series { get; set; } = [];
+}
 
 /// <summary>
 /// The 3-hour trend shown on the Air Temperature and Barometric Pressure

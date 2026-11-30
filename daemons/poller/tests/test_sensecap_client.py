@@ -6,6 +6,7 @@ _build_request()'s auth/query construction, and
 fetch_latest_telemetry()'s failure paths (request failure, non-200
 status, invalid JSON, no usable timestamp) plus its successful result.
 """
+import json
 import tempfile
 import unittest
 from unittest import mock
@@ -104,6 +105,52 @@ class FetchLatestTelemetryTests(unittest.TestCase):
             payload, timestamp_ms = sensecap_client.fetch_latest_telemetry(self.config, self.logger, self.status_tracker)
         self.assertEqual(timestamp_ms, sensecap_client._parse_iso_to_epoch_ms("2024-01-01T00:00:00.000Z"))
         self.assertEqual(payload["data"][0]["points"][0]["time"], "2024-01-01T00:00:00.000Z")
+
+
+class StationStatusTests(unittest.TestCase):
+    """Unit tests for sensecap_client.parse_station_status()/fetch_station_status()."""
+
+    CONFIG = {"host": "https://example.com/api", "api_id": "id", "api_key": "key", "device_eui": "EUI"}
+
+    def test_parses_first_device(self):
+        """A normal response maps to online/battery_low/battery_percent/report_interval_minutes."""
+        payload = {"code": "0", "data": [{"online_status": 1, "battery_status": 0, "battery_digit": 12,
+                                          "report_frequency": 5}]}
+        self.assertEqual(sensecap_client.parse_station_status(payload),
+                         {"online": True, "battery_low": True, "battery_percent": 12, "report_interval_minutes": 5})
+
+    def test_unknown_frequency_is_none(self):
+        """A report_frequency of 0 or -1 means unknown."""
+        payload = {"code": "0", "data": [{"online_status": 0, "battery_status": 1, "report_frequency": -1}]}
+        status = sensecap_client.parse_station_status(payload)
+        self.assertFalse(status["online"])
+        self.assertIsNone(status["report_interval_minutes"])
+        self.assertIsNone(status["battery_percent"])
+
+    def test_error_code_or_empty_data_raises(self):
+        """A non-"0" code or no device entry raises StationStatusError."""
+        for payload in ({"code": "1001", "msg": "x"}, {"code": "0", "data": []}, [], None):
+            with self.assertRaises(sensecap_client.StationStatusError):
+                sensecap_client.parse_station_status(payload)
+
+    def test_fetch_posts_device_euis_and_parses(self):
+        """fetch_station_status() POSTs {"device_euis": [eui]} and parses a 200 response."""
+        body = json.dumps({"code": "0", "data": [{"online_status": 1, "battery_status": 1}]}).encode()
+        with mock.patch.object(http_client, "logged_request", return_value=(200, body)) as logged_request:
+            status = sensecap_client.fetch_station_status(self.CONFIG, mock.MagicMock(), mock.MagicMock())
+        request = logged_request.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertTrue(request.full_url.endswith("/view_device_running_status"))
+        self.assertEqual(json.loads(request.data), {"device_euis": ["EUI"]})
+        self.assertTrue(status["online"])
+
+    def test_fetch_failures_raise(self):
+        """A transport failure, non-200, or non-JSON body raises StationStatusError."""
+        for kwargs in ({"side_effect": http_client.RequestFailed("down")},
+                       {"return_value": (500, b"oops")}, {"return_value": (200, b"not json")}):
+            with mock.patch.object(http_client, "logged_request", **kwargs):
+                with self.assertRaises(sensecap_client.StationStatusError):
+                    sensecap_client.fetch_station_status(self.CONFIG, mock.MagicMock(), mock.MagicMock())
 
 
 if __name__ == "__main__":

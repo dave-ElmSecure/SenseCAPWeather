@@ -124,4 +124,7 @@ struct DailySummary: Equatable {
     /// The 3-hour trend for each measurement in `Trend.steadyThresholds`
     /// that had enough history, keyed by measurement_id.
     var trends: [String: ValueTrend]
+    /// Every measurement's raw readings over the 24 hours, keyed by
+    /// measurement_id — for the Wind Rose and today's Records line.
+    var series: [String: [TimedValue]] = [:]
 }

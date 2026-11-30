@@ -269,6 +269,26 @@ public `fetchHistory()`) — is unchanged from `ios/`; see
 [`ios/README.md`](../README.md) for the full story. This file only
 covers pairing and what's missing.
 
+## Sun & Moon, derived values and complications
+
+The watch has room for only the compact parts of the dashboard's station
+cards (see [ios/README.md](../README.md)'s "Station cards"):
+
+- A **Sun & Moon** row (`Views/SunMoonRowView.swift`) — sunrise, sunset,
+  moonrise, moonset and the moon's phase, from `Models/Astronomy.swift` (a
+  copy of the iOS file) and the station's SenseCAP position.
+- A **Derived** row (`Views/DerivedRowView.swift`) — heat index or wind chill
+  when either is defined, and the last 24 hours' heating/cooling degree days
+  (`Models/DerivedValues.swift`, also a copy).
+- **Complications** — the `SenseCAP_Weather Watch Widgets` extension
+  (circular, rectangular, inline and corner), built from the shared
+  `ios/Widgets/Shared/WeatherWidget.swift`. The watch app saves
+  `WidgetConfig` (credentials paired from the phone, units, position) to the
+  shared keychain group the same way the iOS app does. See
+  [ios/README.md](../README.md)'s "Widgets".
+
+Records, the wind rose and radar stay phone-, Mac- and PC-only.
+
 ## Station warnings
 
 The same warnings as `ios/`'s orange dashboard banner (no new readings,

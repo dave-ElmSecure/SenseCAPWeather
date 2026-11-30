@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import WidgetKit
 
 /// Which tile's history chart is open in the sheet — a SenseCAP `Reading`
 /// or the Air Quality tile (not a SenseCAP measurement, so it isn't a
@@ -38,6 +39,11 @@ struct DashboardView: View {
     /// units), keyed by measurement_id — from the same fetch as
     /// `dailyExtremes`, and kept on failure the same way.
     @State private var dailyTrends: [String: ValueTrend] = [:]
+    /// The last 24 hours' raw readings by measurement_id, from the same
+    /// daily-summary fetch — feeds the Wind Rose and today's Records line.
+    @State private var dailySeries: [String: [TimedValue]] = [:]
+    /// The station's records (see `RecordsStore`), nil until first computed.
+    @State private var records: StationRecords?
     /// The station's SenseCAP health (online, battery), or nil until that
     /// fetch first succeeds — feeds the warning banner.
     @State private var stationStatus: StationStatus?
@@ -171,6 +177,32 @@ struct DashboardView: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    tileGrid
+                    stationCards
+                }
+                .padding()
+            }
+            .navigationTitle("SenseCAP Weather")
+            .navigationSubtitle(deviceName ?? "")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        Button {
+                            showingSettings = true
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                }
+            }
+            .modifier(DashboardLifecycle(owner: self))
+        }
+    }
+
+    /// The stat tiles.
+    private var tileGrid: some View {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(visibleTileIDs, id: \.self) { id in
                             if id == TileOrder.airQualityTileID {
@@ -194,24 +226,34 @@ struct DashboardView: View {
                             }
                         }
                     }
-                }
-                .padding()
+    }
+
+    /// Sun & Moon, Derived, Records and Wind Rose cards, then the Radar card.
+    private var stationCards: some View {
+        VStack(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
+                SunMoonCard(position: devicePosition)
+                DerivedCard(values: currentValues, temperatureRange: dailyExtremes["4097"],
+                            latitude: devicePosition?.latitude, records: records)
+                RecordsCard(records: records)
+                WindRoseCard(rose: dailySeries.isEmpty ? nil
+                             : WindRose(directions: dailySeries["4104"] ?? [], speeds: dailySeries["4105"] ?? []))
             }
-            .navigationTitle("SenseCAP Weather")
-            .navigationSubtitle(deviceName ?? "")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if isLoading {
-                        ProgressView()
-                    } else {
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                    }
-                }
+            if let devicePosition {
+                RadarCard(position: devicePosition)
             }
+        }
+    }
+
+    /// The latest raw value of each measurement, keyed by measurement_id.
+    private var currentValues: [String: Double] {
+        Dictionary(readings.map { ($0.measurementID, $0.value) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Refresh, timer, sheets and dialogs — split out of `body` to keep it
+    /// small enough for the type checker.
+    fileprivate func attachLifecycle<V: View>(to content: V) -> some View {
+        content
             .refreshable { await refreshAllDetached() }
             .task { await refreshAllDetached() }
             .onReceive(autoRefreshTimer) { _ in
@@ -238,7 +280,6 @@ struct DashboardView: View {
                 Button("Reset", role: .destructive) { credentialsStore.clear() }
                 Button("Cancel", role: .cancel) {}
             }
-        }
     }
 
     /// `.task`/`.refreshable` both await this indirectly via `refreshAllDetached()`
@@ -249,6 +290,16 @@ struct DashboardView: View {
         async let status: () = refreshStationStatus()
         async let air: () = refreshAirQuality()
         _ = await (weather, extremes, status, air)
+        updateWidgets()
+    }
+
+    /// Shares the current credentials, units and station position with the
+    /// widgets (see WidgetConfig.swift), reloading them when that changed.
+    private func updateWidgets() {
+        guard let credentials = credentialsStore.credentials else { return }
+        if WidgetConfigStore.save(credentials: credentials, position: devicePosition) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     /// `refreshReadings()` sets `isLoading = true` before its first `await`,
@@ -300,9 +351,20 @@ struct DashboardView: View {
             let summary = try await client.fetchDailySummary()
             dailyExtremes = summary.extremes
             dailyTrends = summary.trends
+            dailySeries = summary.series
+            await refreshRecords(series: summary.series)
         } catch {
             // Cancelled or failed — leave the previous values in place.
         }
+    }
+
+    /// Backfills a few more days of history (see `RecordsStore`) and
+    /// recomputes the records, counting today's readings so far.
+    ///
+    /// - Parameter series: The last 24 hours' readings.
+    private func refreshRecords(series: [String: [TimedValue]]) async {
+        guard let client, let eui = credentialsStore.credentials?.deviceEUI else { return }
+        records = await RecordsStore(deviceEUI: eui).refresh(client: client, todaySeries: series)
     }
 
     /// Fetches the station's SenseCAP health for the warning banner. Never
@@ -348,6 +410,16 @@ struct DashboardView: View {
             airQualityExtremes = nil
             devicePosition = nil
         }
+    }
+}
+
+/// Attaches `DashboardView`'s refresh, timer, sheets and dialogs.
+private struct DashboardLifecycle: ViewModifier {
+    /// The dashboard whose state these act on.
+    let owner: DashboardView
+
+    func body(content: Content) -> some View {
+        owner.attachLifecycle(to: content)
     }
 }
 

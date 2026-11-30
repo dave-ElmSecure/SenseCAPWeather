@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -29,6 +30,16 @@ public partial class DashboardView : UserControl
     private CancellationTokenSource? _refreshCts;
     /// <summary>The station's position, used both for the Air Quality tile's fetch and its history-chart source.</summary>
     private DevicePosition? _devicePosition;
+    /// <summary>The station's SenseCAP position for the Sun &amp; Moon, Derived (ET₀) and Radar cards — kept even when the Air Quality fetch fails, unlike <see cref="_devicePosition"/>.</summary>
+    private DevicePosition? _stationPosition;
+    /// <summary>The last 24 hours of every measurement's readings, from the daily-summary fetch — for the Wind Rose and today's Records line.</summary>
+    private IReadOnlyDictionary<string, List<HistoryPoint>> _dailySeries = new Dictionary<string, List<HistoryPoint>>();
+    /// <summary>The device's records store, recreated if the device changes.</summary>
+    private RecordsStore? _recordsStore;
+    /// <summary>The records from the last refresh, or null before the first.</summary>
+    private StationRecords? _records;
+    /// <summary>The Radar card, kept across rebuilds so its frames aren't re-downloaded every 5 minutes; null until a position is known.</summary>
+    private RadarCard? _radarCard;
     /// <summary>Whether "Change Device / Credentials" was chosen in Settings — acted on after the Settings window closes, so the confirmation dialog appears over the dashboard, not a window that's already gone.</summary>
     private bool _pendingCredentialsReset;
 
@@ -46,6 +57,16 @@ public partial class DashboardView : UserControl
         _autoRefreshTimer.Start();
         _warningTimer.Tick += (_, _) => UpdateWarnings();
         _warningTimer.Start();
+        // The cards format in the user's units, so rebuild them when those change.
+        PropertyChangedEventHandler onSettingsChanged = (_, e) =>
+        {
+            if (e.PropertyName is nameof(AppSettings.TemperatureUnit) or nameof(AppSettings.PressureUnit) or nameof(AppSettings.SpeedUnit))
+            {
+                RebuildCards();
+            }
+        };
+        AppSettings.Instance.PropertyChanged += onSettingsChanged;
+        Unloaded += (_, _) => AppSettings.Instance.PropertyChanged -= onSettingsChanged;
     }
 
     /// <summary>Each measurement's 24-hour low/high (raw units), keyed by measurement_id, for the tiles' low/high line. Empty until the first fetch succeeds; a failed refresh keeps the previous values rather than blanking them.</summary>
@@ -74,6 +95,11 @@ public partial class DashboardView : UserControl
             var statusTask = RefreshStationStatusAsync(cts.Token);
             var airQualityTask = RefreshAirQualityAsync(cts.Token);
             await Task.WhenAll(readingsTask, extremesTask, statusTask, airQualityTask);
+            await RefreshRecordsAsync(cts.Token);
+            if (!cts.Token.IsCancellationRequested)
+            {
+                RebuildCards();
+            }
         }
         finally
         {
@@ -143,6 +169,7 @@ public partial class DashboardView : UserControl
             }
             _dailyExtremes = summary.Extremes;
             _dailyTrends = summary.Trends;
+            _dailySeries = summary.Series;
             foreach (var tile in TilesPanel.Children.OfType<TileControl>())
             {
                 tile.SetExtremes(tile.MeasurementID is { } id ? _dailyExtremes.GetValueOrDefault(id) : null);
@@ -212,6 +239,7 @@ public partial class DashboardView : UserControl
             // Set as soon as we have it, before the Open-Meteo call below —
             // a transient Air Quality failure shouldn't blank out a device
             // name the title already has.
+            _stationPosition = info.Position;
             DeviceNameText.Text = info.Name;
             DeviceNameText.Visibility = string.IsNullOrEmpty(info.Name) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -250,6 +278,65 @@ public partial class DashboardView : UserControl
         {
             _devicePosition = null;
             RemoveAirQualityTile();
+        }
+    }
+
+    /// <summary>Backfills a few missing days into the records store and recomputes the records with today's readings. Never surfaces an error; on failure the previous records stay. Mirrors DashboardView.swift's <c>refreshRecords()</c>.</summary>
+    private async Task RefreshRecordsAsync(CancellationToken cancellationToken)
+    {
+        if (App.CredentialsStore.Current is not { } credentials)
+        {
+            return;
+        }
+        if (_recordsStore is null || _recordsStoreEUI != credentials.DeviceEUI)
+        {
+            _recordsStore = new RecordsStore(credentials.DeviceEUI);
+            _recordsStoreEUI = credentials.DeviceEUI;
+        }
+        try
+        {
+            _records = await _recordsStore.RefreshAsync(new SenseCAPClient(credentials), _dailySeries, DateTimeOffset.Now, cancellationToken);
+        }
+        catch
+        {
+            // Cancelled or failed — keep the previous records.
+        }
+    }
+
+    /// <summary>The device the records store was opened for.</summary>
+    private string? _recordsStoreEUI;
+
+    /// <summary>The latest value of one measurement, or null.</summary>
+    private double? LatestValue(string measurementID) => _readings.FirstOrDefault(r => r.MeasurementID == measurementID)?.Value;
+
+    /// <summary>Rebuilds the station cards below the tiles from the current state (each card is skipped when it has nothing to show).</summary>
+    private void RebuildCards()
+    {
+        var units = AppSettings.Instance.UnitPreferences;
+        var now = DateTimeOffset.Now;
+        CardsPanel.Children.Clear();
+        if (_stationPosition is { } position)
+        {
+            CardsPanel.Children.Add(StationCards.SunMoon(Astronomy.Summary(position.Latitude, position.Longitude, now)));
+        }
+        if (StationCards.Derived(LatestValue("4097"), LatestValue("4098"), LatestValue("4105"),
+                                 _dailyExtremes.GetValueOrDefault("4097"), _stationPosition?.Latitude, _records, units, now) is { } derived)
+        {
+            CardsPanel.Children.Add(derived);
+        }
+        if (_records is { } records && StationCards.Records(records, units) is { } recordsCard)
+        {
+            CardsPanel.Children.Add(recordsCard);
+        }
+        var rose = WindRose.FromSeries(_dailySeries.GetValueOrDefault("4104") ?? [], _dailySeries.GetValueOrDefault("4105") ?? []);
+        if (StationCards.WindRoseCard(rose, units) is { } roseCard)
+        {
+            CardsPanel.Children.Add(roseCard);
+        }
+        if (_stationPosition is { } radarPosition)
+        {
+            _radarCard ??= new RadarCard(radarPosition.Latitude, radarPosition.Longitude);
+            CardsPanel.Children.Add(_radarCard);
         }
     }
 

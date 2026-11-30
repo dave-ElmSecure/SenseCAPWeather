@@ -1,0 +1,40 @@
+[ntfy]
+# ntfy server to publish to: the public https://ntfy.sh, or your own
+# self-hosted server's base URL.
+server = https://ntfy.sh
+
+# The topic to send alerts to — subscribe to the same topic in the ntfy
+# phone/desktop app. On ntfy.sh an open topic works like a password
+# (anyone who knows the name can read and post), so use a long,
+# hard-to-guess name. It is masked in this daemon's log.
+topic = YOUR_TOPIC
+
+# Access token for a protected topic (ntfy "tk_..." token), sent as an
+# "Authorization: Bearer" header. Leave blank for an open topic.
+token =
+
+# ntfy priority for alerts: min, low, default, high, max (or urgent).
+# "high" makes the app sound/vibrate.
+priority = high
+
+[alerts]
+# Minutes without a new reading before the "not reporting" alert is sent
+# (minimum 15). The station reports about every 5 minutes.
+stale_minutes = 30
+
+# Alert when SenseCAP reports the station's battery low (yes/no).
+battery_low = yes
+
+# Alert when SenseCAP reports the station offline (yes/no).
+offline = yes
+
+# Also send a notice when a problem clears (yes/no).
+recovery = yes
+
+# Hours between repeat notifications while a problem is still going on;
+# 0 = notify once only.
+remind_hours = 12
+
+[notifier]
+# How often, in seconds, to re-check /var/tmp/SenseCAP.data (minimum 10).
+check_interval_seconds = 60

@@ -1084,7 +1084,9 @@ def fetch_daily_summary(config, device_eui):
 
     Returns:
         {"extremes": {measurement_id: [min, max]}, "trends":
-        {measurement_id: [from, to]}}, all in SenseCAP's raw unit.
+        {measurement_id: [from, to]}, "wind_rose": `_wind_rose.bin_pairs`
+        output, "today": `_records.summarize_day` for local midnight to
+        now}, all in SenseCAP's raw unit.
         Measurements with no readings in the window, or in
         DAILY_EXTREMES_EXCLUDED_IDS (other than Rain's separately computed
         range), have no range; only TREND_STEADY_THRESHOLDS' measurements,
@@ -1115,6 +1117,16 @@ def fetch_daily_summary(config, device_eui):
         raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
     extremes = extremes_from_list_payload(payload)
     summary = {"extremes": extremes, "trends": trends_from_list_payload(payload)}
+    # The same 24 hours also feed the Wind Rose card and today's line in the
+    # Records card (local midnight always lies inside the last 24 hours).
+    # Imported here: both modules import this one.
+    import _records
+    import _wind_rose
+    series = _records.series_by_measurement(payload)
+    summary["wind_rose"] = _wind_rose.wind_rose_from_series(series)
+    tz_name = config.get("timezone", "UTC")
+    midnight_ms, _ = _records.day_bounds_ms(_records.local_today(now_ms / 1000, tz_name), tz_name)
+    summary["today"] = _records.summarize_day(series, midnight_ms, now_ms + 1)
 
     try:
         history = fetch_history(

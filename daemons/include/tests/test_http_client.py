@@ -143,6 +143,14 @@ class RedactUrlTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertNotIn("secret", http_client.redact_url(f"http://example.test/u?{name}=secret"))
 
+    def test_weathercloud_key_and_openweathermap_appid_are_redacted(self):
+        """The upload keys other publishers carry in the query string (`key`, `appid`) must be masked too."""
+        redacted = http_client.redact_url("http://example.test/u?wid=W1&key=k3y&appid=app1d&temp=200")
+        self.assertNotIn("k3y", redacted)
+        self.assertNotIn("app1d", redacted)
+        self.assertIn("wid=W1", redacted)
+        self.assertIn("temp=200", redacted)
+
     def test_url_without_query_string_is_returned_unchanged(self):
         """A URL with no query string must be returned byte-for-byte unchanged, not round-tripped through the parser."""
         url = "https://sensecap.seeed.cc/openapi/view_latest_telemetry_data"
@@ -244,6 +252,24 @@ class RedactionInLoggedRequestTests(unittest.TestCase):
             http_client.logged_request(request, "pws-upload", self.logger, self.status_tracker)
 
         self.assertIn("PASSWORD=GjB2ZC5B", urlopen.call_args.args[0].full_url)
+
+    def test_caller_supplied_logged_url_replaces_the_real_one_everywhere(self):
+        """A `logged_url` override is what reaches the log and status detail, for secrets redact_url() can't find (AWEKAS, ntfy)."""
+        request = urllib.request.Request("http://example.test/u?val=user;GjB2ZC5B;01.01.2026")
+        response = mock.MagicMock()
+        response.status = 500
+        response.read.return_value = b"err"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+
+        with mock.patch("urllib.request.urlopen", return_value=response):
+            http_client.logged_request(
+                request, "awekas", self.logger, self.status_tracker,
+                logged_url="http://example.test/u?val=user;********;01.01.2026",
+            )
+
+        self.assertIn("val=user;********;01.01.2026", self._log_contents())
+        self._assert_secret_absent()
 
 
 if __name__ == "__main__":

@@ -11,6 +11,18 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: SenseCAP_Weather
+    dependencies:
+      - target: SenseCAP_Weather Widgets
+        embed: true
+    # The App Group shared with the widget extension, used as the keychain
+    # access group for the widgets' copy of the credentials (see
+    # Models/WidgetConfig.swift). Team-ID-prefixed groups need no
+    # provisioning profile on macOS.
+    entitlements:
+      path: SenseCAP_Weather/SenseCAP_Weather.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - 439DFSB44F.org.davemercer.sensecap-weather
     info:
       path: SenseCAP_Weather/Info.plist
       properties:
@@ -39,6 +51,44 @@ targets:
     scheme:
       testTargets:
         - SenseCAP_WeatherTests
+
+  # Desktop / Notification Center widgets — the same Widgets/Shared code as
+  # the iOS widget (ios/Widgets/Shared), compiled against this app's models.
+  # WidgetKit extensions must be sandboxed on macOS; they need outgoing
+  # network access for SenseCAP.
+  SenseCAP_Weather Widgets:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: ../ios/Widgets/Shared
+      - path: SenseCAP_Weather/Models
+      - path: SenseCAP_Weather/Formatting
+      - path: SenseCAP_Weather/Networking
+    entitlements:
+      path: Widgets/SenseCAP_Weather Widgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - 439DFSB44F.org.davemercer.sensecap-weather
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: SenseCAP Weather
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.widgets
+        PRODUCT_NAME: SenseCAP_Weather_Widgets
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: true
+        SKIP_INSTALL: true
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 439DFSB44F
 
   SenseCAP_WeatherTests:
     type: bundle.unit-test

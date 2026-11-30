@@ -161,7 +161,7 @@ def _read_last_written_timestamp_ms():
         return None
 
 
-def _write_data_file(payload, device_eui, timestamp_ms):
+def _write_data_file(payload, device_eui, timestamp_ms, station_status=None):
     """Atomically writes the polled telemetry to DATA_FILE_PATH.
 
     The file is written to a temporary path in the same directory and
@@ -187,6 +187,10 @@ def _write_data_file(payload, device_eui, timestamp_ms):
         device_eui (str): The device this data belongs to.
         timestamp_ms (int): The reading timestamp, epoch milliseconds, as
             found by ``sensecap_client.latest_reading_time_ms``.
+        station_status (dict | None): The station's running status from
+            ``sensecap_client.fetch_station_status`` (online, battery), as
+            of this poll, written as the envelope's ``station_status``
+            field; ``None`` (the status fetch failed) writes no such field.
     """
     timestamp_iso = (
         datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
@@ -202,6 +206,8 @@ def _write_data_file(payload, device_eui, timestamp_ms):
         ),
         "data": payload.get("data", []),
     }
+    if station_status is not None:
+        envelope["station_status"] = station_status
 
     directory = os.path.dirname(DATA_FILE_PATH)
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".SenseCAP.data-", suffix=".tmp")
@@ -265,7 +271,16 @@ def _run_one_poll(cfg, logger, status_tracker, last_timestamp_ms):
         )
         return last_timestamp_ms, now + cfg["poll_interval_seconds"]
 
-    _write_data_file(payload, cfg["device_eui"], timestamp_ms)
+    # The station's online/battery status rides along with each new
+    # reading for consumers like the ntfy notifier. Optional: a failed
+    # status fetch is logged and the reading is written without it.
+    try:
+        station_status = sensecap_client.fetch_station_status(cfg, logger, status_tracker)
+    except sensecap_client.StationStatusError as exc:
+        logger.warning(f"Could not fetch the station's running status; writing the reading without it: {exc}")
+        station_status = None
+
+    _write_data_file(payload, cfg["device_eui"], timestamp_ms, station_status)
     logger.success(f"Wrote new reading (timestamp_ms={timestamp_ms}) to {DATA_FILE_PATH}")
 
     # Point 9: next poll = the reading's own timestamp + the interval, not

@@ -33,7 +33,11 @@
         </StackPanel>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-            <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" />
+            <StackPanel>
+                <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" />
+                <!-- Sun & Moon, Derived, Records, Wind Rose and Radar — rebuilt by DashboardView.xaml.cs's RebuildCards() from Views/StationCards.cs. Mirrors current_weather.py's cards and DashboardView.swift's stationCards. -->
+                <WrapPanel x:Name="CardsPanel" Orientation="Horizontal" Margin="0,8,0,0" />
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

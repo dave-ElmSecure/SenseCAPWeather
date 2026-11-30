@@ -1,0 +1,330 @@
+import SwiftUI
+
+/// The cards under the dashboard's tile grid: Sun & Moon, Derived, Records
+/// and Wind Rose. Mirrors apache/cgi-bin/_dashboard_cards.py. Each card shows
+/// a short note instead of its content when its inputs are missing.
+
+/// The rounded card container every station card uses: title, then content.
+struct StationCard<Content: View>: View {
+    /// The card's heading.
+    let title: String
+    /// The card's body.
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            content
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// One label/value row of a card.
+struct CardRow: View {
+    /// Left-hand label.
+    let label: String
+    /// Right-hand value.
+    let value: String
+    /// Optional secondary text after the value (e.g. a record's date).
+    var detail: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value).fontWeight(.semibold).monospacedDigit()
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+    }
+}
+
+/// Shared formatting for the cards.
+enum CardFormat {
+    /// "7:34 AM"-style local time, or "—".
+    static func clock(_ date: Date?) -> String {
+        date?.formatted(date: .omitted, time: .shortened) ?? "\u{2014}"
+    }
+
+    /// A "yyyy-MM-dd" day key as "Jul 14, 2026".
+    static func day(_ key: String) -> String {
+        let parser = DateFormatter()
+        parser.calendar = Calendar(identifier: .gregorian)
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: key) else { return key }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    /// "9h 46m", or "—".
+    static func duration(_ seconds: TimeInterval?) -> String {
+        guard let seconds else { return "\u{2014}" }
+        let minutes = Int((seconds / 60).rounded())
+        return "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
+    }
+
+    /// A °C value in the chosen unit, e.g. "105.8 °F".
+    static func temperature(_ celsius: Double, _ unit: TemperatureUnit) -> String {
+        "\(ReadingFormatter.formatValue((unit.convert(celsius: celsius) * 10).rounded() / 10)) \(unit.symbol)"
+    }
+
+    /// Heating/cooling degree days, e.g. "22.7 / 0.0 °F·d".
+    static func degreeDays(_ heating: Double, _ cooling: Double, _ unit: TemperatureUnit) -> String {
+        let scale = unit == .fahrenheit ? 1.8 : 1.0
+        let suffix = unit == .fahrenheit ? "°F·d" : "°C·d"
+        return String(format: "%.1f / %.1f %@", heating * scale, cooling * scale, suffix)
+    }
+}
+
+/// The Moon's lit portion: half an ellipse terminator whose x-radius is
+/// |cos(elongation)| of the radius, lit on the right while waxing.
+struct MoonShape: Shape {
+    /// Degrees east of the Sun, 0 new … 180 full.
+    let elongation: Double
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(rect.width, rect.height) / 2
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let rx = abs(cos(elongation * .pi / 180)) * r
+        let waxing = elongation < 180
+        let gibbous = elongation > 90 && elongation < 270
+        var path = Path()
+        // Outer limb: the right half while waxing, the left half while waning.
+        path.addArc(center: c, radius: r, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: !waxing)
+        // Terminator, back from bottom to top: bulging toward the lit side
+        // for a crescent, away from it for a gibbous moon.
+        let bulgeRight = waxing != gibbous
+        let steps = 32
+        for i in 0...steps {
+            let a = Double.pi * Double(i) / Double(steps)          // 0 at bottom … π at top
+            let x = c.x + (bulgeRight ? 1 : -1) * rx * sin(a)
+            let y = c.y + r * cos(a)
+            path.addLine(to: CGPoint(x: x, y: y))
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Sunrise/sunset, day length, moonrise/moonset and phase for the station.
+struct SunMoonCard: View {
+    /// The station's position, or nil if SenseCAP has none on file.
+    let position: DevicePosition?
+
+    var body: some View {
+        StationCard(title: "Sun & Moon") {
+            if let position {
+                // Recomputed each minute so the day rolls over at midnight.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let s = Astronomy.summary(latitude: position.latitude, longitude: position.longitude,
+                                              now: context.date)
+                    VStack(alignment: .leading, spacing: 6) {
+                        CardRow(label: "Sunrise", value: event(s.sun, s.sun.rise))
+                        CardRow(label: "Sunset", value: event(s.sun, s.sun.set))
+                        CardRow(label: "Day length", value: CardFormat.duration(s.dayLengthSeconds))
+                        CardRow(label: "Moonrise", value: event(s.moon, s.moon.rise))
+                        CardRow(label: "Moonset", value: event(s.moon, s.moon.set))
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle().fill(.gray.opacity(0.35))
+                                MoonShape(elongation: s.phase.elongation).fill(Color(red: 0.95, green: 0.9, blue: 0.72))
+                            }
+                            .frame(width: 40, height: 40)
+                            .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.phase.name).font(.subheadline.weight(.semibold))
+                                Text("\(Int((s.phase.illumination * 100).rounded()))% lit · full \(s.nextFull.formatted(.dateTime.month(.abbreviated).day())) · new \(s.nextNew.formatted(.dateTime.month(.abbreviated).day()))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                }
+            } else {
+                Text("Station position unavailable.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// A rise/set time, or why there isn't one today.
+    private func event(_ body: Astronomy.RiseSet, _ date: Date?) -> String {
+        if let date { return CardFormat.clock(date) }
+        if body.upAllDay { return "Up all day" }
+        if body.downAllDay { return "Down all day" }
+        return "None today"
+    }
+}
+
+/// Heat index, wind chill, degree days and ET₀.
+struct DerivedCard: View {
+    /// Current raw values keyed by measurement_id.
+    let values: [String: Double]
+    /// Air Temperature's 24-hour range, °C.
+    let temperatureRange: ValueRange?
+    /// Station latitude (for ET₀), or nil.
+    let latitude: Double?
+    /// The records (for month-to-date degree days), or nil.
+    let records: StationRecords?
+
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+
+    var body: some View {
+        StationCard(title: "Derived") {
+            let heat = DerivedValues.heatIndexC(airC: values["4097"], humidity: values["4098"])
+            let chill = DerivedValues.windChillC(airC: values["4097"], windMetersPerSecond: values["4105"])
+            CardRow(label: "Heat index", value: heat.map { CardFormat.temperature($0, temperatureUnit) } ?? "\u{2014}")
+            CardRow(label: "Wind chill", value: chill.map { CardFormat.temperature($0, temperatureUnit) } ?? "\u{2014}")
+            if let range = temperatureRange {
+                let dd = DerivedValues.degreeDays(minC: range.min, maxC: range.max)
+                CardRow(label: "Heat / cool deg. days", value: CardFormat.degreeDays(dd.heating, dd.cooling, temperatureUnit))
+                if let latitude {
+                    let doy = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+                    let et0 = DerivedValues.hargreavesET0(minC: range.min, maxC: range.max, latitude: latitude, dayOfYear: doy)
+                    CardRow(label: "ET\u{2080} (Hargreaves)", value: String(format: "%.1f mm/day", et0))
+                }
+            }
+            if let records, records.dayCount > 0 {
+                CardRow(label: "Deg. days this month",
+                        value: CardFormat.degreeDays(records.monthHeating, records.monthCooling, temperatureUnit))
+            }
+        }
+    }
+}
+
+/// Highest/lowest temperature, top gust and wettest day.
+struct RecordsCard: View {
+    /// The records, or nil before the first computation.
+    let records: StationRecords?
+
+    @AppStorage(UnitPreferenceKeys.temperature) private var temperatureUnit = UnitPreferenceKeys.defaultTemperature
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
+    var body: some View {
+        StationCard(title: "Records") {
+            if let records, records.dayCount > 0 {
+                row("Highest", records.high) { CardFormat.temperature($0, temperatureUnit) }
+                row("Lowest", records.low) { CardFormat.temperature($0, temperatureUnit) }
+                row("Top gust", records.gust) {
+                    "\(ReadingFormatter.formatValue((speedUnit.convert(metersPerSecond: $0) * 10).rounded() / 10)) \(speedUnit.symbol)"
+                }
+                row("Wettest day", records.wettest) { String(format: "%.1f mm", $0) }
+                Text("Over \(records.dayCount) day\(records.dayCount == 1 ? "" : "s") since \(CardFormat.day(records.since ?? "")).")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Building history from SenseCAP — check back after a few refreshes.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// One record row: value and date, or a dash.
+    private func row(_ label: String, _ entry: StationRecords.Entry?, format: (Double) -> String) -> CardRow {
+        guard let entry else { return CardRow(label: label, value: "\u{2014}") }
+        return CardRow(label: label, value: format(entry.value), detail: CardFormat.day(entry.day))
+    }
+}
+
+/// The last 24 hours' wind as a rose of stacked wedges.
+struct WindRoseCard: View {
+    /// The binned wind, or nil before it loads.
+    let rose: WindRose?
+
+    @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+
+    /// Band colours, light (gentle) to dark (strong), as on the web page.
+    static let bandColors: [Color] = [
+        Color(red: 0.73, green: 0.83, blue: 0.96), Color(red: 0.53, green: 0.71, blue: 0.93),
+        Color(red: 0.31, green: 0.58, blue: 0.88), Color(red: 0.16, green: 0.44, blue: 0.76),
+        Color(red: 0.09, green: 0.28, blue: 0.54),
+    ]
+
+    /// Legend labels in the chosen speed unit, e.g. "1–3.9 kn".
+    private var bandLabels: [String] {
+        let edges = WindRose.speedBandsMPS.map { speedUnit.convert(metersPerSecond: $0) }
+        func fmt(_ v: Double) -> String { v >= 10 || v == v.rounded() ? String(format: "%.0f", v) : String(format: "%.1f", v) }
+        var labels = zip(edges, edges.dropFirst()).map { "\(fmt($0))\u{2013}\(fmt($1)) \(speedUnit.symbol)" }
+        labels.append("\u{2265} \(fmt(edges.last ?? 0)) \(speedUnit.symbol)")
+        return labels
+    }
+
+    var body: some View {
+        StationCard(title: "Wind Rose (24h)") {
+            if let rose, rose.total > 0 {
+                WindRoseChart(rose: rose)
+                    .frame(maxWidth: 240, maxHeight: 240)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Wind rose")
+                FlowLegend(labels: bandLabels)
+                let calm = Int((100 * Double(rose.calm) / Double(rose.total)).rounded())
+                Text("\(rose.prevailingSector.map { "Mostly from \(WindRose.sectorNames[$0])" } ?? "Calm") · calm \(calm)%")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("No wind readings in the last 24 hours.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Colour key for the wind rose's speed bands.
+private struct FlowLegend: View {
+    /// One label per band.
+    let labels: [String]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 6)], alignment: .leading, spacing: 4) {
+            ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 2).fill(WindRoseCard.bandColors[index]).frame(width: 10, height: 10)
+                    Text(label).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// The rose itself: rings at 25/50/75/100 % of the busiest sector, compass
+/// letters, and one wedge per non-empty (sector, band).
+struct WindRoseChart: View {
+    /// The binned wind.
+    let rose: WindRose
+
+    var body: some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let outer = min(size.width, size.height) / 2 - 16
+            let inner: CGFloat = 5
+            for fraction in [0.25, 0.5, 0.75, 1.0] {
+                let r = inner + (outer - inner) * fraction
+                context.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                               with: .color(.gray.opacity(0.3)), lineWidth: 1)
+            }
+            for (i, letter) in ["N", "E", "S", "W"].enumerated() {
+                let a = Double(i) * .pi / 2
+                let p = CGPoint(x: c.x + (outer + 9) * sin(a), y: c.y - (outer + 9) * cos(a))
+                context.draw(Text(letter).font(.caption2).foregroundStyle(.secondary), at: p)
+            }
+            let peak = Double(rose.sectors.map { $0.reduce(0, +) }.max() ?? 1)
+            let width = 360.0 / Double(WindRose.sectorCount)
+            for (index, bands) in rose.sectors.enumerated() {
+                let a0 = Double(index) * width - width / 2 + 1.5
+                let a1 = Double(index) * width + width / 2 - 1.5
+                var r = inner
+                for (band, count) in bands.enumerated() where count > 0 {
+                    let next = r + (outer - inner) * CGFloat(Double(count) / max(peak, 1))
+                    var wedge = Path()
+                    // Bearings are clockwise from north; SwiftUI angles are clockwise from east.
+                    wedge.addArc(center: c, radius: next, startAngle: .degrees(a0 - 90), endAngle: .degrees(a1 - 90), clockwise: false)
+                    wedge.addArc(center: c, radius: r, startAngle: .degrees(a1 - 90), endAngle: .degrees(a0 - 90), clockwise: true)
+                    wedge.closeSubpath()
+                    context.fill(wedge, with: .color(WindRoseCard.bandColors[band]))
+                    r = next
+                }
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}

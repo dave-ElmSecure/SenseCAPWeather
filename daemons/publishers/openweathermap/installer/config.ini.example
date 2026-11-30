@@ -1,0 +1,31 @@
+[openweathermap]
+# Your OpenWeatherMap API key (https://home.openweathermap.org/api_keys).
+# Sent as the "appid" query parameter; masked in this daemon's log.
+api_key = YOUR_API_KEY
+
+# The station's OpenWeatherMap ID, if it's already registered. Leave it
+# blank and the daemon registers the station on its first upload, using
+# the settings below, and remembers the ID in
+# /var/tmp/sensecap-owm-publisher.station.json.
+station_id =
+
+# Used only to register the station: your own ID for it, its name, and
+# its position (decimal degrees, altitude in metres). latitude and
+# longitude are required when station_id is blank.
+external_id = sensecap-weather
+station_name = SenseCAP Weather Station
+latitude =
+longitude =
+altitude = 0
+
+# The Weather Stations API 3.0 base URL. Here mainly so a local test
+# double can override it.
+host = https://api.openweathermap.org/data/3.0
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum 10.
+check_interval_seconds = 60
+
+# Shortest gap between uploads, in seconds (minimum 60).
+upload_interval_seconds = 300

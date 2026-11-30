@@ -1,5 +1,6 @@
 apache/config/config.ini
 apache/cache/
+apache/data/
 __pycache__/
 *.pyc
 ios/.DS_Store

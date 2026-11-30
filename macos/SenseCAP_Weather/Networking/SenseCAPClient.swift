@@ -187,6 +187,8 @@ actor SenseCAPClient {
             "limit": String(Self.dailyExtremesLimit),
         ])
         var summary = try Self.parseDailySummary(from: data)
+        // The same 24 hours also feed the Wind Rose and today's Records line.
+        summary.series = try Self.parseSeries(from: data)
 
         do {
             let raw = try await fetchHistory(
@@ -278,6 +280,71 @@ actor SenseCAPClient {
             Trend.trend(from: points.sorted { $0.date < $1.date })
         }
         return DailySummary(extremes: valuesByID.compactMapValues { ValueRange(of: $0) }, trends: trends)
+    }
+
+    /// Every measurement's readings between two moments — one
+    /// all-measurements `list_telemetry_data` request. Used by
+    /// `RecordsStore` to summarize one complete day.
+    ///
+    /// - Parameters:
+    ///   - start: Window start (inclusive).
+    ///   - end: Window end.
+    /// - Returns: `parseSeries(from:)` of the response.
+    /// - Throws: `SenseCAPError` on any request/API failure.
+    func fetchSeries(start: Date, end: Date) async throws -> [String: [TimedValue]] {
+        let data = try await fetch(endpoint: "list_telemetry_data", query: [
+            "device_eui": credentials.deviceEUI,
+            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
+            "time_end": String(Int((end.timeIntervalSince1970 * 1000).rounded())),
+            "limit": String(Self.dailyExtremesLimit),
+        ])
+        return try Self.parseSeries(from: data)
+    }
+
+    /// Parses an all-measurements `list_telemetry_data` response into each
+    /// measurement's timestamped readings.
+    ///
+    /// - Parameter data: The raw response body (shape as in `parseDailySummary(from:)`).
+    /// - Returns: Readings keyed by measurement_id, each ascending by date;
+    ///   two channels for one measurement merge. Empty if there's no list.
+    /// - Throws: `SenseCAPError.malformedResponse` if the body isn't a
+    ///   SenseCAP JSON envelope; `SenseCAPError.api` on a non-"0" code.
+    static func parseSeries(from data: Data) throws -> [String: [TimedValue]] {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let code = root["code"] as? String
+        else {
+            throw SenseCAPError.malformedResponse
+        }
+        guard code == "0" else {
+            throw SenseCAPError.api(root["msg"] as? String ?? "SenseCAP returned an error")
+        }
+        guard
+            let dataDict = root["data"] as? [String: Any],
+            let list = dataDict["list"] as? [Any],
+            list.count > 1,
+            let metadata = list[0] as? [[Any]],
+            let seriesLists = list[1] as? [[Any]]
+        else {
+            return [:]
+        }
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plainFormatter = ISO8601DateFormatter()
+        var result: [String: [TimedValue]] = [:]
+        for (meta, series) in zip(metadata, seriesLists) {
+            guard meta.count > 1 else { continue }
+            let measurementID = (meta[1] as? String) ?? (meta[1] as? NSNumber)?.stringValue ?? ""
+            guard !measurementID.isEmpty else { continue }
+            for entry in series {
+                guard let pair = entry as? [Any], pair.count == 2,
+                      let value = (pair[0] as? NSNumber)?.doubleValue,
+                      let time = pair[1] as? String,
+                      let date = isoFormatter.date(from: time) ?? plainFormatter.date(from: time) else { continue }
+                result[measurementID, default: []].append(TimedValue(date: date, value: value))
+            }
+        }
+        return result.mapValues { $0.sorted { $0.date < $1.date } }
     }
 
     /// The station's own health — online state, battery, report interval —

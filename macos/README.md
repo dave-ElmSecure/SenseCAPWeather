@@ -196,7 +196,38 @@ here to push preferences anywhere — macOS has no paired watch (see
 [`SenseCAP_WeatherApp.swift`](SenseCAP_Weather/SenseCAP_WeatherApp.swift)'s own
 doc comment).
 
+## Station cards and widgets
+
+The dashboard's station cards (Sun & Moon, Derived, Records, Wind Rose,
+Radar) and the WidgetKit widget are the iOS app's, file for file — see
+[ios/README.md](../ios/README.md)'s "Station cards" and "Widgets". The
+differences:
+
+- **Radar** wraps its `MKMapView` in an `NSViewRepresentable` instead of a
+  `UIViewRepresentable`.
+- **Records** are stored in this app's Application Support folder.
+- **Widgets.** The `SenseCAP_Weather Widgets` extension (`project.yml`)
+  compiles `../ios/Widgets/Shared` against this app's models and offers the
+  small and medium sizes. A macOS widget extension must be sandboxed
+  (`com.apple.security.app-sandbox` plus `network.client` for SenseCAP). The
+  app's handover of credentials, units and position to the extension **can't
+  use the keychain here**: on macOS, keychain sharing (access groups, or the
+  data-protection keychain at all) needs a provisioning-profile-backed
+  entitlement. Under this project's automatic signing, `SecItemAdd` fails
+  with `errSecMissingEntitlement` (-34018). A Team-ID-prefixed App Group
+  (`439DFSB44F.org.davemercer.sensecap-weather`) needs no profile on macOS, so
+  `Models/WidgetConfig.swift` writes the config as `widget-config.json` in
+  that group's container, with owner-only (0600) permissions. That's weaker
+  than the keychain, because any process running as the same user can read
+  the file, API key included. The app's own copy of the credentials stays in
+  the keychain.
+
 ## Unit tests
+
+`AstronomyTests`, `DerivedValuesTests`, `WindRoseTests` and
+`RecordsStoreTests` are the iOS suite's. `WidgetConfigTests` differs: it
+checks that the config file round-trips in the real App Group container with
+0600 permissions.
 
 `SenseCAP_WeatherTests/` mirrors `ios/SenseCAP_WeatherTests/` almost exactly —
 same layout, same `MockURLProtocol`-backed networking tests — since the

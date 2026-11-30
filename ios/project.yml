@@ -53,8 +53,19 @@ targets:
     dependencies:
       - target: SenseCAP_Weather Watch App
         embed: true
+      - target: SenseCAP_Weather Widgets
+        embed: true
       - package: ESPProvision
       - package: SwiftProtobuf
+    # Keychain sharing with the widget extension (see
+    # SenseCAP_Weather/Models/WidgetConfig.swift). The wildcard ad-hoc
+    # profile grants keychain-access-groups 439DFSB44F.*, so this needs no
+    # profile change; App Groups would.
+    entitlements:
+      path: SenseCAP_Weather/SenseCAP_Weather.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)org.davemercer.sensecap-weather.shared
     info:
       path: SenseCAP_Weather/Info.plist
       properties:
@@ -138,6 +149,16 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: SenseCAP_Weather Watch App
+    dependencies:
+      - target: SenseCAP_Weather Watch Widgets
+        embed: true
+    # Keychain sharing with the complication extension — same scheme as the
+    # iOS app's (see its entitlements comment).
+    entitlements:
+      path: SenseCAP_Weather Watch App/SenseCAP_Weather Watch App.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)org.davemercer.sensecap-weather.shared
     info:
       path: SenseCAP_Weather Watch App/Info.plist
       properties:
@@ -170,6 +191,93 @@ targets:
     scheme:
       testTargets:
         - SenseCAP_Weather Watch AppTests
+
+  # Home Screen / Lock Screen widgets (WidgetKit). Compiles the iOS app's
+  # Models/Networking/Formatting alongside the shared widget code in
+  # Widgets/Shared, and fetches SenseCAP itself with the credentials the app
+  # shares through the keychain (see Models/WidgetConfig.swift).
+  SenseCAP_Weather Widgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Widgets/Shared
+      - path: SenseCAP_Weather/Models
+      - path: SenseCAP_Weather/Formatting
+      - path: SenseCAP_Weather/Networking
+        excludes:
+          - IndicatorProvisioningClient.swift
+    entitlements:
+      path: Widgets/SenseCAP_Weather Widgets.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)org.davemercer.sensecap-weather.shared
+    info:
+      path: Widgets/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: SenseCAP Weather
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.widgets
+        PRODUCT_NAME: SenseCAP_Weather_Widgets
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: true
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: true
+        # Signed exactly like the app that embeds it (see its comment).
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        "DEVELOPMENT_TEAM[sdk=iphoneos*]": 439DFSB44F
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": First Provisioning Profile
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": iPhone Distribution
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: iPhone Developer
+        Release:
+          CODE_SIGN_IDENTITY: Apple Development
+
+  # Watch-face complications (WidgetKit accessory families), from the same
+  # Widgets/Shared code compiled against the watch app's own models.
+  SenseCAP_Weather Watch Widgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Widgets/Shared
+      - path: SenseCAP_Weather Watch App/Models
+      - path: SenseCAP_Weather Watch App/Formatting
+      - path: SenseCAP_Weather Watch App/Networking
+    entitlements:
+      path: Widgets/SenseCAP_Weather Watch Widgets.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)org.davemercer.sensecap-weather.shared
+    info:
+      path: Widgets/watchOS-Info.plist
+      properties:
+        CFBundleDisplayName: SenseCAP Weather
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.watchkitapp.widgets
+        PRODUCT_NAME: SenseCAP_Weather_Watch_Widgets
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: true
+        SKIP_INSTALL: true
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        "DEVELOPMENT_TEAM[sdk=watchos*]": 439DFSB44F
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=watchos*]": First Provisioning Profile
+        "CODE_SIGN_IDENTITY[sdk=watchos*]": iPhone Distribution
 
   SenseCAP_Weather Watch AppTests:
     type: bundle.unit-test

@@ -1164,6 +1164,55 @@ and the trend, feels-like and warning formatting were host-tested with the
 same values as the other platforms' tests, but this build hasn't been
 flashed. The backlight PWM in particular needs a check on a real device.
 
+## Station cards
+
+After the tile pages, two more swipeable pages carry the station cards
+(`ui/station_cards.c`), the same as the other platforms' (see
+[ios/README.md](../ios/README.md)'s "Station cards"), except radar:
+
+- **Sun & Moon + Derived** — sunrise, sunset, day length, moonrise, moonset,
+  the moon's phase (a lit disc drawn pixel by pixel on a PSRAM-backed
+  `lv_canvas`) and the next full and new moon. Beside it: heat index, wind
+  chill, 24-hour and month-to-date degree days, and Hargreaves ET₀.
+- **Records + Wind Rose** — the record high, low, gust and wettest day; and a
+  16-sector, five-band wind rose of the cached 24 hours, also drawn on a
+  canvas.
+
+The maths is in four pure-C modules with no ESP-IDF or LVGL dependency:
+`format/astronomy.c`, `format/derived.c`, `format/wind_rose.c` and
+`format/day_records.c`, all ports of the Swift files. Local days use the
+cached UTC offset (`local_time_utc_offset_seconds()`, so the same DST caveat
+as "Date/time display"). Every input comes from what a refresh cycle
+already holds: the latest readings, `net/history_cache.h`'s 24-hour series
+and ranges, and the records.
+
+**Records** are kept in NVS (`storage/records_store.c`, namespace
+`sensecap_rec`), one 24-byte summary per local day. Each refresh cycle
+backfills **one** missing day, newest first, back to 90 days, using three
+`list_telemetry_data` requests (Air Temperature, Wind Gust, Rain
+Accumulation) through the new `sensecap_client_fetch_history_range()`. That
+fills the 90 days in about 7½ hours. The NVS partition is only 24 KB and
+shared with Wi-Fi provisioning, so the store keeps at most 120 days (about
+2.9 KB) and drops the oldest past that. It's cleared when the device EUI
+changes. Today's running figures come from the history cache; today's rain is
+the rise in the cached rain cumulative since local midnight.
+
+The card pages are rebuilt with the tiles. `rebuild_tiles()` now restores
+whichever page was being viewed, so the 5-minute refresh no longer snaps the
+screen back to the first page.
+
+**No radar.** The Indicator has neither a map library nor the PNG-decoding
+and memory budget for animated tile layers, so the Radar card isn't ported.
+
+**Host tests.** `host_tests/run.sh` builds `host_tests/test_format.c`
+against the four `format/` modules with the host's C compiler (no ESP-IDF),
+and checks the same reference values as the Swift and C# suites:
+```
+bash indicator/host_tests/run.sh
+```
+
+Status: builds clean; **not yet flashed** to hardware.
+
 ## Layout
 
 ```
@@ -1226,6 +1275,8 @@ indicator/
                                   "Tile order" above)
       brightness_store.c/.h    — NVS wrapper for Brightness / Night Dimming (see
                                   "Brightness and night dimming" above)
+      records_store.c/.h       — NVS per-day summaries behind the Records card,
+                                  one backfilled per refresh (see "Station cards")
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
@@ -1239,6 +1290,11 @@ indicator/
       trend.c/.h               — 3-hour trend line (see "Trends and feels-like")
       feels_like.c/.h          — wind chill / heat index (same section)
       station_health.c/.h      — the warning box's text (see "Station warnings")
+      astronomy.c/.h           — sun/moon rise, set and phase (see "Station cards")
+      derived.c/.h             — heat index, wind chill, degree days, ET0 (same)
+      wind_rose.c/.h           — 16-sector × 5-band wind binning (same)
+      day_records.c/.h         — per-day summaries and the records computed
+                                  from them (same)
     ui/
       provisioning_choice_screen.c/.h — first-boot "Pair with Phone" /
                                   "Enter Manually" chooser (see "Credential
@@ -1249,6 +1305,8 @@ indicator/
       dashboard_tileview.c/.h  — lv_tileview, 3x3 grid of tiles per page, plus the
                                   floating settings-gear button and date/time label
       tile.c/.h                — one reading's tile content (label/value/icon)
+      station_cards.c/.h       — the Sun & Moon/Derived and Records/Wind Rose
+                                  pages after the tiles (see "Station cards")
       history_chart.c/.h       — lv_chart line chart, fixed 24h window, mirrors
                                   HistoryChartView.swift minus its range picker;
                                   reads net/history_cache.h, never fetches itself
