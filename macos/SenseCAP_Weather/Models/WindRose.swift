@@ -10,7 +10,7 @@ struct TimedValue: Equatable {
 }
 
 /// How often the wind blew from each direction, and how hard, over the last
-/// 24 hours — the Wind Rose card. Bins paired Wind Direction (4104) and Wind
+/// 24 hours, 7 days or 30 days — the Wind Rose card. Bins paired Wind Direction (4104) and Wind
 /// Speed (4105) readings into `sectorCount` sectors and `speedBandsMPS`
 /// bands. A port of apache/cgi-bin/_wind_rose.py's binning.
 struct WindRose: Equatable {
@@ -26,6 +26,28 @@ struct WindRose: Equatable {
 
     /// Lower edges of the speed bands, m/s: 0.5–2, 2–4, 4–6, 6–8, ≥ 8.
     static let speedBandsMPS = [0.5, 2.0, 4.0, 6.0, 8.0]
+
+    /// SenseCAP measurement_id of Wind Direction, degrees.
+    static let directionID = "4104"
+
+    /// SenseCAP measurement_id of Wind Speed, m/s.
+    static let speedID = "4105"
+
+    /// Records to request per measurement for a range's rose. A station
+    /// reports about every 5 minutes, so 30 days is ~8,640 readings at an exact 5 minutes (this station sends ~8,700) — more
+    /// than `HistoryRange.month.limit` (6,000, sized for charts), which
+    /// would silently cut the rose to ~21 days. Matches
+    /// apache/cgi-bin/_wind_rose.py's RANGES.
+    ///
+    /// - Parameter range: The rose's lookback window.
+    /// - Returns: 600 for 24 hours, 3,000 for 7 days, 12,000 for 30 days.
+    static func limit(for range: HistoryRange) -> Int {
+        switch range {
+        case .day: return 600
+        case .week: return 3000
+        case .month: return 12000
+        }
+    }
 
     /// Largest gap between a direction and a speed reading for them to pair, seconds.
     static let pairToleranceSeconds: TimeInterval = 60

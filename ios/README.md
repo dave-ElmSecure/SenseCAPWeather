@@ -595,9 +595,16 @@ station position, no wind data yet, and so on). The views are in
   already downloads (`DailySummary.series`).
 - **Wind Rose** (`Models/WindRose.swift`) — 16 compass sectors by five speed
   bands (0.5–2, 2–4, 4–6, 6–8 and ≥ 8 m/s, labelled in the user's units), from
-  the same 24 hours of Wind Direction and Wind Speed readings, paired when
-  they're within 60 seconds of each other. Readings below 0.5 m/s count as
-  calm. The card also names the prevailing direction and the calm share.
+  Wind Direction and Wind Speed readings paired when they're within 60
+  seconds of each other. Readings below 0.5 m/s count as calm. The card also
+  names the prevailing direction and the calm share. A segmented picker
+  switches between 24 hours, 1 week and 1 month, and the pick is remembered
+  (`@AppStorage("windRoseRange")`). 24 hours comes from the same daily fetch
+  as the tiles. The longer ranges are fetched on demand by
+  `SenseCAPClient.fetchWindRose(range:)` (two history requests, Wind
+  Direction and Wind Speed) and reused for 10 minutes. A month asks SenseCAP
+  for up to 12,000 readings per measurement (`WindRose.limit(for:)`), not the
+  charts' 6,000, because a month of 5-minute readings is about 8,700.
 - **Radar** (`Networking/RainViewerClient.swift`, `Views/RadarCard.swift`) —
   RainViewer's past ~2 hours of radar frames, animated every 0.7 s over an
   `MKMapView` centred on the station, with Pause/Play and the required

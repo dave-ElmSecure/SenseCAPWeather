@@ -70,6 +70,7 @@ non-2xx status if the request is invalid or the upstream call fails).
 | `/api/current_weather_txt.py` | `view_latest_telemetry_data` | **Not raw JSON** — renders the latest readings as a plain HTML table. Temperature shows °C and °F; pressure shows mmHg; wind speed/gust show knots — see `MEASUREMENT_FORMATTERS` in `_weather_readings.py`. |
 | `/api/current_weather.py` | `view_latest_telemetry_data` | **Not raw JSON** — same data as `current_weather_txt.py`, rendered as a graphical dashboard: icon-led stat tiles (`_weather_icons.py`), a rotating compass needle for wind direction, and a risk-tier badge (Low/Moderate/High/Very High/Extreme) for UV Index. Supports light/dark mode. Click a tile — including Air Quality — to open a smoothed history chart for that measurement (24 Hours / 1 Week / 1 Month). Below the tiles: a 24-hour and 7-day forecast from the National Weather Service — see below. |
 | `/api/weather_history.py` | `list_telemetry_data` | **Not raw JSON** — used by `current_weather.py`'s chart modal for the SenseCAP tiles. Takes `measurement_id` (required) and `range` (required: `24h`, `7d`, or `30d`) instead of `time_start`/`time_end`; returns `{"label", "unit", "points": [[epoch_ms, converted_value], ...]}` in the same converted units as the tiles (see `HISTORY_RANGES`/`fetch_history` in `_weather_readings.py`). Not meant to be called directly, but works standalone. |
+| `/api/wind_rose.py` | `list_telemetry_data` (twice: Wind Direction and Wind Speed) | **Not JSON** — returns an HTML fragment, the Wind Rose card's body (SVG and summary line) for `range` (required: `24h`, `7d` or `30d`), which `current_weather.py`'s range buttons swap in. Takes `device_eui` with the usual config.ini fallback, and labels speeds in the visitor's unit cookie. Uncached. See `fetch_wind_rose` in `_wind_rose.py`. |
 | `/api/air_quality_history.py` | *(none — Open-Meteo, via the station's SenseCAP position)* | **Not raw JSON** — used by the chart modal for the Air Quality tile specifically. Takes `device_eui` (to look up the station's position — same fallback-to-config.ini rule as the other endpoints) and `range` (`24h`/`7d`/`30d`); returns the same `{"label", "unit", "points": [...]}` shape as `weather_history.py` so the frontend chart code doesn't need to know which source it's plotting. See "Air Quality" below. |
 
 Both human-readable pages show the "As of" time in the `timezone` configured in `config.ini` (`[display]` section), not UTC, and only take `device_eui` as a param — they always show every measurement.
@@ -93,7 +94,7 @@ than that just returns the same reading. Those three endpoints cache the
 response under `apache/cache/` (gitignored, created automatically) and reuse
 it as long as it's still under 5 minutes old, measured from **the reading's
 own timestamp**, not from when it was fetched. `list_telemetry_data.py`,
-`aggregate_chart_points.py`, and `weather_history.py` are not cached — a
+`aggregate_chart_points.py`, `weather_history.py` and `wind_rose.py` are not cached — a
 time-ranged query has no single timestamp to judge staleness by. See
 `_cache.py` and `common.fetch_sensecap_cached()` in `_common.py`.
 
@@ -367,11 +368,16 @@ radar's frames.
   negative rain. Set `SENSECAP_APACHE_DATA_DIR` to move the directory. The
   Apache user needs write access to it; `install_pi.sh` creates it owned by
   `www-data`.
-- **Wind Rose** (`_wind_rose.py`): the last 24 hours of paired Wind
-  Direction and Wind Speed readings, from the same 24-hour fetch. They're
-  binned into 16 sectors and five speed bands (0.5–2, 2–4, 4–6, 6–8, ≥ 8 m/s,
-  labeled in the visitor's speed unit). Readings under 0.5 m/s count as calm.
-  The rose is drawn as server-side SVG.
+- **Wind Rose** (`_wind_rose.py`): paired Wind Direction and Wind Speed
+  readings over 24 hours, 7 days or 30 days, picked with buttons on the card.
+  They're binned into 16 sectors and five speed bands (0.5–2, 2–4, 4–6, 6–8,
+  ≥ 8 m/s, labeled in the visitor's speed unit). Readings under 0.5 m/s count
+  as calm. The rose is drawn as server-side SVG. The page renders the 24-hour
+  rose from its own 24-hour fetch; picking 7 or 30 days fetches the card's
+  body from `wind_rose.py` and swaps it in. The browser remembers the pick
+  (localStorage) and re-applies it on the next visit. The 30-day request
+  asks SenseCAP for up to 12,000 readings per measurement, not the charts'
+  6,000, because a month of 5-minute readings is about 8,700.
 - **Radar**: an animated map of RainViewer's past ~2 hours of radar frames,
   over OpenStreetMap, centred on the station. It uses
   [Leaflet](https://leafletjs.com/) 1.9.4 from unpkg (pinned with SRI

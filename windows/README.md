@@ -218,6 +218,12 @@ rows. The models are line-for-line C# ports: `Models/Astronomy.cs`,
 The cards rebuild after each refresh and whenever a unit preference changes.
 The Windows-specific parts:
 
+- **Wind Rose** is a `WindRoseCard` control, kept across rebuilds like the
+  radar, with a 24 Hours / 1 Week / 1 Month toggle (the chart window's
+  `SegmentToggle` style). The pick is saved as `WindRoseRange` in
+  `settings.json`. The longer ranges come from
+  `SenseCAPClient.FetchWindRoseAsync` and are reused for 10 minutes, as on
+  iOS.
 - **Records** are kept in `%LOCALAPPDATA%\SenseCAP_Weather\records-<EUI>.json`,
   next to `settings.json`, with the same `SENSECAP_WEATHER_STORAGE_SCOPE`
   suffix. Each refresh backfills up to 3 missing days through

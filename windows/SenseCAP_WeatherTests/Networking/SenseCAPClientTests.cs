@@ -322,4 +322,28 @@ public sealed class SenseCAPClientTests
         Assert.AreEqual(new ValueTrend(18.0, 21.5), summary.Trends["4097"]);
         Assert.AreEqual(new ValueRange(50, 60), summary.Extremes["4098"]);
     }
+
+    /// <summary>FetchWindRoseAsync requests Wind Direction and Wind Speed over 30 days with the rose's own 12,000 limit, and pairs the two. Mirrors the iOS testFetchWindRoseRequestsBothMeasurementsAndBins.</summary>
+    [TestMethod]
+    public async Task FetchWindRoseRequestsBothMeasurementsAndBins()
+    {
+        var queries = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        _handler.Handler = request =>
+        {
+            var query = request.RequestUri!.Query;
+            queries.Enqueue(query);
+            var id = query.Contains("measurement_id=4104") ? "4104" : "4105";
+            var value = id == "4104" ? 180 : 5;
+            return JsonResponse(200, $$$"""{"code":"0","data":{"list":[[[1,"{{{id}}}"]],[[[{{{value}}},"2024-01-01T00:00:00.000Z"]]]]}}""");
+        };
+
+        var rose = await _client.FetchWindRoseAsync(HistoryRange.Month);
+        var all = queries.ToArray();
+        Assert.AreEqual(2, all.Length);
+        Assert.IsTrue(all.Any(q => q.Contains("measurement_id=4104")));
+        Assert.IsTrue(all.Any(q => q.Contains("measurement_id=4105")));
+        Assert.IsTrue(all.All(q => q.Contains("limit=12000")));
+        Assert.AreEqual(1, rose.Total);
+        Assert.AreEqual(8, rose.PrevailingSector); // from the south
+    }
 }

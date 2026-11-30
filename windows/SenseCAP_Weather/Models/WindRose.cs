@@ -2,7 +2,7 @@ namespace SenseCAP_Weather.Models;
 
 /// <summary>
 /// How often the wind blew from each direction, and how hard, over the last
-/// 24 hours — the Wind Rose card. A port of apache/cgi-bin/_wind_rose.py's
+/// 24 hours, 7 days or 30 days — the Wind Rose card. A port of apache/cgi-bin/_wind_rose.py's
 /// binning and Models/WindRose.swift.
 /// </summary>
 public sealed class WindRose
@@ -19,6 +19,27 @@ public sealed class WindRose
 
     /// <summary>Lower edges of the speed bands, m/s: 0.5–2, 2–4, 4–6, 6–8, ≥ 8.</summary>
     public static readonly double[] SpeedBandsMPS = [0.5, 2, 4, 6, 8];
+
+    /// <summary>SenseCAP measurement_id of Wind Direction, degrees.</summary>
+    public const string DirectionID = "4104";
+
+    /// <summary>SenseCAP measurement_id of Wind Speed, m/s.</summary>
+    public const string SpeedID = "4105";
+
+    /// <summary>
+    /// Records to request per measurement for a range's rose: 600 for 24
+    /// hours, 3,000 for 7 days, 12,000 for 30 days. A station reports about
+    /// every 5 minutes, so 30 days is ~8,640 readings at an exact 5 minutes (this station sends ~8,700) — more than the
+    /// charts' 30-day cap (6,000), which would silently cut the rose to ~21
+    /// days. Matches apache/cgi-bin/_wind_rose.py's RANGES.
+    /// </summary>
+    public static int Limit(HistoryRange range) => range switch
+    {
+        HistoryRange.Day => 600,
+        HistoryRange.Week => 3000,
+        HistoryRange.Month => 12000,
+        _ => throw new ArgumentOutOfRangeException(nameof(range)),
+    };
 
     /// <summary>Largest gap between paired direction/speed readings.</summary>
     public static readonly TimeSpan PairTolerance = TimeSpan.FromSeconds(60);

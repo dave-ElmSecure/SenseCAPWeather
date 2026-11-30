@@ -54,6 +54,13 @@ class CardTests(unittest.TestCase):
         card = cards.render_wind_rose_card(_wind_rose.bin_pairs([(90, 3.0)]), UNITS_C)
         self.assertIn("Mostly from E", card)
         self.assertIn("No wind readings", cards.render_wind_rose_card(None, UNITS_C))
+        # The range picker, with 24h selected, pointing the script at the station.
+        picker = cards.render_wind_rose_card(None, UNITS_C, "2CF7")
+        self.assertIn('data-rose-range="7d"', picker)
+        self.assertIn('data-rose-range="30d"', picker)
+        self.assertIn('class="range-btn active" data-rose-range="24h"', picker)
+        self.assertIn('"deviceEui": "2CF7"', picker)
+        self.assertIn("in the last 30 days", cards.render_wind_rose_body(None, UNITS_C, "30d"))
 
     def test_radar(self):
         """The radar card embeds the position and RainViewer; nothing without a position."""

@@ -322,25 +322,78 @@ def speed_band_labels(units):
     return labels
 
 
-def render_wind_rose_card(rose, units):
-    """The Wind Rose card for the last 24 hours.
+def render_wind_rose_body(rose, units, range_key="24h"):
+    """The Wind Rose card's contents for one range (no heading or picker).
+
+    Also what wind_rose.py returns when the visitor picks another range.
 
     Args:
         rose: `_wind_rose.bin_pairs` output, or None.
         units: the visitor's display units.
+        range_key: a `_wind_rose.RANGES` key, for the "no readings" note.
 
     Returns:
-        The card's HTML.
+        HTML: the SVG and its summary line, or a note.
     """
-    title = "Wind Rose (24h)"
     if not rose or not rose.get("total"):
-        return _unavailable(title, "No wind readings in the last 24 hours.")
+        span = {"24h": "24 hours", "7d": "7 days", "30d": "30 days"}.get(range_key, range_key)
+        return f'<p class="card-note">No wind readings in the last {html.escape(span)}.</p>'
     prevailing = wind_rose.prevailing_sector(rose)
     calm_pct = round(100 * rose["calm"] / rose["total"])
     summary = (f"Mostly from {wind_rose.SECTOR_NAMES[prevailing]}" if prevailing is not None else "Calm") + \
         f" · calm {calm_pct}%"
-    return _card(title, wind_rose.render_svg(rose, speed_band_labels(units)) +
-                 f'<p class="card-note">{html.escape(summary)}</p>', "card-rose")
+    return wind_rose.render_svg(rose, speed_band_labels(units)) + f'<p class="card-note">{html.escape(summary)}</p>'
+
+
+def render_wind_rose_card(rose, units, device_eui=""):
+    """The Wind Rose card: the last 24 hours, with a 24h / 7 days / 30 days picker.
+
+    The 24-hour rose is rendered here from the page's own fetch. Picking
+    another range fetches wind_rose.py's body for it and swaps it in; the
+    choice is remembered in localStorage and re-applied on the next visit.
+
+    Args:
+        rose: the 24-hour `_wind_rose.bin_pairs` output, or None.
+        units: the visitor's display units.
+        device_eui: the station, passed through to wind_rose.py.
+
+    Returns:
+        The card's HTML, including its small script.
+    """
+    buttons = "".join(
+        f'<button type="button" class="range-btn{" active" if key == "24h" else ""}" data-rose-range="{key}">'
+        f'{html.escape(label)}</button>'
+        for key, label in wind_rose.RANGE_LABELS.items()
+    )
+    config = json.dumps({"deviceEui": device_eui})
+    script = f"""<script>
+(function () {{
+  // Swaps in wind_rose.py's rose for the picked range; remembers the pick.
+  var CFG = {config}, KEY = 'windRoseRange';
+  var card = document.currentScript.previousElementSibling;
+  var body = card.querySelector('.rose-body'), initial = body.innerHTML, request = 0;
+  var buttons = card.querySelectorAll('[data-rose-range]');
+  function pick(range) {{
+    buttons.forEach(function (b) {{ b.classList.toggle('active', b.dataset.roseRange === range); }});
+    try {{ localStorage.setItem(KEY, range); }} catch (e) {{}}
+    var mine = ++request;
+    if (range === '24h') {{ body.innerHTML = initial; return; }}
+    body.style.opacity = 0.5;
+    fetch('wind_rose.py?device_eui=' + encodeURIComponent(CFG.deviceEui) + '&range=' + encodeURIComponent(range))
+      .then(function (r) {{ if (!r.ok) {{ throw new Error(r.status); }} return r.text(); }})
+      .then(function (html) {{ if (mine === request) {{ body.innerHTML = html; }} }})
+      .catch(function () {{ if (mine === request) {{ body.innerHTML = '<p class="card-note">Couldn\u2019t load that range right now.</p>'; }} }})
+      .then(function () {{ if (mine === request) {{ body.style.opacity = ''; }} }});
+  }}
+  buttons.forEach(function (b) {{ b.addEventListener('click', function () {{ pick(b.dataset.roseRange); }}); }});
+  var saved = null;
+  try {{ saved = localStorage.getItem(KEY); }} catch (e) {{}}
+  if (saved && saved !== '24h' && card.querySelector('[data-rose-range="' + saved + '"]')) {{ pick(saved); }}
+}})();
+</script>"""
+    return (f'<section class="card card-rose"><h3>Wind Rose</h3>'
+            f'<div class="rose-ranges">{buttons}</div>'
+            f'<div class="rose-body">{render_wind_rose_body(rose, units)}</div></section>{script}')
 
 
 def render_radar_section(lat, lon):

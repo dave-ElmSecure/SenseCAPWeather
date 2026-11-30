@@ -40,6 +40,8 @@ public partial class DashboardView : UserControl
     private StationRecords? _records;
     /// <summary>The Radar card, kept across rebuilds so its frames aren't re-downloaded every 5 minutes; null until a position is known.</summary>
     private RadarCard? _radarCard;
+    /// <summary>The Wind Rose card, created on the first rebuild and kept, so its picked range and fetched 7/30-day roses survive refreshes.</summary>
+    private WindRoseCard? _windRoseCard;
     /// <summary>Whether "Change Device / Credentials" was chosen in Settings — acted on after the Settings window closes, so the confirmation dialog appears over the dashboard, not a window that's already gone.</summary>
     private bool _pendingCredentialsReset;
 
@@ -328,11 +330,11 @@ public partial class DashboardView : UserControl
         {
             CardsPanel.Children.Add(recordsCard);
         }
-        var rose = WindRose.FromSeries(_dailySeries.GetValueOrDefault("4104") ?? [], _dailySeries.GetValueOrDefault("4105") ?? []);
-        if (StationCards.WindRoseCard(rose, units) is { } roseCard)
-        {
-            CardsPanel.Children.Add(roseCard);
-        }
+        _windRoseCard ??= new WindRoseCard(() => Client);
+        var dayRose = _dailySeries.Count == 0 ? null
+            : WindRose.FromSeries(_dailySeries.GetValueOrDefault(WindRose.DirectionID) ?? [], _dailySeries.GetValueOrDefault(WindRose.SpeedID) ?? []);
+        _ = _windRoseCard.UpdateAsync(dayRose, units);
+        CardsPanel.Children.Add(_windRoseCard);
         if (_stationPosition is { } radarPosition)
         {
             _radarCard ??= new RadarCard(radarPosition.Latitude, radarPosition.Longitude);
