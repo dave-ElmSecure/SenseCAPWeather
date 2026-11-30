@@ -480,13 +480,18 @@ actor SenseCAPClient {
     ///     see `RainAccumulation.trailingTotals(from:window:displayStart:)`.
     ///     The record-count cap is scaled by the same proportion, so the
     ///     lead-in can't push the range's own points past the limit.
+    ///   - limit: Record-count cap to use instead of `range.limit`, or nil
+    ///     (the default) for the range's own. The Wind Rose passes
+    ///     `WindRose.limit(for:)`, since a whole month of 5-minute readings
+    ///     (~8,640) is more than the charts' 30-day cap.
     /// - Returns: History points ascending by time, in SenseCAP's own raw unit.
     /// - Throws: `SenseCAPError` on any request/decode/API-level failure.
-    func fetchHistory(measurementID: String, range: HistoryRange, leadInSeconds: TimeInterval = 0) async throws -> [HistoryPoint] {
+    func fetchHistory(measurementID: String, range: HistoryRange, leadInSeconds: TimeInterval = 0,
+                      limit limitOverride: Int? = nil) async throws -> [HistoryPoint] {
         let now = Date()
         let span = range.spanSeconds + max(0, leadInSeconds)
         let start = now.addingTimeInterval(-span)
-        let limit = Int((Double(range.limit) * span / range.spanSeconds).rounded())
+        let limit = Int((Double(limitOverride ?? range.limit) * span / range.spanSeconds).rounded())
         let data = try await fetch(endpoint: "list_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
             "measurement_id": measurementID,
@@ -533,6 +538,21 @@ actor SenseCAPClient {
         }
         points.sort { $0.date < $1.date }
         return points
+    }
+
+    /// The Wind Rose for one range: that range's Wind Direction and Wind
+    /// Speed history (two requests, made together), paired and binned.
+    ///
+    /// - Parameter range: The lookback window (24 hours, 7 days or 30 days).
+    /// - Returns: The binned rose; `WindRose.empty`-shaped (total 0) if the
+    ///   station reported no wind in that window.
+    /// - Throws: `SenseCAPError` if either request fails.
+    func fetchWindRose(range: HistoryRange) async throws -> WindRose {
+        let limit = WindRose.limit(for: range)
+        async let directions = fetchHistory(measurementID: WindRose.directionID, range: range, limit: limit)
+        async let speeds = fetchHistory(measurementID: WindRose.speedID, range: range, limit: limit)
+        func timed(_ points: [HistoryPoint]) -> [TimedValue] { points.map { TimedValue(date: $0.date, value: $0.value) } }
+        return try await WindRose(directions: timed(directions), speeds: timed(speeds))
     }
 
     /// Attaches an HTTP Basic `Authorization` header built from `credentials`.

@@ -242,7 +242,8 @@ struct DashboardView: View {
                             latitude: devicePosition?.latitude, records: records)
                 RecordsCard(records: records)
                 WindRoseCard(rose: dailySeries.isEmpty ? nil
-                             : WindRose(directions: dailySeries["4104"] ?? [], speeds: dailySeries["4105"] ?? []))
+                             : WindRose(directions: dailySeries["4104"] ?? [], speeds: dailySeries["4105"] ?? []),
+                             client: client)
             }
             if let devicePosition {
                 RadarCard(position: devicePosition)

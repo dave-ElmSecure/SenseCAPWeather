@@ -58,6 +58,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     private SpeedUnit _speedUnit = UnitPreferenceDefaults.Speed;
     private string _tileOrderStorage = "";
     private string _hiddenTilesStorage = "";
+    private HistoryRange _windRoseRange = HistoryRange.Day;
 
     /// <summary>The SenseCAP device EUI, or null if onboarding hasn't completed yet.</summary>
     public string? DeviceEUI
@@ -108,6 +109,13 @@ public sealed class AppSettings : INotifyPropertyChanged
         set => SetProperty(ref _hiddenTilesStorage, value ?? "");
     }
 
+    /// <summary>The Wind Rose card's picked range (24 hours, 7 days or 30 days), remembered across launches.</summary>
+    public HistoryRange WindRoseRange
+    {
+        get => _windRoseRange;
+        set => SetProperty(ref _windRoseRange, value);
+    }
+
     /// <summary>The three unit choices bundled together, for <see cref="ReadingFormatter"/> call sites.</summary>
     public UnitPreferences UnitPreferences => new(TemperatureUnit, PressureUnit, SpeedUnit);
 
@@ -135,6 +143,7 @@ public sealed class AppSettings : INotifyPropertyChanged
                     // Null in a settings file written before tile ordering existed.
                     settings._tileOrderStorage = stored.TileOrder ?? "";
                     settings._hiddenTilesStorage = stored.HiddenTiles ?? "";
+                    settings._windRoseRange = stored.WindRoseRange ?? HistoryRange.Day;
                 }
             }
         }
@@ -169,7 +178,7 @@ public sealed class AppSettings : INotifyPropertyChanged
             {
                 Directory.CreateDirectory(directory);
             }
-            var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit, TileOrderStorage, HiddenTilesStorage);
+            var stored = new StoredSettings(DeviceEUI, Theme, TemperatureUnit, PressureUnit, SpeedUnit, TileOrderStorage, HiddenTilesStorage, WindRoseRange);
             // Written to a sibling temp file and moved into place, so an
             // interrupted write (a crash, a power loss) leaves the previous
             // settings intact rather than a truncated file that Load() would
@@ -187,8 +196,8 @@ public sealed class AppSettings : INotifyPropertyChanged
         }
     }
 
-    /// <summary>The on-disk JSON shape. <c>TileOrder</c>/<c>HiddenTiles</c> are the custom tile order's and the hidden tiles' stored forms, or null when absent (a file from before those features existed).</summary>
+    /// <summary>The on-disk JSON shape. <c>TileOrder</c>/<c>HiddenTiles</c> are the custom tile order's and the hidden tiles' stored forms, and <c>WindRoseRange</c> the Wind Rose card's range, each null when absent (a file from before that feature existed).</summary>
     private sealed record StoredSettings(
         string? DeviceEUI, AppTheme Theme, TemperatureUnit TemperatureUnit, PressureUnit PressureUnit, SpeedUnit SpeedUnit,
-        string? TileOrder = null, string? HiddenTiles = null);
+        string? TileOrder = null, string? HiddenTiles = null, HistoryRange? WindRoseRange = null);
 }

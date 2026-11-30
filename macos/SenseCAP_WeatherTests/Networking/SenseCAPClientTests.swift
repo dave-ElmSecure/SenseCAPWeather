@@ -248,6 +248,30 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(points[1].value, 10)
     }
 
+    /// fetchWindRose must request Wind Direction and Wind Speed over the
+    /// range with the rose's own (larger) limit, and pair the two series.
+    func testFetchWindRoseRequestsBothMeasurementsAndBins() async throws {
+        let requests = RequestLog()
+        MockURLProtocol.requestHandler = { request in
+            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+            requests.append(query)
+            let id = query["measurement_id"] ?? ""
+            let value = id == "4104" ? 180 : 5
+            let body = #"{"code": "0", "data": {"list": [[[1, "\#(id)"]], [[[\#(value), "2024-01-01T00:00:00.000Z"]]]]}}"#
+            return (200, body.data(using: .utf8)!, [:])
+        }
+
+        let rose = try await client.fetchWindRose(range: .month)
+        XCTAssertEqual(Set(requests.all.compactMap { $0["measurement_id"] }), ["4104", "4105"])
+        XCTAssertEqual(requests.all.compactMap { $0["limit"] }, ["12000", "12000"])
+        let first = requests.all[0]
+        let span = (Int(first["time_end"]!)! - Int(first["time_start"]!)!) / 1000
+        XCTAssertEqual(span, 30 * 86400, accuracy: 1)
+        XCTAssertEqual(rose.total, 1)
+        XCTAssertEqual(rose.prevailingSector, 8) // from the south
+    }
+
     /// A response with no "list" data must return an empty points array rather than throwing.
     func testFetchHistoryEmptyListReturnsEmptyArray() async throws {
         let body = #"{"code": "0", "data": {}}"#.data(using: .utf8)!
@@ -310,4 +334,19 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(summary.trends, ["4097": ValueTrend(from: 18.0, to: 21.5)])
         XCTAssertEqual(summary.extremes["4098"], ValueRange(min: 50, max: 60))
     }
+}
+
+/// Thread-safe record of the query strings a mocked client sent (the
+/// mock handler runs off the test's own thread).
+private final class RequestLog: @unchecked Sendable {
+    /// Guards `queries`.
+    private let lock = NSLock()
+    /// Each request's query items, in arrival order.
+    private var queries: [[String: String]] = []
+
+    /// Records one request's query.
+    func append(_ query: [String: String]) { lock.lock(); queries.append(query); lock.unlock() }
+
+    /// Every recorded query so far.
+    var all: [[String: String]] { lock.lock(); defer { lock.unlock() }; return queries }
 }

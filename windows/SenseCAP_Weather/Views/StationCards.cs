@@ -218,14 +218,18 @@ public static class StationCards
         return edges.Select((e, i) => i + 1 < edges.Length ? $"{e}–{edges[i + 1]} {units.Speed.Symbol()}" : $"≥ {e} {units.Speed.Symbol()}").ToArray();
     }
 
-    /// <summary>The Wind Rose card, or null without non-calm readings.</summary>
-    public static Border? WindRoseCard(WindRose rose, UnitPreferences units)
+    /// <summary>The rose drawing, legend and prevailing/calm rows for one binned rose, added to <paramref name="panel"/>; just a note when it has no readings.</summary>
+    /// <param name="panel">Where to add them.</param>
+    /// <param name="rose">The binned wind.</param>
+    /// <param name="units">The user's units (for the legend).</param>
+    /// <param name="spanName">The window's name for the "no readings" note, e.g. "7 days".</param>
+    public static void AddWindRose(StackPanel panel, WindRose rose, UnitPreferences units, string spanName)
     {
-        if (rose.PrevailingSector is not { } prevailing)
+        if (rose.Total == 0)
         {
-            return null;
+            Note(panel, $"No wind readings in the last {spanName}.");
+            return;
         }
-        var (card, panel) = Card("Wind Rose (24h)");
         const double size = 240;
         var c = size / 2;
         var radius = c - 16;
@@ -238,7 +242,7 @@ public static class StationCards
             Canvas.SetTop(ring, c - radius * f);
             canvas.Children.Add(ring);
         }
-        var max = rose.Sectors.Max(s => s.Sum());
+        var max = Math.Max(1, rose.Sectors.Max(s => s.Sum()));
         const double half = 360.0 / WindRose.SectorCount / 2 * 0.85;
         for (var sector = 0; sector < WindRose.SectorCount; sector++)
         {
@@ -273,9 +277,8 @@ public static class StationCards
             legend.Children.Add(new TextBlock { Text = labels[i], FontSize = 11, Margin = new Thickness(0, 0, 10, 0) });
         }
         panel.Children.Add(legend);
-        Row(panel, "Prevailing", $"From {WindRose.SectorNames[prevailing]}");
-        Row(panel, "Calm", rose.Total > 0 ? $"{Math.Round(100.0 * rose.Calm / rose.Total)}%" : "—");
-        return card;
+        Row(panel, "Prevailing", rose.PrevailingSector is { } prevailing ? $"From {WindRose.SectorNames[prevailing]}" : "Calm");
+        Row(panel, "Calm", $"{Math.Round(100.0 * rose.Calm / rose.Total)}%");
     }
 
     /// <summary>An annular wedge between compass bearings (degrees clockwise from north) and radii, centred at (c, c).</summary>
@@ -291,6 +294,150 @@ public static class StationCards
             figure.Segments.Add(new ArcSegment(At(fromDeg, inner), new Size(inner, inner), 0, false, SweepDirection.Counterclockwise, true));
         }
         return new PathGeometry([figure]);
+    }
+}
+
+/// <summary>
+/// The Wind Rose card, with a 24 Hours / 1 Week / 1 Month picker. The
+/// 24-hour rose comes from the dashboard's own daily fetch (passed in on
+/// every refresh through <see cref="UpdateAsync"/>); the longer ranges are
+/// fetched here on demand through <see cref="SenseCAPClient.FetchWindRoseAsync"/>
+/// and reused for <see cref="RefetchAfter"/>. The pick is remembered in
+/// <see cref="AppSettings.WindRoseRange"/>. Kept across dashboard rebuilds
+/// (like the radar) so its fetched roses and picked range survive them.
+/// Mirrors the iOS/macOS <c>WindRoseCard</c> and the web page's picker.
+/// </summary>
+public sealed class WindRoseCard : Border
+{
+    /// <summary>A fetched longer-range rose is reused for this long before re-picking the range fetches it again.</summary>
+    public static readonly TimeSpan RefetchAfter = TimeSpan.FromMinutes(10);
+
+    /// <summary>Makes a client from the current credentials, or null without them.</summary>
+    private readonly Func<SenseCAPClient?> _client;
+    /// <summary>Where the rose (or a note) is drawn, below the picker.</summary>
+    private readonly StackPanel _body = new();
+    /// <summary>Fetched 7-day/30-day roses and when each was fetched.</summary>
+    private readonly Dictionary<HistoryRange, (WindRose Rose, DateTimeOffset At)> _fetched = [];
+    /// <summary>The last 24 hours' rose, or null before the first refresh.</summary>
+    private WindRose? _dayRose;
+    /// <summary>The user's units at the last <see cref="UpdateAsync"/>.</summary>
+    private UnitPreferences _units = AppSettings.Instance.UnitPreferences;
+    /// <summary>Counts fetches, so a slow one finishing after a newer pick is ignored.</summary>
+    private int _request;
+
+    /// <param name="client">Makes a SenseCAP client from the current credentials (null without them).</param>
+    public WindRoseCard(Func<SenseCAPClient?> client)
+    {
+        _client = client;
+        Width = StationCards.CardWidth;
+        Margin = new Thickness(6);
+        SetResourceReference(StyleProperty, "CardBorder");
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "Wind Rose", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        var picker = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+        // A per-card group name, so this picker never unchecks another window's.
+        var group = "WindRoseRange" + GetHashCode().ToString(CultureInfo.InvariantCulture);
+        foreach (var range in HistoryRangeExtensions.All)
+        {
+            var button = new RadioButton { Content = range.Label(), GroupName = group, IsChecked = range == AppSettings.Instance.WindRoseRange };
+            button.SetResourceReference(StyleProperty, "SegmentToggle");
+            button.Checked += async (_, _) =>
+            {
+                AppSettings.Instance.WindRoseRange = range;
+                await ShowAsync();
+            };
+            picker.Children.Add(button);
+        }
+        panel.Children.Add(picker);
+        panel.Children.Add(_body);
+        Child = panel;
+    }
+
+    /// <summary>The window's name in "No wind readings in the last …".</summary>
+    private static string SpanName(HistoryRange range) => range switch
+    {
+        HistoryRange.Week => "7 days",
+        HistoryRange.Month => "30 days",
+        _ => "24 hours",
+    };
+
+    /// <summary>Takes the dashboard's latest 24-hour rose and units, and redraws.</summary>
+    /// <param name="dayRose">The last 24 hours' rose, or null if that fetch hasn't succeeded yet.</param>
+    /// <param name="units">The user's current units.</param>
+    public async Task UpdateAsync(WindRose? dayRose, UnitPreferences units)
+    {
+        _dayRose = dayRose;
+        _units = units;
+        await ShowAsync();
+    }
+
+    /// <summary>Draws the picked range's rose: at once if it's the 24-hour one or a recent cached copy, otherwise after fetching it (a stale copy stays on screen, dimmed, meanwhile, and is kept if the fetch fails).</summary>
+    private async Task ShowAsync()
+    {
+        var range = AppSettings.Instance.WindRoseRange;
+        var mine = ++_request;
+        if (range == HistoryRange.Day)
+        {
+            Draw(_dayRose, range, null);
+            return;
+        }
+        var cached = _fetched.TryGetValue(range, out var entry) ? entry.Rose : null;
+        if (cached != null && DateTimeOffset.Now - entry.At < RefetchAfter)
+        {
+            Draw(cached, range, null);
+            return;
+        }
+        if (_client() is not { } client)
+        {
+            Draw(cached, range, "Couldn’t load that range: no SenseCAP credentials.");
+            return;
+        }
+        Draw(cached, range, null);
+        _body.Opacity = 0.5;
+        try
+        {
+            var rose = await client.FetchWindRoseAsync(range);
+            _fetched[range] = (rose, DateTimeOffset.Now);
+            if (mine == _request)
+            {
+                Draw(rose, range, null);
+            }
+        }
+        catch (Exception)
+        {
+            if (mine == _request && cached == null)
+            {
+                Draw(null, range, $"Couldn’t load the last {SpanName(range)} right now.");
+            }
+        }
+        finally
+        {
+            if (mine == _request)
+            {
+                _body.Opacity = 1;
+            }
+        }
+    }
+
+    /// <summary>Replaces the body with a rose, a note, or "Loading…".</summary>
+    /// <param name="rose">The rose to draw, or null if there's none yet.</param>
+    /// <param name="range">Its range, for the "no readings" note.</param>
+    /// <param name="error">A note to show instead, or null.</param>
+    private void Draw(WindRose? rose, HistoryRange range, string? error)
+    {
+        _body.Children.Clear();
+        if (error != null)
+        {
+            StationCards.Note(_body, error);
+        }
+        else if (rose == null)
+        {
+            StationCards.Note(_body, "Loading…");
+        }
+        else
+        {
+            StationCards.AddWindRose(_body, rose, _units, SpanName(range));
+        }
     }
 }
 

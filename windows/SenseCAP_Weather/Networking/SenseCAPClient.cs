@@ -271,11 +271,14 @@ public sealed class SenseCAPClient
     /// </summary>
     /// <param name="measurementID">SenseCAP measurement_id string identifying which sensor reading to chart.</param>
     /// <param name="range">Preset lookback window/record-count cap to request.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="leadIn">Extra history before the range's window (see below); zero by default.</param>
+    /// <param name="limit">Record-count cap to use instead of the range's own, or null (the default). The Wind Rose passes <see cref="WindRose.Limit"/>, since a whole month of 5-minute readings (~8,640) is more than the charts' 30-day cap.</param>
     /// <returns>History points ascending by time, in SenseCAP's own raw unit.</returns>
     /// <exception cref="SenseCAPException">On any request/decode/API-level failure.</exception>
     public async Task<IReadOnlyList<HistoryPoint>> FetchHistoryAsync(
         string measurementID, HistoryRange range, CancellationToken cancellationToken = default,
-        TimeSpan leadIn = default)
+        TimeSpan leadIn = default, int? limit = null)
     {
         var now = DateTimeOffset.UtcNow;
         // leadIn is extra history from *before* the range's own window, for a
@@ -288,14 +291,14 @@ public sealed class SenseCAPClient
         // points past the limit.
         var span = range.Span() + (leadIn > TimeSpan.Zero ? leadIn : TimeSpan.Zero);
         var start = now - span;
-        var limit = (int)Math.Round(range.Limit() * span.TotalSeconds / range.Span().TotalSeconds);
+        var cap = (int)Math.Round((limit ?? range.Limit()) * span.TotalSeconds / range.Span().TotalSeconds);
         var data = await FetchAsync("list_telemetry_data", new Dictionary<string, string>
         {
             ["device_eui"] = _credentials.DeviceEUI,
             ["measurement_id"] = measurementID,
             ["time_start"] = start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
             ["time_end"] = now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
-            ["limit"] = limit.ToString(CultureInfo.InvariantCulture),
+            ["limit"] = cap.ToString(CultureInfo.InvariantCulture),
         }, cancellationToken).ConfigureAwait(false);
 
         JsonDocument document;
@@ -365,6 +368,24 @@ public sealed class SenseCAPClient
 
     /// <summary>Measurement IDs the dashboard's 24-hour low/high line is never computed for in the shared all-measurements pass: Wind Direction ("4104") is a compass bearing, so a numeric min/max (e.g. 3° and 358° for a steady northerly) is meaningless; Rain Accumulation ("4213") is computed separately in <see cref="FetchDailySummaryAsync"/> from the trailing-24h series its tile and chart show, not SenseCAP's raw since-reset counter. Mirrors SenseCAPClient.swift's <c>extremesExcludedMeasurementIDs</c>.</summary>
     public static readonly IReadOnlySet<string> ExtremesExcludedMeasurementIDs = new HashSet<string> { "4104", RainAccumulation.MeasurementID };
+
+    /// <summary>
+    /// The Wind Rose for one range: that range's Wind Direction and Wind
+    /// Speed history (two requests, made together), paired and binned.
+    /// Mirrors the iOS/macOS <c>fetchWindRose(range:)</c>.
+    /// </summary>
+    /// <param name="range">The lookback window (24 hours, 7 days or 30 days).</param>
+    /// <param name="cancellationToken">Cancels both requests.</param>
+    /// <returns>The binned rose; its <see cref="WindRose.Total"/> is 0 if the station reported no wind in that window.</returns>
+    /// <exception cref="SenseCAPException">If either request fails.</exception>
+    public async Task<WindRose> FetchWindRoseAsync(HistoryRange range, CancellationToken cancellationToken = default)
+    {
+        var limit = WindRose.Limit(range);
+        var directions = FetchHistoryAsync(WindRose.DirectionID, range, cancellationToken, limit: limit);
+        var speeds = FetchHistoryAsync(WindRose.SpeedID, range, cancellationToken, limit: limit);
+        await Task.WhenAll(directions, speeds).ConfigureAwait(false);
+        return WindRose.FromSeries(await directions.ConfigureAwait(false), await speeds.ConfigureAwait(false));
+    }
 
     /// <summary>Record cap for <see cref="FetchDailySummaryAsync"/>'s single all-measurements request. SenseCAP applies <c>limit</c> to the total across every measurement (verified: limit=600 over 10 measurements returned only ~5 hours of each), and a station reports about every 5 minutes (288 readings per measurement per day), so 4,000 covers 24 hours for up to 13 measurements.</summary>
     public const int DailyExtremesLimit = 4000;

@@ -198,6 +198,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   .moon-phase .card-note {{ margin: 2px 0 0; }}
   .moon-dark {{ fill: var(--grid); }}
   .moon-lit {{ fill: #f2e6b8; }}
+  .rose-ranges {{ display: flex; gap: 6px; justify-content: center; margin: 0 0 8px; }}
+  .rose-body {{ transition: opacity 0.15s; }}
   .wind-rose {{ display: block; width: 100%; max-width: 240px; margin: 0 auto; }}
   .rose-ring {{ fill: none; stroke: var(--grid); stroke-width: 1; }}
   .rose-label {{ fill: var(--ink-muted); font-size: 11px; }}
@@ -1507,7 +1509,7 @@ def build_cards_html(readings, summary, config, device_eui, lat, lon, tz_name, u
         render_sun_moon_card(lat, lon, tz_name, now_s),
         render_derived_card(values, summary.get("extremes") or {}, lat, units, records, now_s, tz_name),
         render_records_card(records, units),
-        render_wind_rose_card(summary.get("wind_rose"), units),
+        render_wind_rose_card(summary.get("wind_rose"), units, device_eui),
     ]
     return '<div class="card-grid">' + "".join(cards) + "</div>" + render_radar_section(lat, lon)
 

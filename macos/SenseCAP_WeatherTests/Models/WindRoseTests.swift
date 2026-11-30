@@ -26,4 +26,12 @@ final class WindRoseTests: XCTestCase {
         XCTAssertEqual(rose.prevailingSector, 0)
         XCTAssertNil(WindRose(pairs: [(0, 0.1)]).prevailingSector)
     }
+
+    /// A month's rose asks for enough records to cover 5-minute readings
+    /// (more than the charts' 30-day cap); shorter ranges keep theirs.
+    func testLimitCoversTheRange() {
+        XCTAssertEqual(WindRose.limit(for: .day), HistoryRange.day.limit)
+        XCTAssertEqual(WindRose.limit(for: .week), HistoryRange.week.limit)
+        XCTAssertGreaterThanOrEqual(WindRose.limit(for: .month), 30 * 24 * 12)
+    }
 }

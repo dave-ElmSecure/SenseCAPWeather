@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Wind rose: how often the wind blew from each direction, and how hard.
 
-Feeds current_weather.py's "Wind Rose" card. Bins the last 24 hours of
-paired Wind Direction (4104) and Wind Speed (4105) readings — from the same
-all-measurements fetch `_weather_readings.fetch_daily_summary` already
-makes — into SECTOR_COUNT compass sectors and SPEED_BANDS_MPS speed bands,
-and renders that as an SVG of stacked wedges.
+Feeds current_weather.py's "Wind Rose" card. Bins paired Wind Direction
+(4104) and Wind Speed (4105) readings into SECTOR_COUNT compass sectors and
+SPEED_BANDS_MPS speed bands, and renders that as an SVG of stacked wedges.
+The card's default 24 hours come from the all-measurements fetch
+`_weather_readings.fetch_daily_summary` already makes; its 7-day and
+30-day views are fetched on demand by wind_rose.py through
+`fetch_wind_rose`.
 
 The native apps (Models/WindRose.swift, Models/WindRose.cs) and the
 Indicator (indicator/main/ui/wind_rose.c) port the binning.
 """
 import html
+import json
 import math
+import time
 
 # Compass sectors: 16, 22.5° each, sector 0 centred on north.
 SECTOR_COUNT = 16
@@ -37,6 +41,64 @@ PAIR_TOLERANCE_MS = 60 * 1000
 
 DIRECTION_ID = "4104"
 SPEED_ID = "4105"
+
+
+# The ranges the card offers: key -> (span in ms, list_telemetry_data
+# `limit` per measurement). A station reports about every 5 minutes, so
+# 30 days is ~8,640 readings at an exact 5 minutes (this station sends ~8,700) — more than HISTORY_RANGES' 6,000 cap for
+# charts, which would silently cut the rose to ~21 days; 12,000 leaves
+# room for stations that report a little more often.
+RANGES = {
+    "24h": (24 * 3600 * 1000, 600),
+    "7d": (7 * 24 * 3600 * 1000, 3000),
+    "30d": (30 * 24 * 3600 * 1000, 12000),
+}
+
+# Picker and heading labels for RANGES, in display order.
+RANGE_LABELS = {"24h": "24h", "7d": "7 days", "30d": "30 days"}
+
+
+def fetch_wind_rose(config, device_eui, range_key, now_ms=None):
+    """Bins one range of wind readings, fetched from SenseCAP.
+
+    Two list_telemetry_data requests (direction, then speed) — uncached,
+    like the other history endpoints.
+
+    Args:
+        config: dict of settings loaded from config.ini.
+        device_eui: the station.
+        range_key: a RANGES key ("24h", "7d", "30d").
+        now_ms: end of the window, epoch ms (defaults to now).
+
+    Returns:
+        `bin_pairs` output.
+
+    Raises:
+        common.ApiError: 400 for an unknown range, 502 if SenseCAP fails.
+    """
+    import _common as common
+    import _records
+
+    if range_key not in RANGES:
+        raise common.ApiError(400, f"range must be one of {', '.join(RANGES)}")
+    span_ms, limit = RANGES[range_key]
+    end_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    series = {}
+    for measurement_id in (DIRECTION_ID, SPEED_ID):
+        status, body = common.fetch_sensecap("list_telemetry_data", {
+            "device_eui": device_eui,
+            "measurement_id": measurement_id,
+            "time_start": str(end_ms - span_ms),
+            "time_end": str(end_ms),
+            "limit": str(limit),
+        }, config)
+        if status != 200:
+            raise common.ApiError(502, f"SenseCAP returned HTTP {status}")
+        payload = json.loads(body)
+        if str(payload.get("code")) != "0":
+            raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+        series.update(_records.series_by_measurement(payload))
+    return wind_rose_from_series(series)
 
 
 def pair_readings(series):

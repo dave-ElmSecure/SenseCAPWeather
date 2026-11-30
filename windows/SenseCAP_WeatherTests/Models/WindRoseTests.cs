@@ -33,4 +33,13 @@ public class WindRoseTests
         Assert.AreEqual(1, rose.Sectors[12].Sum());
         Assert.IsNull(new WindRose([(90, 0.1)]).PrevailingSector);
     }
+
+    /// <summary>A month's rose asks for enough records to cover 5-minute readings (more than the charts' 30-day cap); shorter ranges keep theirs.</summary>
+    [TestMethod]
+    public void LimitCoversTheRange()
+    {
+        Assert.AreEqual(HistoryRange.Day.Limit(), WindRose.Limit(HistoryRange.Day));
+        Assert.AreEqual(HistoryRange.Week.Limit(), WindRose.Limit(HistoryRange.Week));
+        Assert.IsTrue(WindRose.Limit(HistoryRange.Month) >= 30 * 24 * 12);
+    }
 }

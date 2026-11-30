@@ -228,12 +228,29 @@ struct RecordsCard: View {
     }
 }
 
-/// The last 24 hours' wind as a rose of stacked wedges.
+/// The wind as a rose of stacked wedges, over a picked range: 24 hours
+/// (the dashboard's own daily fetch), 7 days or 30 days (fetched here on
+/// demand through `SenseCAPClient.fetchWindRose(range:)`). The pick is
+/// remembered across launches.
 struct WindRoseCard: View {
-    /// The binned wind, or nil before it loads.
+    /// The last 24 hours' binned wind, or nil before it loads.
     let rose: WindRose?
+    /// Client for the longer ranges, or nil without credentials.
+    let client: SenseCAPClient?
 
     @AppStorage(UnitPreferenceKeys.speed) private var speedUnit = UnitPreferenceKeys.defaultSpeed
+    /// The picked range (a `HistoryRange` raw value), remembered across launches.
+    @AppStorage("windRoseRange") private var rangeRaw = HistoryRange.day.rawValue
+    /// Fetched 7-day/30-day roses and when each was fetched.
+    @State private var fetched: [HistoryRange: (rose: WindRose, at: Date)] = [:]
+    /// Whether a longer range is loading.
+    @State private var loading = false
+    /// Whether the last longer-range fetch failed (and nothing is cached).
+    @State private var failed = false
+
+    /// A fetched longer-range rose is reused for this long, seconds, before
+    /// re-selecting the range fetches it again.
+    static let refetchAfter: TimeInterval = 10 * 60
 
     /// Band colours, light (gentle) to dark (strong), as on the web page.
     static let bandColors: [Color] = [
@@ -241,6 +258,21 @@ struct WindRoseCard: View {
         Color(red: 0.31, green: 0.58, blue: 0.88), Color(red: 0.16, green: 0.44, blue: 0.76),
         Color(red: 0.09, green: 0.28, blue: 0.54),
     ]
+
+    /// The picked range (24 hours if the stored value is unrecognised).
+    private var range: HistoryRange { HistoryRange(rawValue: rangeRaw) ?? .day }
+
+    /// The rose for the picked range, or nil while it hasn't loaded.
+    private var shownRose: WindRose? { range == .day ? rose : fetched[range]?.rose }
+
+    /// The window's name in "No wind readings in the last …".
+    private var spanName: String {
+        switch range {
+        case .day: return "24 hours"
+        case .week: return "7 days"
+        case .month: return "30 days"
+        }
+    }
 
     /// Legend labels in the chosen speed unit, e.g. "1–3.9 kn".
     private var bandLabels: [String] {
@@ -252,19 +284,50 @@ struct WindRoseCard: View {
     }
 
     var body: some View {
-        StationCard(title: "Wind Rose (24h)") {
-            if let rose, rose.total > 0 {
-                WindRoseChart(rose: rose)
+        StationCard(title: "Wind Rose") {
+            Picker("Range", selection: $rangeRaw) {
+                ForEach(HistoryRange.allCases) { range in
+                    Text(range.label).tag(range.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if let shown = shownRose, shown.total > 0 {
+                WindRoseChart(rose: shown)
                     .frame(maxWidth: 240, maxHeight: 240)
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Wind rose")
+                    .opacity(loading ? 0.5 : 1)
+                    .accessibilityLabel("Wind rose, last \(spanName)")
                 FlowLegend(labels: bandLabels)
-                let calm = Int((100 * Double(rose.calm) / Double(rose.total)).rounded())
-                Text("\(rose.prevailingSector.map { "Mostly from \(WindRose.sectorNames[$0])" } ?? "Calm") · calm \(calm)%")
+                let calm = Int((100 * Double(shown.calm) / Double(shown.total)).rounded())
+                Text("\(shown.prevailingSector.map { "Mostly from \(WindRose.sectorNames[$0])" } ?? "Calm") · calm \(calm)%")
                     .font(.caption).foregroundStyle(.secondary)
+            } else if loading || (range == .day && rose == nil) {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            } else if failed {
+                Text("Couldn\u{2019}t load the last \(spanName) right now.").font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("No wind readings in the last 24 hours.").font(.caption).foregroundStyle(.secondary)
+                Text("No wind readings in the last \(spanName).").font(.caption).foregroundStyle(.secondary)
             }
+        }
+        .task(id: rangeRaw) { await loadIfNeeded() }
+    }
+
+    /// Fetches the picked longer range unless a recent copy is cached.
+    /// Keeps a stale copy on screen (dimmed) while refetching, and keeps it
+    /// if the refetch fails.
+    private func loadIfNeeded() async {
+        let range = self.range
+        failed = false
+        guard range != .day, let client else { return }
+        if let cached = fetched[range], Date().timeIntervalSince(cached.at) < Self.refetchAfter { return }
+        loading = true
+        defer { if range == self.range { loading = false } }
+        do {
+            let rose = try await client.fetchWindRose(range: range)
+            fetched[range] = (rose, Date())
+        } catch {
+            if !Task.isCancelled, range == self.range, fetched[range] == nil { failed = true }
         }
     }
 }
