@@ -229,7 +229,11 @@ The Windows-specific parts:
   station: OpenStreetMap tiles underneath (requested with an identifying
   User-Agent, as OSM's tile policy asks) and one RainViewer layer per past
   frame on top at 70% opacity, cycled every 0.7 s. There's no pan or zoom.
-  The card credits both RainViewer and OpenStreetMap.
+  A frame joins the animation only once its layer has finished filling with
+  at least one tile, so a half-drawn or failed frame is never shown. The frame
+  list is reloaded every 10 minutes, because RainViewer drops frames older
+  than about 2 hours; frames still listed keep their layers. The card credits
+  both RainViewer and OpenStreetMap.
 
 ## Unit tests
 
