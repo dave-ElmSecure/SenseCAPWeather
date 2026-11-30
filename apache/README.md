@@ -380,7 +380,16 @@ radar's frames.
   smoothed, snow shown). RainViewer's free tiles stop at zoom 7, so Leaflet
   upscales them past that. The free API is for personal use and needs the
   "Weather data by RainViewer" attribution, which the map shows. The card is
-  left out when SenseCAP has no position for the station.
+  left out when SenseCAP has no position for the station. Every frame gets
+  its own tile layer as soon as the frame list arrives, all loading at once
+  but hidden. A layer counts as ready on Leaflet's `load` event (all visible
+  tiles in) and stops counting on `loading` (a pan or zoom fetching new
+  tiles), and the player only steps onto ready frames. The first version
+  created each layer only when the animation reached it, so the first cycle
+  showed frames whose tiles were still arriving. Because the page doesn't
+  reload itself and RainViewer drops frames older than about 2 hours, the
+  frame list is reloaded every 10 minutes, keeping the layers of frames that
+  are still listed.
 
 ## Testing without Apache
 

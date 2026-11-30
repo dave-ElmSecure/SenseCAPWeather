@@ -378,39 +378,89 @@ def render_radar_section(lat, lon):
     maxZoom: 10, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }}).addTo(map);
   L.circleMarker([CFG.lat, CFG.lon], {{ radius: 5, weight: 2, color: '#fff', fillColor: '#2a78d6', fillOpacity: 1 }}).addTo(map);
-  var frames = [], layers = {{}}, index = 0, timer = null;
+  // One Leaflet layer per frame, all created as soon as the frame list
+  // arrives so every frame starts loading at once (hidden at opacity 0).
+  // A layer counts as ready after its 'load' event (every visible tile in)
+  // and stops counting on 'loading' (a pan/zoom fetching new tiles); the
+  // player only steps onto ready frames, so it never shows a half-loaded
+  // or blank one. The list is reloaded every RELOAD_MS: RainViewer drops
+  // frames older than about 2 hours, and this page doesn't reload itself.
+  var RELOAD_MS = 10 * 60 * 1000, STEP_MS = 700, OPACITY = 0.7;
+  var host = '', frames = [], layers = {{}}, current = null, timer = null, playing = true;
   var playBtn = document.getElementById('radarPlay');
   var timeEl = document.getElementById('radarTime');
   var statusEl = document.getElementById('radarStatus');
-  function layerFor(host, frame) {{
-    if (!layers[frame.path]) {{
-      // Colour scheme 2, smoothed, with snow shown — RainViewer's documented defaults.
-      layers[frame.path] = L.tileLayer(host + frame.path + '/256/{{z}}/{{x}}/{{y}}/2/1_1.png', {{
-        opacity: 0, maxNativeZoom: CFG.maxZoom, maxZoom: 10, zIndex: 10,
-        attribution: 'Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'
-      }});
-      layers[frame.path].addTo(map);
+  function makeLayer(frame) {{
+    // Colour scheme 2, smoothed, with snow shown — RainViewer's documented defaults.
+    var layer = L.tileLayer(host + frame.path + '/256/{{z}}/{{x}}/{{y}}/2/1_1.png', {{
+      opacity: 0, maxNativeZoom: CFG.maxZoom, maxZoom: 10, zIndex: 10,
+      attribution: 'Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'
+    }});
+    layer.ready = false;
+    layer.on('loading', function () {{ layer.ready = false; }});
+    layer.on('load', function () {{
+      layer.ready = true;
+      // Paused, or nothing on screen yet: jump to the newest ready frame.
+      if (current === null || !playing) {{ showNewestReady(); }}
+    }});
+    layer.addTo(map);
+    return layer;
+  }}
+  function show(path) {{
+    if (current && layers[current] && current !== path) {{ layers[current].setOpacity(0); }}
+    current = path;
+    layers[path].setOpacity(OPACITY);
+    for (var i = 0; i < frames.length; i++) {{
+      if (frames[i].path === path) {{
+        timeEl.textContent = new Date(frames[i].time * 1000).toLocaleTimeString([], {{ hour: 'numeric', minute: '2-digit' }});
+      }}
     }}
-    return layers[frame.path];
   }}
-  function show(i, host) {{
-    var previous = frames[index];
-    index = (i + frames.length) % frames.length;
-    if (previous) {{ layerFor(host, previous).setOpacity(0); }}
-    layerFor(host, frames[index]).setOpacity(0.7);
-    var t = new Date(frames[index].time * 1000);
-    timeEl.textContent = t.toLocaleTimeString([], {{ hour: 'numeric', minute: '2-digit' }});
+  function showNewestReady() {{
+    for (var i = frames.length - 1; i >= 0; i--) {{
+      if (layers[frames[i].path].ready) {{ show(frames[i].path); return; }}
+    }}
   }}
-  fetch(CFG.mapsUrl).then(function (r) {{ return r.json(); }}).then(function (data) {{
-    frames = (data.radar && data.radar.past) || [];
-    if (!frames.length) {{ throw new Error('no frames'); }}
-    var host = data.host;
-    index = frames.length - 1;
-    show(index, host);
-    function play() {{ timer = setInterval(function () {{ show(index + 1, host); }}, 700); playBtn.textContent = 'Pause'; }}
-    function pause() {{ clearInterval(timer); timer = null; playBtn.textContent = 'Play'; show(frames.length - 1, host); }}
-    playBtn.addEventListener('click', function () {{ if (timer) {{ pause(); }} else {{ play(); }} }});
-    play();
+  function step() {{
+    var start = frames.length - 1;
+    for (var k = 0; k < frames.length; k++) {{ if (frames[k].path === current) {{ start = k; }} }}
+    for (var offset = 1; offset <= frames.length; offset++) {{
+      var frame = frames[(start + offset) % frames.length];
+      if (layers[frame.path].ready) {{ show(frame.path); return; }}
+    }}
+  }}
+  function applyFrames(data) {{
+    var next = (data.radar && data.radar.past) || [];
+    if (!next.length) {{ throw new Error('no frames'); }}
+    var keep = {{}};
+    next.forEach(function (f) {{ keep[f.path] = true; }});
+    Object.keys(layers).forEach(function (path) {{
+      if (!keep[path] || data.host !== host) {{
+        map.removeLayer(layers[path]);
+        delete layers[path];
+        if (current === path) {{ current = null; }}
+      }}
+    }});
+    host = data.host;
+    frames = next;
+    frames.forEach(function (f) {{ if (!layers[f.path]) {{ layers[f.path] = makeLayer(f); }} }});
+    if (current === null || !playing) {{ showNewestReady(); }}
+  }}
+  function load() {{
+    return fetch(CFG.mapsUrl).then(function (r) {{ return r.json(); }}).then(applyFrames);
+  }}
+  function setPlaying(on) {{
+    playing = on;
+    playBtn.textContent = on ? 'Pause' : 'Play';
+    clearInterval(timer);
+    timer = on ? setInterval(step, STEP_MS) : null;
+    if (!on) {{ showNewestReady(); }}
+  }}
+  playBtn.addEventListener('click', function () {{ setPlaying(!playing); }});
+  load().then(function () {{
+    setPlaying(true);
+    // A failed reload keeps the frames already on screen.
+    setInterval(function () {{ load().catch(function () {{}}); }}, RELOAD_MS);
   }}).catch(function () {{
     statusEl.textContent = 'Radar unavailable right now.';
     statusEl.hidden = false;

@@ -299,7 +299,12 @@ public static class StationCards
 /// OpenStreetMap tiles centred on the station. WPF has no map control and the
 /// app takes no third-party packages (so no WebView2/Leaflet), so this draws a
 /// fixed 3×2 grid of 256 px Web Mercator tiles at zoom
-/// <see cref="Zoom"/> itself, with the radar frames layered on top.
+/// <see cref="Zoom"/> itself, with one radar layer per frame on top.
+/// Every frame's layer is filled before it joins the animation, and the
+/// player only steps onto filled frames, so it never shows a half-drawn or
+/// blank one. The frame list is reloaded every <see cref="ReloadInterval"/>:
+/// RainViewer drops frames older than about 2 hours, so a list fetched once
+/// would eventually point at expired tiles. Mirrors the iOS/web fix.
 /// </summary>
 public sealed class RadarCard : Border
 {
@@ -312,16 +317,37 @@ public sealed class RadarCard : Border
     /// <summary>Animation step, matching the web page.</summary>
     public static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(700);
 
+    /// <summary>How often the frame list is reloaded (RainViewer adds a frame every 10 minutes).</summary>
+    public static readonly TimeSpan ReloadInterval = TimeSpan.FromMinutes(10);
+
     /// <summary>Identifies this app to OpenStreetMap's tile servers, as their usage policy requires.</summary>
     private const string UserAgent = "SenseCAP_WeatherApp-Windows/1.0 (self-hosted personal weather dashboard)";
+
+    /// <summary>One radar frame's layer and whether its tiles are in.</summary>
+    private sealed class FrameLayer(RainViewerClient.Frame frame, Canvas layer)
+    {
+        /// <summary>The frame.</summary>
+        public RainViewerClient.Frame Frame { get; } = frame;
+        /// <summary>Its tile images, hidden unless current.</summary>
+        public Canvas Layer { get; } = layer;
+        /// <summary>True once its fill finished with at least one tile.</summary>
+        public bool Ready { get; set; }
+    }
 
     private readonly double _latitude, _longitude;
     private readonly Canvas _map = new() { Width = MapWidth, Height = MapHeight, ClipToBounds = true };
     private readonly TextBlock _time = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly Button _play = new() { Content = "Pause", Padding = new Thickness(10, 2, 10, 2) };
     private readonly DispatcherTimer _timer = new() { Interval = FrameInterval };
-    private readonly List<(RainViewerClient.Frame Frame, Canvas Layer)> _frames = [];
-    private int _index;
+    private readonly DispatcherTimer _reloadTimer = new() { Interval = ReloadInterval };
+    /// <summary>Frames in order, oldest first.</summary>
+    private List<FrameLayer> _frames = [];
+    /// <summary>The frame on screen, or null before any is ready.</summary>
+    private FrameLayer? _current;
+    /// <summary>Whether the base map and pin have been added.</summary>
+    private bool _built;
+    /// <summary>Whether the frames are cycling (the Play/Pause state).</summary>
+    private bool _playing = true;
 
     /// <param name="latitude">Station latitude.</param>
     /// <param name="longitude">Station longitude.</param>
@@ -344,23 +370,15 @@ public sealed class RadarCard : Border
         credit.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextTertiary");
         panel.Children.Add(credit);
         Child = panel;
-        _play.Click += (_, _) =>
+        _play.Click += (_, _) => SetPlaying(!_playing);
+        _timer.Tick += (_, _) => Step();
+        _reloadTimer.Tick += async (_, _) => await ReloadAsync();
+        Loaded += async (_, _) => await StartAsync();
+        Unloaded += (_, _) =>
         {
-            if (_timer.IsEnabled)
-            {
-                _timer.Stop();
-                Show(_frames.Count - 1);
-                _play.Content = "Play";
-            }
-            else
-            {
-                _timer.Start();
-                _play.Content = "Pause";
-            }
+            _timer.Stop();
+            _reloadTimer.Stop();
         };
-        _timer.Tick += (_, _) => Show((_index + 1) % Math.Max(1, _frames.Count));
-        Loaded += async (_, _) => await LoadAsync();
-        Unloaded += (_, _) => _timer.Stop();
     }
 
     /// <summary>The pixel offset of the tile grid so the station sits at the map's centre, and the top-left tile.</summary>
@@ -402,11 +420,12 @@ public sealed class RadarCard : Border
     }
 
     /// <summary>Fills a layer with a 3×2 grid of tiles from <paramref name="url"/>(x, y).</summary>
-    private async Task FillAsync(Canvas layer, Func<int, int, Uri> url)
+    /// <returns>How many tiles loaded.</returns>
+    private async Task<int> FillAsync(Canvas layer, Func<int, int, Uri> url)
     {
         var (tx, ty, ox, oy) = Layout();
         var n = 1 << Zoom;
-        var tasks = new List<Task>();
+        var tasks = new List<Task<(BitmapImage? Bitmap, double Left, double Top)>>();
         for (var dx = 0; dx < 3; dx++)
         {
             for (var dy = 0; dy < 2; dy++)
@@ -419,33 +438,40 @@ public sealed class RadarCard : Border
                 }
                 var left = ox + dx * 256;
                 var top = oy + dy * 256;
-                tasks.Add(Task.Run(async () =>
-                {
-                    var bitmap = await TileAsync(url(x, y));
-                    if (bitmap != null)
-                    {
-                        await Dispatcher.InvokeAsync(() =>
-                        {
-                            var image = new Image { Source = bitmap, Width = 256, Height = 256 };
-                            Canvas.SetLeft(image, left);
-                            Canvas.SetTop(image, top);
-                            layer.Children.Add(image);
-                        });
-                    }
-                }));
+                var uri = url(x, y);
+                tasks.Add(Task.Run(async () => (await TileAsync(uri), left, top)));
             }
         }
-        await Task.WhenAll(tasks);
+        // Awaited on the UI thread, so the images are added here directly.
+        var loaded = 0;
+        foreach (var (bitmap, left, top) in await Task.WhenAll(tasks))
+        {
+            if (bitmap == null)
+            {
+                continue;
+            }
+            var image = new Image { Source = bitmap, Width = 256, Height = 256 };
+            Canvas.SetLeft(image, left);
+            Canvas.SetTop(image, top);
+            layer.Children.Add(image);
+            loaded++;
+        }
+        return loaded;
     }
 
-    /// <summary>Loads the base map, the frame list, and every frame's tiles, then starts the animation.</summary>
-    private async Task LoadAsync()
+    /// <summary>On first show, builds the base map and loads the frames; afterwards just resumes the timers.</summary>
+    private async Task StartAsync()
     {
-        if (_frames.Count > 0)
+        _reloadTimer.Start();
+        if (_playing)
         {
             _timer.Start();
+        }
+        if (_built)
+        {
             return;
         }
+        _built = true;
         var basemap = new Canvas();
         _map.Children.Add(basemap);
         _ = FillAsync(basemap, (x, y) => new Uri($"https://tile.openstreetmap.org/{Zoom}/{x}/{y}.png"));
@@ -454,40 +480,118 @@ public sealed class RadarCard : Border
         Canvas.SetTop(pin, MapHeight / 2 - 5);
         Panel.SetZIndex(pin, 10);
         _map.Children.Add(pin);
+        await ReloadAsync();
+    }
+
+    /// <summary>Fetches the frame list, drops expired frames, and adds and fills new ones (each joins the animation once filled). A failed reload keeps what's on screen; only a failure with nothing loaded yet shows the "unavailable" note.</summary>
+    private async Task ReloadAsync()
+    {
+        RainViewerClient.Maps maps;
         try
         {
-            var maps = await new RainViewerClient().FetchMapsAsync();
-            foreach (var frame in maps.Past)
-            {
-                var layer = new Canvas { Opacity = 0.7, Visibility = Visibility.Collapsed };
-                _map.Children.Add(layer);
-                _frames.Add((frame, layer));
-            }
-            if (_frames.Count == 0)
-            {
-                throw new InvalidOperationException("No radar frames");
-            }
-            Show(_frames.Count - 1);
-            await Task.WhenAll(_frames.Select(f => FillAsync(f.Layer, (x, y) => RainViewerClient.TileUri(maps.Host, f.Frame, Zoom, x, y))));
-            _timer.Start();
+            maps = await new RainViewerClient().FetchMapsAsync();
         }
         catch (Exception)
         {
+            if (_frames.Count == 0)
+            {
+                _time.Text = "Radar unavailable right now.";
+            }
+            return;
+        }
+        var existing = _frames.ToDictionary(f => f.Frame.Path);
+        var next = new List<FrameLayer>();
+        var added = new List<FrameLayer>();
+        foreach (var frame in maps.Past)
+        {
+            if (existing.Remove(frame.Path, out var kept))
+            {
+                next.Add(kept);
+                continue;
+            }
+            var layer = new Canvas { Opacity = 0.7, Visibility = Visibility.Collapsed };
+            _map.Children.Add(layer);
+            var entry = new FrameLayer(frame, layer);
+            next.Add(entry);
+            added.Add(entry);
+        }
+        foreach (var gone in existing.Values)
+        {
+            _map.Children.Remove(gone.Layer);
+            if (ReferenceEquals(gone, _current))
+            {
+                _current = null;
+            }
+        }
+        _frames = next;
+        await Task.WhenAll(added.Select(async entry =>
+        {
+            var loaded = await FillAsync(entry.Layer, (x, y) => RainViewerClient.TileUri(maps.Host, entry.Frame, Zoom, x, y));
+            entry.Ready = loaded > 0;
+            if (_current == null || !_playing)
+            {
+                ShowNewestReady();
+            }
+        }));
+        if (_current == null && _frames.Count > 0 && !_frames.Any(f => f.Ready))
+        {
             _time.Text = "Radar unavailable right now.";
-            _play.IsEnabled = false;
         }
     }
 
-    /// <summary>Shows one frame and its scan time.</summary>
-    private void Show(int index)
+    /// <summary>Starts or stops cycling; paused shows the newest frame.</summary>
+    private void SetPlaying(bool playing)
+    {
+        _playing = playing;
+        _play.Content = playing ? "Pause" : "Play";
+        if (playing)
+        {
+            _timer.Start();
+        }
+        else
+        {
+            _timer.Stop();
+            ShowNewestReady();
+        }
+    }
+
+    /// <summary>Shows the newest filled frame, if any.</summary>
+    private void ShowNewestReady()
+    {
+        if (_frames.LastOrDefault(f => f.Ready) is { } newest)
+        {
+            Show(newest);
+        }
+    }
+
+    /// <summary>Advances to the next filled frame, wrapping; stays put if none.</summary>
+    private void Step()
     {
         if (_frames.Count == 0)
         {
             return;
         }
-        _frames[_index].Layer.Visibility = Visibility.Collapsed;
-        _index = Math.Clamp(index, 0, _frames.Count - 1);
-        _frames[_index].Layer.Visibility = Visibility.Visible;
-        _time.Text = StationCards.Time(DateTimeOffset.FromUnixTimeSeconds(_frames[_index].Frame.Time));
+        var start = _current is { } current ? _frames.IndexOf(current) : _frames.Count - 1;
+        for (var offset = 1; offset <= _frames.Count; offset++)
+        {
+            var candidate = _frames[((start < 0 ? _frames.Count - 1 : start) + offset) % _frames.Count];
+            if (candidate.Ready)
+            {
+                Show(candidate);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Shows one frame and its scan time.</summary>
+    private void Show(FrameLayer frame)
+    {
+        if (_current != null)
+        {
+            _current.Layer.Visibility = Visibility.Collapsed;
+        }
+        _current = frame;
+        frame.Layer.Visibility = Visibility.Visible;
+        _time.Text = StationCards.Time(DateTimeOffset.FromUnixTimeSeconds(frame.Frame.Time));
     }
 }
