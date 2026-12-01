@@ -17,6 +17,17 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 
 Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
 
+## Publisher status summary
+
+`scripts/publishers-status.sh` prints one table covering every installed publisher. Each row shows a verdict (`OK`, `FAILING`, `STOPPED` or `NO DATA`), the systemd service state, how long ago the publisher last sent a reading, its last successful and failed requests, and its request counts. Each publisher's last error follows the table. It also shows when the poller last wrote `/var/tmp/SenseCAP.data`.
+
+```
+bash /opt/sensecap-weather/daemons/scripts/publishers-status.sh          # installed publishers only
+bash /opt/sensecap-weather/daemons/scripts/publishers-status.sh --all    # include ones that aren't installed
+```
+
+It needs no sudo. It exits 0 when every installed publisher is OK, 1 when any isn't, and 2 when none is installed. A publisher counts as installed when its unit file is in `/etc/systemd/system`. It reads the same status files as each publisher's own `*-publisher-status.sh` (honouring their `SENSECAP_*_PUBLISHER_STATUS_DIR` overrides), which still gives the full report for one publisher. A new publisher must be added to `PUBLISHERS` in `scripts/publishers_status.py` to appear.
+
 ## Shared code
 
 [`include/`](include/README.md) has logging (`daemon_logging.py`), status reporting (`daemon_status.py`), and a logged-HTTP-request helper (`http_client.py`) shared by every daemon above — see its README for details.
