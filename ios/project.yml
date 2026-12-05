@@ -69,6 +69,9 @@ targets:
     info:
       path: SenseCAP_Weather/Info.plist
       properties:
+        CFBundleName: SenseCAP Weather
+        LSApplicationCategoryType: public.app-category.weather
+        LSRequiresIPhoneOS: true
         CFBundleDisplayName: SenseCAP Weather
         NSLocationWhenInUseUsageDescription: >-
           Used to show a local forecast for where you are — the station
@@ -98,11 +101,11 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: true
+        # Not generated: Xcode would override CFBundleName with PRODUCT_NAME.
+        GENERATE_INFOPLIST_FILE: false
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: true
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.weather
         # Manual signing with the team's ad-hoc distribution profile
         # ("First Provisioning Profile", wildcard 439DFSB44F.*, 3 registered
         # devices) — how builds actually reach the phone/iPad. Set here
@@ -162,6 +165,9 @@ targets:
     info:
       path: SenseCAP_Weather Watch App/Info.plist
       properties:
+        CFBundleName: SenseCAP Weather
+        # Xcode adds this to generated watch-app Info.plists; kept so the bundle is unchanged.
+        "MinimumOSVersion~ipad": "9.0"
         CFBundleDisplayName: SenseCAP Weather
         WKApplication: true
         WKCompanionAppBundleIdentifier: org.davemercer.sensecap-weather
@@ -173,7 +179,8 @@ targets:
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: true
+        # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
+        GENERATE_INFOPLIST_FILE: false
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: true
@@ -215,6 +222,7 @@ targets:
     info:
       path: Widgets/iOS-Info.plist
       properties:
+        CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -225,7 +233,8 @@ targets:
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: true
+        # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
+        GENERATE_INFOPLIST_FILE: false
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: true
         # Signed exactly like the app that embeds it (see its comment).
@@ -236,8 +245,13 @@ targets:
         "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": First Provisioning Profile
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": iPhone Distribution
       configs:
+        # Debug device builds sign with "Apple Development" and no ad-hoc profile
+        # or team (overriding the device-only settings above).
         Debug:
-          CODE_SIGN_IDENTITY: iPhone Developer
+          CODE_SIGN_IDENTITY: Apple Development
+          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+          "DEVELOPMENT_TEAM[sdk=iphoneos*]": ""
+          "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": ""
         Release:
           CODE_SIGN_IDENTITY: Apple Development
 
@@ -260,6 +274,7 @@ targets:
     info:
       path: Widgets/watchOS-Info.plist
       properties:
+        CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -270,7 +285,8 @@ targets:
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: true
+        # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
+        GENERATE_INFOPLIST_FILE: false
         SKIP_INSTALL: true
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: ""

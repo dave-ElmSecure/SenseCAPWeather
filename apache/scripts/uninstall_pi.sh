@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# uninstall_pi.sh — remove a SenseCAPWeather install created by
+# uninstall_pi.sh — remove a SenseCAP Weather install created by
 # install_pi.sh from a Raspberry Pi / Debian-based Apache2 host.
 #
 # What it does:
