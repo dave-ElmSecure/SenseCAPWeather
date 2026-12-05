@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# install_pi.sh — install the SenseCAPWeather Apache implementation on a
+# install_pi.sh — install the SenseCAP Weather Apache implementation on a
 # Raspberry Pi 4 running Ubuntu (22.04+/26.04, or any Debian-based distro
 # with apt/a2enmod/a2enconf) and Apache2.
 #
