@@ -54,34 +54,43 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let deviceName {
-                    Text(deviceName)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                // Station name, reading time and health warnings as one
+                // un-tiled header row. Each used to be its own List row,
+                // which on watchOS draws each as a separate rounded tile —
+                // and the warnings' TimelineView drew an empty tile even
+                // when there were no warnings.
+                VStack(alignment: .leading, spacing: 2) {
+                    if let deviceName {
+                        Text(deviceName)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
 
-                if let latest = readings.map(\.time).max() {
-                    Text(latest, format: .dateTime.hour().minute())
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
+                    if let latest = readings.map(\.time).max() {
+                        Text(latest, format: .dateTime.hour().minute())
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
 
-                // Re-evaluated every minute, so the "no new readings"
-                // warning appears on time even between refreshes.
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    let warnings = StationHealth.warnings(
-                        latestReading: readings.map(\.time).max(), status: stationStatus, now: context.date)
-                    if !warnings.isEmpty {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
-                                Label(StationHealth.message(for: warning, now: context.date),
-                                      systemImage: warning.systemImage)
+                    // Re-evaluated every minute, so the "no new readings"
+                    // warning appears on time even between refreshes.
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let warnings = StationHealth.warnings(
+                            latestReading: readings.map(\.time).max(), status: stationStatus, now: context.date)
+                        if !warnings.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                                    Label(StationHealth.message(for: warning, now: context.date),
+                                          systemImage: warning.systemImage)
+                                }
                             }
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
                         }
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowBackground(Color.clear)
 
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
