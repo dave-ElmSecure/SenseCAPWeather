@@ -168,13 +168,17 @@ already-onboarded iPhone app pushes its credentials to the watch over
   `CredentialsStore` — same Keychain/UserDefaults split as `ios/`'s (see
   "Where credentials live" below), so it survives relaunch and keeps working
   without the phone nearby.
+- Every push carries a `sentAt` timestamp as well. WatchConnectivity doesn't
+  redeliver a context identical to the last one sent, so without it a
+  reinstalled watch app (which starts with no received context) never got
+  the credentials back and sat on the pairing placeholder indefinitely.
 - `updateApplicationContext` (not `sendMessage`/`transferUserInfo`) is used
   deliberately: it only needs to deliver the *latest* credentials, and
   doesn't require the watch to be reachable right now — WatchConnectivity
   delivers the most recent context whenever the two devices next sync,
   rather than needing both apps open at once.
 - The watch app's `WKCompanionAppBundleIdentifier` Info.plist key
-  (`org.davemercer.sensecapweather`, set in `ios/project.yml`'s watch
+  (`org.davemercer.sensecap-weather`, set in `ios/project.yml`'s watch
   target) is what `WCSession` actually uses to match the watch app to its
   iPhone companion at runtime — embedding (see "Embedded target" above)
   gets the watch app *installed* alongside the iOS app, but it's this key,
