@@ -41,7 +41,13 @@ struct DashboardView: View {
     @State private var dailyTrends: [String: ValueTrend] = [:]
     /// The last 24 hours' raw readings by measurement_id, from the same
     /// daily-summary fetch — feeds the Wind Rose and today's Records line.
-    @State private var dailySeries: [String: [TimedValue]] = [:]
+    /// Nil until that fetch first succeeds; an empty dictionary means it
+    /// succeeded but the station had no readings in the window.
+    @State private var dailySeries: [String: [TimedValue]]?
+    /// Whether the daily-summary fetch failed while `dailySeries` was still
+    /// nil, so the Wind Rose card shows "Couldn't load" rather than a
+    /// spinner that never resolves. Cleared by the next success.
+    @State private var dailySeriesFailed = false
     /// The station's records (see `RecordsStore`), nil until first computed.
     @State private var records: StationRecords?
     /// The station's SenseCAP health (online, battery), or nil until that
@@ -236,8 +242,10 @@ struct DashboardView: View {
                 DerivedCard(values: currentValues, temperatureRange: dailyExtremes["4097"],
                             latitude: devicePosition?.latitude, records: records)
                 RecordsCard(records: records)
-                WindRoseCard(rose: dailySeries.isEmpty ? nil
-                             : WindRose(directions: dailySeries["4104"] ?? [], speeds: dailySeries["4105"] ?? []),
+                WindRoseCard(rose: dailySeries.map {
+                                 WindRose(directions: $0["4104"] ?? [], speeds: $0["4105"] ?? [])
+                             },
+                             dayFailed: dailySeriesFailed,
                              client: client)
             }
             if let devicePosition {
@@ -353,9 +361,14 @@ struct DashboardView: View {
             dailyExtremes = summary.extremes
             dailyTrends = summary.trends
             dailySeries = summary.series
+            dailySeriesFailed = false
             await refreshRecords(series: summary.series)
         } catch {
-            // Cancelled or failed — leave the previous values in place.
+            // Cancelled or failed — leave the previous values in place. Only
+            // a real failure (not a refresh superseded mid-flight, which can
+            // surface as URLError.cancelled rather than CancellationError)
+            // with nothing earlier to keep showing flags the Wind Rose.
+            if !Task.isCancelled && dailySeries == nil { dailySeriesFailed = true }
         }
     }
 
