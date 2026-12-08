@@ -154,7 +154,7 @@ enum ReadingFormatter {
     ///   "<value> <unit>" for anything else.
     static func displayString(measurementID: String, value: Double, unit: String, preferences: UnitPreferences) -> String {
         switch measurementID {
-        case "4097": // Air Temperature
+        case "4097": // Temperature
             let converted = preferences.temperature.convert(celsius: value)
             return "\(formatValue(converted)) \(preferences.temperature.symbol)"
         case "4101": // Barometric Pressure

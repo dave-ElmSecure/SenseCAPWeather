@@ -16,7 +16,7 @@ struct DashboardView: View {
     /// (raw units) — fetched alongside `readings`; a failed fetch keeps the
     /// previous values rather than blanking them.
     @State private var dailyExtremes: [String: ValueRange] = [:]
-    /// Air Temperature's and Barometric Pressure's 3-hour trends (raw
+    /// Temperature's and Barometric Pressure's 3-hour trends (raw
     /// units), from the same fetch as `dailyExtremes` and kept the same way.
     @State private var dailyTrends: [String: ValueTrend] = [:]
     /// The station's SenseCAP health (online, battery), or nil until that
@@ -199,7 +199,7 @@ struct DashboardView: View {
         }
     }
 
-    /// The Air Temperature row's feels-like temperature (°C), from the latest
+    /// The Temperature row's feels-like temperature (°C), from the latest
     /// temperature, humidity, and wind readings — see FeelsLike.swift.
     private var feelsLikeC: Double? {
         func value(_ id: String) -> Double? { readings.first { $0.measurementID == id }?.value }

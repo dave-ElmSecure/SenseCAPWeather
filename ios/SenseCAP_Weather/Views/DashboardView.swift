@@ -35,7 +35,7 @@ struct DashboardView: View {
     /// fetch succeeds; a failed refresh keeps the previous values rather
     /// than blanking them.
     @State private var dailyExtremes: [String: ValueRange] = [:]
-    /// Air Temperature's and Barometric Pressure's 3-hour trends (raw
+    /// Temperature's and Barometric Pressure's 3-hour trends (raw
     /// units), keyed by measurement_id — from the same fetch as
     /// `dailyExtremes`, and kept on failure the same way.
     @State private var dailyTrends: [String: ValueTrend] = [:]
@@ -119,7 +119,7 @@ struct DashboardView: View {
         return orderedTileIDs.filter { !hidden.contains($0) }
     }
 
-    /// The Air Temperature tile's feels-like temperature (°C), from the
+    /// The Temperature tile's feels-like temperature (°C), from the
     /// latest temperature, humidity, and wind readings — see FeelsLike.swift.
     private var feelsLikeC: Double? {
         func value(_ id: String) -> Double? { readings.first { $0.measurementID == id }?.value }

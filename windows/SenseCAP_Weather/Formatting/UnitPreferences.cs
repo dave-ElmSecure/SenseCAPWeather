@@ -3,7 +3,7 @@ using System.Globalization;
 namespace SenseCAP_Weather.Formatting;
 
 /// <summary>
-/// User-selectable display unit for Air Temperature (measurement_id
+/// User-selectable display unit for Temperature (measurement_id
 /// "4097"). SenseCAP's own raw unit is Celsius, so <see cref="Celsius"/> is
 /// a pass-through and <see cref="Fahrenheit"/> is the only real conversion.
 /// </summary>

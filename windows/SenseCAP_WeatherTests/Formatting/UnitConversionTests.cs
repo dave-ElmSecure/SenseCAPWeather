@@ -148,7 +148,7 @@ public sealed class UnitPreferenceTests
 [TestClass]
 public sealed class ReadingFormatterTests
 {
-    /// <summary>Air Temperature must render in whichever TemperatureUnit is selected.</summary>
+    /// <summary>Temperature must render in whichever TemperatureUnit is selected.</summary>
     [TestMethod]
     public void TemperatureRendersSelectedUnit()
     {
@@ -223,7 +223,7 @@ public sealed class ReadingFormatterTests
         Assert.AreEqual("3", display);
     }
 
-    /// <summary>ChartValue() for Air Temperature must return the selected unit's converted value and symbol.</summary>
+    /// <summary>ChartValue() for Temperature must return the selected unit's converted value and symbol.</summary>
     [TestMethod]
     public void ChartValueForTemperature()
     {

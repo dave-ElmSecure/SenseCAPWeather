@@ -114,7 +114,7 @@ class MainTests(unittest.TestCase):
 
         def fake_fetch_history(config, device_eui, measurement_id, range_key, units, lead_in_ms=0):
             captured["lead_in_ms"] = lead_in_ms
-            return {"label": "Air Temperature", "unit": "°F", "points": [[1000, 32.0], [2000, 50.0]]}
+            return {"label": "Temperature", "unit": "°F", "points": [[1000, 32.0], [2000, 50.0]]}
 
         with mock.patch.object(common, "load_config", return_value=dict(testutil.FAKE_CONFIG)), \
              mock.patch.object(endpoint, "fetch_history", side_effect=fake_fetch_history), \

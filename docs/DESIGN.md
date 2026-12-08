@@ -174,8 +174,8 @@ ID.
 
 | id | Label | SenseCAP unit | Notes |
 |---|---|---|---|
-| `4097` | Air Temperature | °C | priority 1; also feeds the Indicator idle screen & the WU/CWOP dew-point calc |
-| `4098` | Air Humidity | % | priority 2 |
+| `4097` | Temperature | °C | priority 1; also feeds the Indicator idle screen & the WU/CWOP dew-point calc |
+| `4098` | Humidity | % | priority 2 |
 | `4101` | Barometric Pressure | Pa | priority 3 |
 | `4105` | Wind Speed | m/s | priority 4 |
 | `4104` | Wind Direction | ° | priority 5; rendered as a 16-point compass + rotating needle |

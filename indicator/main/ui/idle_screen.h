@@ -7,7 +7,7 @@
 // (see idle_screen_set_timeout() below; 10 seconds by default) with no
 // touch input anywhere in the app, replaces whatever screen is currently
 // showing (the dashboard, a history chart, or Settings) with a minimal
-// screen showing only the date, time, and current Air Temperature
+// screen showing only the date, time, and current Temperature
 // reading; the very next touch anywhere restores whatever was showing
 // before. Requested directly, originally: "Implement an inactivity
 // timer which, after 10 seconds of inactivity only displays Date, time

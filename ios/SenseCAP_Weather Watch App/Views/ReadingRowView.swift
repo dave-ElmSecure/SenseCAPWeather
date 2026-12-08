@@ -14,7 +14,7 @@ struct ReadingRowView: View {
     /// failed, or a measurement that never gets one, like Wind Direction:
     /// see `SenseCAPClient.extremesExcludedMeasurementIDs`).
     var extremes: ValueRange? = nil
-    /// This measurement's 3-hour trend (raw unit) — only Air Temperature and
+    /// This measurement's 3-hour trend (raw unit) — only Temperature and
     /// Barometric Pressure get one (see `Trend`); nil for no line.
     var trend: ValueTrend? = nil
     /// The feels-like temperature in °C (see `FeelsLike`) — only for the Air
@@ -164,7 +164,7 @@ private struct CompactLabelStyle: LabelStyle {
 
 #Preview {
     List {
-        ReadingRowView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now),
+        ReadingRowView(reading: Reading(measurementID: "4097", label: "Temperature", unit: "°C", value: 25.6, time: .now),
                        extremes: ValueRange(min: 18.2, max: 27.9))
         ReadingRowView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, time: .now))
     }

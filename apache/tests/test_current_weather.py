@@ -47,7 +47,7 @@ class RenderTileTests(unittest.TestCase):
 
     def test_generic_measurement_has_no_extra_or_sub(self):
         """A measurement with no special-case handling must render with neither a sub-label nor a badge."""
-        reading = {"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %"}
+        reading = {"measurement_id": "4098", "label": "Humidity", "value": 55, "display": "55 %"}
         html = endpoint.render_tile(reading)
         self.assertNotIn("tile-sub", html)
         self.assertNotIn("badge", html)
@@ -55,7 +55,7 @@ class RenderTileTests(unittest.TestCase):
     def test_extremes_display_renders_low_high_line(self):
         """A reading carrying "extremes_display" must render its escaped 24-hour low/high line."""
         reading = {
-            "measurement_id": "4097", "label": "Air Temperature", "value": 20, "display": "68 °F",
+            "measurement_id": "4097", "label": "Temperature", "value": 20, "display": "68 °F",
             "extremes_display": ("61.2 °F", "<75 °F>"),
         }
         html = endpoint.render_tile(reading)
@@ -65,7 +65,7 @@ class RenderTileTests(unittest.TestCase):
 
     def test_no_extremes_display_omits_line(self):
         """A reading without "extremes_display" (e.g. Wind Direction, or a failed fetch) must have no low/high line."""
-        reading = {"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %"}
+        reading = {"measurement_id": "4098", "label": "Humidity", "value": 55, "display": "55 %"}
         self.assertNotIn("tile-extremes", endpoint.render_tile(reading))
 
     def test_label_and_value_are_escaped(self):
@@ -168,7 +168,7 @@ class FeelsLikeAndWarningsRenderTests(unittest.TestCase):
     def test_tile_renders_trend_and_feels_like_lines(self):
         """render_tile must include the trend arrow/text and the feels-like line when present."""
         html = endpoint.render_tile({
-            "measurement_id": "4097", "label": "Air Temperature", "unit": "°C", "value": 30, "display": "30 °C",
+            "measurement_id": "4097", "label": "Temperature", "unit": "°C", "value": 30, "display": "30 °C",
             "time": "t", "trend_display": ("rising", "+1.2 °C in 3h"), "feels_like_display": "33.1 °C",
         })
         self.assertIn('class="tile-trend"', html)
@@ -391,7 +391,7 @@ class RenderPageTests(unittest.TestCase):
 
     def test_readings_include_air_quality_and_forecast_html(self):
         """Pre-rendered air-quality and forecast HTML must be embedded verbatim in the page."""
-        readings = [{"measurement_id": "4098", "label": "Air Humidity", "value": 55, "display": "55 %", "time": "2024-01-01T00:00:00Z"}]
+        readings = [{"measurement_id": "4098", "label": "Humidity", "value": 55, "display": "55 %", "time": "2024-01-01T00:00:00Z"}]
         html = endpoint.render_page(readings, air_quality_html="<div>AQ</div>", forecast_html="<div>FC</div>")
         self.assertIn("<div>AQ</div>", html)
         self.assertIn("<div>FC</div>", html)

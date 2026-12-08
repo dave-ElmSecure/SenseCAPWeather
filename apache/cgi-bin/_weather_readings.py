@@ -301,7 +301,7 @@ SPEED_CONVERTERS = {
 # convert_value() fall back to "<value> <unit>" (SenseCAP's raw unit)
 # for it.
 MEASUREMENT_UNIT_CATEGORY = {
-    "4097": ("temperature", TEMPERATURE_CONVERTERS),  # Air Temperature
+    "4097": ("temperature", TEMPERATURE_CONVERTERS),  # Temperature
     "4101": ("pressure", PRESSURE_CONVERTERS),  # Barometric Pressure
     "4105": ("speed", SPEED_CONVERTERS),  # Wind Speed
     "4191": ("speed", SPEED_CONVERTERS),  # Peak Wind Gust
@@ -814,7 +814,7 @@ DAILY_EXTREMES_SPAN_MS = 24 * 3600 * 1000
 _DAILY_SUMMARY_CACHE_ENDPOINT = "daily_summary"
 _DAILY_SUMMARY_CACHE_MS = common.LATEST_TELEMETRY_CACHE_MS
 
-# The 3-hour trend shown on the Air Temperature and Barometric Pressure tiles
+# The 3-hour trend shown on the Temperature and Barometric Pressure tiles
 # (e.g. "↗ +1.2 hPa in 3h"). Three hours is the standard barometric
 # "pressure tendency" window. Window length, in milliseconds.
 TREND_WINDOW_MS = 3 * 3600 * 1000
@@ -826,7 +826,7 @@ TREND_WINDOW_MS = 3 * 3600 * 1000
 TREND_TOLERANCE_MS = 45 * 60 * 1000
 
 # The measurements that get a trend line, mapped to the change (raw unit)
-# below which they read as steady: Air Temperature 0.5 °C (about 1 °F),
+# below which they read as steady: Temperature 0.5 °C (about 1 °F),
 # Barometric Pressure 70 Pa (0.7 hPa, about 0.02 inHg).
 TREND_STEADY_THRESHOLDS = {"4097": 0.5, "4101": 70.0}
 
@@ -1017,7 +1017,7 @@ def _heat_index_f(t, rh):
 
 
 def feels_like_c(air_c, humidity, wind_mps):
-    """The "feels like" temperature for the Air Temperature tile.
+    """The "feels like" temperature for the Temperature tile.
 
     The US National Weather Service's wind chill (at or below 50 °F, wind at
     least 3 mph) or heat index (at or above 80 °F). Mirrors FeelsLike.swift.

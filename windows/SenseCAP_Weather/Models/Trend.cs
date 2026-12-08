@@ -29,7 +29,7 @@ public sealed record DailySummary(Dictionary<string, ValueRange> Extremes, Dicti
 }
 
 /// <summary>
-/// The 3-hour trend shown on the Air Temperature and Barometric Pressure
+/// The 3-hour trend shown on the Temperature and Barometric Pressure
 /// tiles (e.g. "↗ +1.2 hPa in 3h"). Three hours is the standard barometric
 /// "pressure tendency" window. Computed from the same all-measurements
 /// 24-hour history the low/high line already downloads. A line-for-line
@@ -43,7 +43,7 @@ public static class Trend
     /// <summary>How far the reading used as the window's start may be from exactly <see cref="Window"/> before the newest one — 45 minutes, so a few missed ~5-minute reports don't hide the trend, but a gap of hours doesn't pass a 6-hour change off as a 3-hour one.</summary>
     public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(45);
 
-    /// <summary>The measurements that get a trend line, and the change (raw unit) below which they read as steady: Air Temperature 0.5 °C (about 1 °F), Barometric Pressure 70 Pa (0.7 hPa, about 0.02 inHg).</summary>
+    /// <summary>The measurements that get a trend line, and the change (raw unit) below which they read as steady: Temperature 0.5 °C (about 1 °F), Barometric Pressure 70 Pa (0.7 hPa, about 0.02 inHg).</summary>
     public static readonly IReadOnlyDictionary<string, double> SteadyThresholds = new Dictionary<string, double>
     {
         ["4097"] = 0.5,

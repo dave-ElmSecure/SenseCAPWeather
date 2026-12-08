@@ -44,8 +44,8 @@ public sealed class ReadingTests
     public void EqualsByValue()
     {
         var time = DateTimeOffset.UtcNow;
-        var a = new Reading("4097", "Air Temperature", "°C", 20, time);
-        var b = new Reading("4097", "Air Temperature", "°C", 20, time);
+        var a = new Reading("4097", "Temperature", "°C", 20, time);
+        var b = new Reading("4097", "Temperature", "°C", 20, time);
         Assert.AreEqual(a, b);
     }
 }

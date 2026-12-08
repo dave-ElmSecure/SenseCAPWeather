@@ -7,7 +7,7 @@ import Foundation
 enum MeasurementInfo {
     /// Display metadata for one measurement_id.
     struct Info {
-        /// Human-readable label (e.g. "Air Temperature").
+        /// Human-readable label (e.g. "Temperature").
         let label: String
         /// SenseCAP's own unit string for this measurement (e.g. "°C").
         let unit: String
@@ -19,8 +19,8 @@ enum MeasurementInfo {
     /// to a weather station. Anything not listed here falls back to
     /// `info(for:)`'s generic default.
     static let all: [String: Info] = [
-        "4097": Info(label: "Air Temperature", unit: "°C", systemImage: "thermometer"),
-        "4098": Info(label: "Air Humidity", unit: "%", systemImage: "humidity.fill"),
+        "4097": Info(label: "Temperature", unit: "°C", systemImage: "thermometer"),
+        "4098": Info(label: "Humidity", unit: "%", systemImage: "humidity.fill"),
         "4099": Info(label: "Light Intensity", unit: "Lux", systemImage: "sun.max.fill"),
         "4100": Info(label: "CO2", unit: "ppm", systemImage: "aqi.medium"),
         "4101": Info(label: "Barometric Pressure", unit: "Pa", systemImage: "gauge.with.dots.needle.50percent"),

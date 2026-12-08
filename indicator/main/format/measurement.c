@@ -14,8 +14,8 @@
 // KNOWN_MEASUREMENT_COUNT - 1. Order here has no display significance —
 // see kPriorityOrder below for that.
 static const measurement_info_t kKnownMeasurements[] = {
-    {"4097", "Air Temperature", "\xc2\xb0" "C"},
-    {"4098", "Air Humidity", "%"},
+    {"4097", "Temperature", "\xc2\xb0" "C"},
+    {"4098", "Humidity", "%"},
     {"4099", "Light Intensity", "Lux"},
     {"4100", "CO2", "ppm"},
     {"4101", "Barometric Pressure", "Pa"},

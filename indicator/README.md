@@ -240,7 +240,7 @@ In:
   every hour, not just once at boot.
 - After 10 seconds with no touch anywhere in the app, an inactivity
   screen (`ui/idle_screen.c`) takes over showing only a large time, a
-  smaller date below it, and a large current Air Temperature reading —
+  smaller date below it, and a large current Temperature reading —
   the next touch anywhere restores whatever was showing before (the
   dashboard, a history chart, or Settings). See "Inactivity screen"
   below.
@@ -1003,7 +1003,7 @@ After a configurable period with no touch input anywhere in the app
 dashboard, a history chart, or Settings) with a minimal screen showing
 only a large time (`&lv_font_montserrat_48`), a smaller date below it
 (`&lv_font_montserrat_24`, same `mm/dd/yy` format as the dashboard's own
-corner label), and a large current Air Temperature reading — requested
+corner label), and a large current Temperature reading — requested
 directly, then refined: "make the time bigger and above the date and
 make the temperature bigger." The very next touch anywhere restores
 whatever was showing before. Built on LVGL's own built-in activity
@@ -1113,13 +1113,13 @@ The same extra tile lines as the iOS app (see
 extra lines of each tile's existing low/high label, so they add no layout
 gap:
 
-- **3-hour trend** on Air Temperature and Barometric Pressure, e.g.
+- **3-hour trend** on Temperature and Barometric Pressure, e.g.
   "+1.2 hPa in 3h" (`format/trend.c`). It's computed from the 24-hour
   history `net/history_cache.h` already holds, so it needs no extra
   request, and uses the same 3-hour window, 45-minute tolerance and
   conversion rules. An ASCII `-` stands in for the typographic minus,
   which the built-in Montserrat fonts don't include.
-- **"Feels like"** on the SenseCAP Air Temperature tile
+- **"Feels like"** on the SenseCAP Temperature tile
   (`format/feels_like.c`): the same NWS wind-chill and heat-index rules.
 
 ## Station warnings
@@ -1189,7 +1189,7 @@ and ranges, and the records.
 **Records** are kept in NVS (`storage/records_store.c`, namespace
 `sensecap_rec`), one 24-byte summary per local day. Each refresh cycle
 backfills **one** missing day, newest first, back to 90 days, using three
-`list_telemetry_data` requests (Air Temperature, Wind Gust, Rain
+`list_telemetry_data` requests (Temperature, Wind Gust, Rain
 Accumulation) through the new `sensecap_client_fetch_history_range()`. That
 fills the 90 days in about 7½ hours. The NVS partition is only 24 KB and
 shared with Wi-Fi provisioning, so the store keeps at most 120 days (about

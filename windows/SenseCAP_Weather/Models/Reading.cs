@@ -3,8 +3,8 @@ namespace SenseCAP_Weather.Models;
 /// <summary>
 /// A single "latest telemetry" reading, ready to display on a tile.
 /// </summary>
-/// <param name="MeasurementID">SenseCAP measurement_id string (e.g. "4097" for Air Temperature).</param>
-/// <param name="Label">Human-readable label for this measurement (e.g. "Air Temperature").</param>
+/// <param name="MeasurementID">SenseCAP measurement_id string (e.g. "4097" for Temperature).</param>
+/// <param name="Label">Human-readable label for this measurement (e.g. "Temperature").</param>
 /// <param name="Unit">SenseCAP's own unit string for the raw <paramref name="Value"/> (e.g. "°C").</param>
 /// <param name="Value">The raw measurement value, in SenseCAP's own unit.</param>
 /// <param name="Time">When this reading was taken.</param>

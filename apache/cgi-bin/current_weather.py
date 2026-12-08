@@ -1413,7 +1413,7 @@ def render_page(
 
 
 def add_feels_like_display(readings, units):
-    """Attach the Air Temperature reading's formatted feels-like temperature.
+    """Attach the Temperature reading's formatted feels-like temperature.
 
     Args:
         readings: list of reading dicts from `fetch_current_readings`;

@@ -443,7 +443,7 @@ Indicator, or the web page, which keep the default order.
 
 ## Trends and feels-like
 
-The Air Temperature and Barometric Pressure tiles carry a third line under
+The Temperature and Barometric Pressure tiles carry a third line under
 their 24-hour low/high: the change over the last 3 hours, with an arrow
 (`arrow.up.right` / `arrow.down.right` / `arrow.right`), e.g. "↗ +1.2 hPa in
 3h". Three hours is the WMO's standard "pressure tendency" window, and a
@@ -459,7 +459,7 @@ from the same all-measurements 24-hour history request the low/high line
 already makes (`SenseCAPClient.fetchDailySummary()` returns both), so it
 costs no extra requests.
 
-The Air Temperature tile also shows "Feels like 41 °F" when it's cold and
+The Temperature tile also shows "Feels like 41 °F" when it's cold and
 windy or hot and humid. `Models/FeelsLike.swift` uses the National Weather
 Service formulas: wind chill at or below 50 °F with wind of at least 3 mph,
 and the heat index (Rothfusz regression with NWS's adjustments) at or above

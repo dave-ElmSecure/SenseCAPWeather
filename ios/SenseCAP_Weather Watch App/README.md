@@ -241,9 +241,9 @@ chrome:
   "↓ low ↑ high" last-24-hours line as `ios/`'s tiles (none for Wind
   Direction, whose compass-bearing min/max is meaningless; Rain (Last 24h)
   uses the min/max of its trailing 24-hour totals). The same
-  `fetchDailySummary()` response also gives the Air Temperature and
+  `fetchDailySummary()` response also gives the Temperature and
   Barometric Pressure rows their 3-hour trend line ("↗ +1.2 hPa in 3h",
-  `Models/Trend.swift`), and the Air Temperature row adds a "Feels like"
+  `Models/Trend.swift`), and the Temperature row adds a "Feels like"
   line when wind chill or heat index applies (`Models/FeelsLike.swift`),
   both copied from `ios/`. Two to three small GETs per refresh, plus the
   one `view_device_running_status` POST described under "Station warnings"

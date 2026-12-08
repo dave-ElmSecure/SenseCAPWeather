@@ -32,10 +32,10 @@ class RenderPageTests(unittest.TestCase):
 
     def test_readings_render_as_table_rows(self):
         """Readings must render as `<table>` rows showing their label/display value, plus an "As of" freshness line."""
-        readings = [{"label": "Air Temperature", "display": "0 °C / 32 °F", "time": "2024-01-01T00:00:00Z"}]
+        readings = [{"label": "Temperature", "display": "0 °C / 32 °F", "time": "2024-01-01T00:00:00Z"}]
         html = endpoint.render_page(readings, tz_name="UTC")
         self.assertIn("<table>", html)
-        self.assertIn("Air Temperature", html)
+        self.assertIn("Temperature", html)
         self.assertIn("0 °C / 32 °F", html)
         self.assertIn("As of", html)
 

@@ -17,7 +17,7 @@ public sealed class MeasurementInfoTests
     public void KnownMeasurementReturnsItsInfo()
     {
         var info = MeasurementInfo.InfoFor("4097");
-        Assert.AreEqual("Air Temperature", info.Label);
+        Assert.AreEqual("Temperature", info.Label);
         Assert.AreEqual("°C", info.Unit);
     }
 

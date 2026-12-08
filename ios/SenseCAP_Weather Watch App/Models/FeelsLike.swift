@@ -1,6 +1,6 @@
 import Foundation
 
-/// "Feels like" temperature for the Air Temperature tile — the US National
+/// "Feels like" temperature for the Temperature tile — the US National
 /// Weather Service's wind chill (cold and windy) and heat index (hot and
 /// humid) formulas, from the station's own temperature, humidity, and wind
 /// speed. Shown only when one of them applies and differs from the actual

@@ -1,6 +1,6 @@
 #pragma once
 
-// "Feels like" temperature for the Air Temperature tile — the US National
+// "Feels like" temperature for the Temperature tile — the US National
 // Weather Service's wind chill and heat index formulas, from the station's
 // own temperature, humidity, and wind speed. The Indicator's port of
 // ios/SenseCAP_Weather/Models/FeelsLike.swift. Pure function; any task.

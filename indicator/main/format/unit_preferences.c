@@ -87,7 +87,7 @@ void unit_preferences_apply(const char *measurement_id, double raw_value, const 
                              double *out_value, const char **out_unit)
 {
     // "indoor_temp" (ui/tile.h's ONBOARD_SENSOR_TEMPERATURE sentinel —
-    // see sensor/onboard_sensor.h) shares Air Temperature's own
+    // see sensor/onboard_sensor.h) shares Temperature's own
     // Fahrenheit/Celsius preference rather than getting a separate
     // Settings option: it's the same physical quantity (temperature),
     // and this app's Settings page already only offers one Temperature
@@ -95,7 +95,7 @@ void unit_preferences_apply(const char *measurement_id, double raw_value, const 
     // adding a second, indoor-only unit choice would be a distinction
     // this app's UI has no way to expose without restructuring that
     // page for a feature nobody asked for.
-    if (strcmp(measurement_id, "4097") == 0 || strcmp(measurement_id, "indoor_temp") == 0) { // Air Temperature
+    if (strcmp(measurement_id, "4097") == 0 || strcmp(measurement_id, "indoor_temp") == 0) { // Temperature
         *out_value = s_preferences.temperature == UNIT_TEMPERATURE_FAHRENHEIT
                          ? uc_celsius_to_fahrenheit(raw_value)
                          : raw_value;

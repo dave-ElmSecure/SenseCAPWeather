@@ -12,8 +12,8 @@ sensor types relevant to a weather station. Values are (label, unit).
 # relevant to a weather station are listed; anything else has no entry here
 # and callers must handle that case themselves.
 MEASUREMENT_LABELS = {
-    "4097": ("Air Temperature", "°C"),
-    "4098": ("Air Humidity", "%"),
+    "4097": ("Temperature", "°C"),
+    "4098": ("Humidity", "%"),
     "4099": ("Light Intensity", "Lux"),
     "4100": ("CO2", "ppm"),
     "4101": ("Barometric Pressure", "Pa"),

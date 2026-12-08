@@ -133,7 +133,7 @@ bool dashboard_tileview_tile_hidden(size_t index);
 // Returns: nothing (void).
 void dashboard_tileview_set_station_status(const sensecap_station_status_t *status);
 
-// Looks up the dashboard's most recently cached Air Temperature reading
+// Looks up the dashboard's most recently cached Temperature reading
 // (measurement_id "4097"), converted into the user's currently-selected
 // display unit (see format/unit_preferences.h) — used by
 // ui/idle_screen.h's inactivity screen.
@@ -148,7 +148,7 @@ void dashboard_tileview_set_station_status(const sensecap_station_status_t *stat
 // measurement_id "4097" — true for essentially every real SenseCAP
 // station), in which case *out_value/*out_unit are set; false if no such
 // reading is cached yet (e.g. before the first successful fetch, or on a
-// station that genuinely reports no Air Temperature channel), in which
+// station that genuinely reports no Temperature channel), in which
 // case *out_value/*out_unit are left untouched.
 bool dashboard_tileview_get_temperature(double *out_value, const char **out_unit);
 

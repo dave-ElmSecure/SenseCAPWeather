@@ -32,16 +32,16 @@ typedef struct {
     // The tile's secondary lines under the value, one label with up to
     // three lines: the 24-hour low/high ("v36 ^50" with LVGL's down/up
     // glyphs, no unit — the value above already shows it, and a ~150px
-    // grid cell has no room to repeat it twice more); for Air Temperature
+    // grid cell has no room to repeat it twice more); for Temperature
     // and Barometric Pressure the 3-hour trend ("+1.2 hPa in 3h", see
-    // format/trend.h); and for Air Temperature the feels-like temperature
+    // format/trend.h); and for Temperature the feels-like temperature
     // (see has_feels_like). One label rather than three so the extra lines
     // add only their text height, not the card's flex row gap, and still
     // fit the 3x3 grid cell. Rewritten by tile_refresh_extremes(); empty
     // when there's nothing to show.
     lv_obj_t *label_extremes;
     // Whether feels_like_c holds a feels-like temperature to show (set by
-    // tile_set_feels_like(); only ever true for the Air Temperature tile).
+    // tile_set_feels_like(); only ever true for the Temperature tile).
     bool has_feels_like;
     // The feels-like temperature, °C (format/feels_like.h); meaningful
     // only when has_feels_like.
@@ -261,7 +261,7 @@ void tile_refresh_extremes(lv_obj_t *tile)
         append_detail_line(text, sizeof(text), line);
     }
 
-    // 3-hour trend (Air Temperature / Barometric Pressure only).
+    // 3-hour trend (Temperature / Barometric Pressure only).
     size_t point_count = 0;
     double from = 0;
     double to = 0;
@@ -271,7 +271,7 @@ void tile_refresh_extremes(lv_obj_t *tile)
         append_detail_line(text, sizeof(text), line);
     }
 
-    // Feels-like (Air Temperature only, when wind chill/heat index applies).
+    // Feels-like (Temperature only, when wind chill/heat index applies).
     if (data->has_feels_like) {
         double display_value;
         const char *display_unit;
@@ -427,7 +427,7 @@ static void set_onboard_sensor_value_text(tile_data_t *data, onboard_sensor_kind
         break;
     case ONBOARD_SENSOR_TEMPERATURE: {
         // Routed through the same Fahrenheit/Celsius display preference
-        // as the outdoor Air Temperature tile (measurement_id "4097")
+        // as the outdoor Temperature tile (measurement_id "4097")
         // — see format/unit_preferences.c's "indoor_temp" case, added
         // alongside "4097" specifically so this tile respects the
         // user's Settings choice too, rather than always showing raw

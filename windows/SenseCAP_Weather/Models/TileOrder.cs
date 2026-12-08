@@ -81,7 +81,7 @@ public static class TileOrder
 
 /// <summary>One row of Settings → Tile Order: a dashboard tile's ID, title, and icon, as shown on the tile itself.</summary>
 /// <param name="ID">The tile's ID — a measurement_id, or <see cref="TileOrder.AirQualityTileID"/>.</param>
-/// <param name="Label">The tile's title, e.g. "Air Temperature".</param>
+/// <param name="Label">The tile's title, e.g. "Temperature".</param>
 /// <param name="Icon">The tile's emoji icon.</param>
 /// <param name="Hidden">Whether the tile is switched off on the dashboard.</param>
 public sealed record TileOrderItem(string ID, string Label, string Icon, bool Hidden = false)
