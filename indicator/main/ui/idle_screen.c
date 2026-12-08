@@ -60,7 +60,7 @@ static lv_obj_t *s_time_label = NULL;
 // &lv_font_montserrat_24 font, shown below s_time_label. NULL until
 // idle_screen_init() runs.
 static lv_obj_t *s_date_label = NULL;
-// The idle screen's current Air Temperature label (e.g. "72 °F"), in
+// The idle screen's current Temperature label (e.g. "72 °F"), in
 // the same large &lv_font_montserrat_48 font as s_time_label — requested
 // directly: "make the temperature bigger" — or "--" when no temperature
 // reading is currently cached (see dashboard_tileview_get_temperature()).
@@ -126,7 +126,7 @@ static void update_idle_content(void)
         }
         lv_label_set_text(s_temperature_label, temperature_text);
     } else {
-        // No Air Temperature reading cached yet (e.g. this idle period
+        // No Temperature reading cached yet (e.g. this idle period
         // started before the very first successful dashboard refresh) —
         // shown rather than leaving stale/blank text.
         lv_label_set_text(s_temperature_label, "--");

@@ -4,9 +4,9 @@ import Foundation
 /// rain, in SenseCAP's raw units (°C, m/s, mm). A missing field means the
 /// day had no readings for it. Mirrors apache/cgi-bin/_records.py's day dict.
 struct DayRecord: Codable, Equatable {
-    /// Highest Air Temperature, °C.
+    /// Highest Temperature, °C.
     var tmax: Double?
-    /// Lowest Air Temperature, °C.
+    /// Lowest Temperature, °C.
     var tmin: Double?
     /// Highest Peak Wind Gust, m/s.
     var gust: Double?

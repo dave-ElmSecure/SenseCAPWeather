@@ -202,7 +202,7 @@ marked "(hidden)", and keeps its place. Hidden tiles are saved as
 
 `Models/Trend.cs`, `Models/FeelsLike.cs`, and `Models/StationStatus.cs` are
 line-for-line ports of the macOS models, with the same rules. They give the
-same 3-hour trend line on the Air Temperature and Barometric Pressure tiles,
+same 3-hour trend line on the Temperature and Barometric Pressure tiles,
 the same "Feels like" line, and the same orange banner for no new readings,
 offline, or battery low. The banner is re-checked every minute by a
 `DispatcherTimer`. See [`ios/README.md`](../ios/README.md)'s "Trends and

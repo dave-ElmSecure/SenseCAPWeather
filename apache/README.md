@@ -305,7 +305,7 @@ is the baseline.
 
 ## Trends, feels-like, and station warnings (current_weather.py / current_weather_txt.py)
 
-The Air Temperature and Barometric Pressure tiles show the change over the
+The Temperature and Barometric Pressure tiles show the change over the
 last 3 hours under their low/high line, e.g. "↗ +1.2 hPa in 3h".
 `_weather_readings.py`'s `trend_from_points()` compares the newest reading
 with the one closest to 3 hours earlier, which must be within 45 minutes of
@@ -316,7 +316,7 @@ subtracting. The trend comes out of the same all-measurements 24-hour
 returns both, cached together as `daily_summary`, and `fetch_daily_extremes()`
 is now a thin wrapper over it.
 
-The Air Temperature tile also gets a "Feels like" line. `feels_like_c()`
+The Temperature tile also gets a "Feels like" line. `feels_like_c()`
 computes NWS wind chill (≤ 50 °F, wind ≥ 3 mph) or heat index (≥ 80 °F),
 shown only when it's at least 1 °F from the actual temperature.
 

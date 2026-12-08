@@ -13,11 +13,11 @@ struct TileView: View {
     /// `SenseCAPClient.extremesExcludedMeasurementIDs`).
     var extremes: ValueRange? = nil
     /// This measurement's 3-hour trend (raw unit), shown as an arrow plus
-    /// "+1.2 hPa in 3h" — nil for no trend line (only Air Temperature and
+    /// "+1.2 hPa in 3h" — nil for no trend line (only Temperature and
     /// Barometric Pressure get one; see `Trend`).
     var trend: ValueTrend? = nil
     /// The feels-like temperature in °C (see `FeelsLike`) — only ever set
-    /// for the Air Temperature tile, and only when wind chill or heat index
+    /// for the Temperature tile, and only when wind chill or heat index
     /// applies; nil for no line.
     var feelsLikeC: Double? = nil
 
@@ -65,7 +65,7 @@ struct TileView: View {
                 .minimumScaleFactor(0.7)
 
             // The secondary lines sit closer together than the tile's main
-            // 10pt rhythm, so the Air Temperature tile (which can have all
+            // 10pt rhythm, so the Temperature tile (which can have all
             // three) still fits TileMetrics.height.
             VStack(alignment: .leading, spacing: 3) {
                 if let extremes {
@@ -201,7 +201,7 @@ private struct CompactLabelStyle: LabelStyle {
 
 #Preview {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 12) {
-        TileView(reading: Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 25.6, time: .now),
+        TileView(reading: Reading(measurementID: "4097", label: "Temperature", unit: "°C", value: 25.6, time: .now),
                  extremes: ValueRange(min: 18.2, max: 27.9))
         TileView(reading: Reading(measurementID: "4104", label: "Wind Direction", unit: "°", value: 300, time: .now))
         TileView(reading: Reading(measurementID: "4190", label: "UV Index", unit: "", value: 7.2, time: .now))

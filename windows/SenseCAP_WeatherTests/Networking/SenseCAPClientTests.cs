@@ -305,7 +305,7 @@ public sealed class SenseCAPClientTests
         Assert.AreEqual(new ValueRange(-1.5, 7.25), ValueRange.Of([3.0, -1.5, 7.25]));
     }
 
-    /// <summary>ParseDailySummary gives Air Temperature a 3-hour trend from the same all-measurements response (Pressure has too little history here, so none). Mirrors the iOS testParseDailySummaryComputesTrends.</summary>
+    /// <summary>ParseDailySummary gives Temperature a 3-hour trend from the same all-measurements response (Pressure has too little history here, so none). Mirrors the iOS testParseDailySummaryComputesTrends.</summary>
     [TestMethod]
     public void ParseDailySummaryComputesTrends()
     {

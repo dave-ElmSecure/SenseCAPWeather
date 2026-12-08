@@ -104,8 +104,8 @@ class MeasurementLabelsTests(unittest.TestCase):
             self.assertIn(measurement_id, measurements.MEASUREMENT_LABELS)
 
     def test_air_temperature_label(self):
-        """Air Temperature (4097) must be labeled ("Air Temperature", "°C")."""
-        self.assertEqual(measurements.MEASUREMENT_LABELS["4097"], ("Air Temperature", "°C"))
+        """Temperature (4097) must be labeled ("Temperature", "°C")."""
+        self.assertEqual(measurements.MEASUREMENT_LABELS["4097"], ("Temperature", "°C"))
 
 
 if __name__ == "__main__":

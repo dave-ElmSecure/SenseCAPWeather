@@ -5,9 +5,9 @@ struct Reading: Identifiable {
     /// Uses the measurement ID itself as the stable identity for `ForEach`,
     /// since a device reports at most one current value per measurement.
     var id: String { measurementID }
-    /// SenseCAP measurement_id string (e.g. "4097" for Air Temperature).
+    /// SenseCAP measurement_id string (e.g. "4097" for Temperature).
     let measurementID: String
-    /// Human-readable label for this measurement (e.g. "Air Temperature").
+    /// Human-readable label for this measurement (e.g. "Temperature").
     let label: String
     /// SenseCAP's own unit string for the raw `value` (e.g. "°C").
     let unit: String

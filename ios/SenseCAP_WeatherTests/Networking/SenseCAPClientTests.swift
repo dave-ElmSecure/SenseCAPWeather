@@ -319,7 +319,7 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(ValueRange(of: [3.0, -1.5, 7.25]), ValueRange(min: -1.5, max: 7.25))
     }
 
-    /// `parseDailySummary(from:)` gives Air Temperature and Barometric
+    /// `parseDailySummary(from:)` gives Temperature and Barometric
     /// Pressure a 3-hour trend from the same all-measurements response.
     func testParseDailySummaryComputesTrends() throws {
         let json = """

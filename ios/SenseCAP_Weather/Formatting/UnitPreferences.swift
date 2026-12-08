@@ -26,7 +26,7 @@ extension CaseIterable where Self: LabeledUnit {
     }
 }
 
-/// User-selectable display unit for Air Temperature (measurement_id
+/// User-selectable display unit for Temperature (measurement_id
 /// "4097"). SenseCAP's own raw unit is Celsius, so `.celsius` is a
 /// pass-through and `.fahrenheit` is the only real conversion.
 enum TemperatureUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {

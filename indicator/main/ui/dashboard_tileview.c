@@ -435,7 +435,7 @@ static void rebuild_tiles(void)
     // onboard_sensor_refresh_cb() already skips.
     for (int i = 0; i < 4; i++) s_onboard_tiles[i] = NULL;
 
-    // The Air Temperature tile's feels-like temperature, from the latest
+    // The Temperature tile's feels-like temperature, from the latest
     // temperature/humidity/wind readings (format/feels_like.h).
     bool has_air = false, has_humidity = false, has_wind = false;
     double air_c = 0, humidity = 0, wind_mps = 0;
@@ -750,7 +750,7 @@ void dashboard_tileview_refresh_display(void)
 bool dashboard_tileview_get_temperature(double *out_value, const char **out_unit)
 {
     for (size_t i = 0; i < s_cached_reading_count; i++) {
-        if (strcmp(s_cached_readings[i].measurement_id, "4097") == 0) { // Air Temperature
+        if (strcmp(s_cached_readings[i].measurement_id, "4097") == 0) { // Temperature
             unit_preferences_apply("4097", s_cached_readings[i].value, s_cached_readings[i].unit, out_value,
                                     out_unit);
             return true;

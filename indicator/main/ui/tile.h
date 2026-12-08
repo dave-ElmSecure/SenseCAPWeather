@@ -143,7 +143,7 @@ void tile_update_onboard_sensor(lv_obj_t *tile, onboard_sensor_kind_t kind, floa
 const char *tile_measurement_id(lv_obj_t *tile);
 
 // Returns the title text shown on a tile — its icon glyph, two spaces,
-// and its name (e.g. LV_SYMBOL_UP "  Air Temperature"), exactly as drawn.
+// and its name (e.g. LV_SYMBOL_UP "  Temperature"), exactly as drawn.
 // Used by Settings → Tile Order (ui/tile_order_screen.h) for its rows.
 // tile: a card returned by one of the tile_create*() functions; must not
 // be NULL. Must be called from the LVGL task (or with display_lvgl_lock()
@@ -179,7 +179,7 @@ const char *tile_onboard_sensor_id(onboard_sensor_kind_t kind);
 // Returns: a non-NULL, NUL-terminated static string constant.
 const char *tile_onboard_sensor_title(onboard_sensor_kind_t kind);
 
-// Sets (or clears) the Air Temperature tile's "Feels like …" line and
+// Sets (or clears) the Temperature tile's "Feels like …" line and
 // redraws its secondary lines. Called by ui/dashboard_tileview.c right
 // after creating the "4097" tile, with the value it computed from the
 // latest temperature/humidity/wind readings (format/feels_like.h).

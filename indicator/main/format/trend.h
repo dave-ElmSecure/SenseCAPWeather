@@ -1,6 +1,6 @@
 #pragma once
 
-// The 3-hour trend shown on the Air Temperature and Barometric Pressure
+// The 3-hour trend shown on the Temperature and Barometric Pressure
 // tiles (e.g. "+1.2 hPa in 3h") — the Indicator's port of
 // ios/SenseCAP_Weather/Models/Trend.swift. Three hours is the standard
 // barometric "pressure tendency" window. Computed from the same cached
@@ -22,7 +22,7 @@
 // doesn't pass a 6-hour change off as a 3-hour one.
 #define TREND_TOLERANCE_SECONDS (45 * 60)
 
-// Whether a measurement gets a trend line — Air Temperature ("4097") and
+// Whether a measurement gets a trend line — Temperature ("4097") and
 // Barometric Pressure ("4101") only.
 // measurement_id: NUL-terminated measurement_id; must not be NULL.
 // Returns: true for "4097"/"4101", false otherwise.

@@ -101,7 +101,7 @@ final class UnitPreferenceTests: XCTestCase {
 /// the web dashboard's own Python "%g" formatting.
 /// All parameterized by the caller's UnitPreferences (Settings menu).
 final class ReadingFormatterTests: XCTestCase {
-    /// Air Temperature must render in whichever TemperatureUnit is selected.
+    /// Temperature must render in whichever TemperatureUnit is selected.
     func testTemperatureRendersSelectedUnit() {
         let fahrenheit = ReadingFormatter.displayString(measurementID: "4097", value: 0, unit: "°C", preferences: .default)
         XCTAssertEqual(fahrenheit, "32 °F")
@@ -181,7 +181,7 @@ final class ReadingFormatterTests: XCTestCase {
         XCTAssertEqual(display, "3")
     }
 
-    /// chartValue() for Air Temperature must return the selected unit's converted value and symbol.
+    /// chartValue() for Temperature must return the selected unit's converted value and symbol.
     func testChartValueForTemperature() {
         let (value, unit) = ReadingFormatter.chartValue(measurementID: "4097", rawValue: 0, fallbackUnit: "°C", preferences: .default)
         XCTAssertEqual(value, 32.0)

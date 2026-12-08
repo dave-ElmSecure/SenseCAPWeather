@@ -109,7 +109,7 @@ enum TileOrder {
 struct TileOrderItem: Identifiable, Equatable {
     /// The tile's ID — a measurement_id, or `TileOrder.airQualityTileID`.
     let id: String
-    /// The tile's title, e.g. "Air Temperature".
+    /// The tile's title, e.g. "Temperature".
     let label: String
     /// SF Symbol name of the tile's icon.
     let systemImage: String

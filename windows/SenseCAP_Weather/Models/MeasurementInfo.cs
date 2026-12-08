@@ -13,7 +13,7 @@ namespace SenseCAP_Weather.Models;
 public static class MeasurementInfo
 {
     /// <summary>Display metadata for one measurement_id.</summary>
-    /// <param name="Label">Human-readable label (e.g. "Air Temperature").</param>
+    /// <param name="Label">Human-readable label (e.g. "Temperature").</param>
     /// <param name="Unit">SenseCAP's own unit string for this measurement (e.g. "°C").</param>
     /// <param name="Icon">Emoji glyph shown on the tile for this measurement.</param>
     public sealed record Info(string Label, string Unit, string Icon);
@@ -21,8 +21,8 @@ public static class MeasurementInfo
     /// <summary>measurement_id -> display metadata, for every sensor type relevant to a weather station. Anything not listed here falls back to <see cref="InfoFor"/>'s generic default.</summary>
     private static readonly Dictionary<string, Info> All = new()
     {
-        ["4097"] = new Info("Air Temperature", "°C", "🌡️"),
-        ["4098"] = new Info("Air Humidity", "%", "💧"),
+        ["4097"] = new Info("Temperature", "°C", "🌡️"),
+        ["4098"] = new Info("Humidity", "%", "💧"),
         ["4099"] = new Info("Light Intensity", "Lux", "☀️"),
         ["4100"] = new Info("CO2", "ppm", "🫧"),
         ["4101"] = new Info("Barometric Pressure", "Pa", "🎚️"),

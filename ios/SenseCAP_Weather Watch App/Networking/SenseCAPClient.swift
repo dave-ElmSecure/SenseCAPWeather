@@ -260,7 +260,7 @@ actor SenseCAPClient {
     private static let rainTrailingTotalsLimit = 1200
 
     /// Each measurement's lowest and highest value over the last 24 hours
-    /// (the rows' low/high line), plus Air Temperature's and Barometric
+    /// (the rows' low/high line), plus Temperature's and Barometric
     /// Pressure's 3-hour trends — in SenseCAP's raw units. Mirrors ios/'s
     /// `fetchDailySummary()`.
     ///

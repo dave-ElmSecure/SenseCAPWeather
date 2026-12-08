@@ -11,7 +11,7 @@ typedef struct {
     // SenseCAP's numeric measurement_id, as a decimal string (e.g.
     // "4097"). Never NULL for a valid measurement_info_t.
     const char *measurement_id;
-    // Human-readable tile title (e.g. "Air Temperature"). Never NULL;
+    // Human-readable tile title (e.g. "Temperature"). Never NULL;
     // may be a generated string ("Measurement <id>") for unrecognized ids
     // — see measurement_info_for()'s fallback case.
     const char *label;

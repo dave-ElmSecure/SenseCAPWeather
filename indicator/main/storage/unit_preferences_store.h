@@ -10,7 +10,7 @@
 // in-memory cache and the measurement-id-aware conversion logic); nothing
 // outside that file should need to call directly into this one.
 
-// User-selectable display unit for Air Temperature (measurement_id
+// User-selectable display unit for Temperature (measurement_id
 // "4097") — mirrors TemperatureUnit in
 // ios/SenseCAP_Weather/Formatting/UnitPreferences.swift. SenseCAP's own
 // raw unit is Celsius, so UNIT_TEMPERATURE_CELSIUS is a pass-through.

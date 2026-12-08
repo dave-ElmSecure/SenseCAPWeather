@@ -621,6 +621,6 @@ struct HistoryChartView: View {
 }
 
 #Preview {
-    HistoryChartView(source: .sensecap(measurementID: "4097"), label: "Air Temperature")
+    HistoryChartView(source: .sensecap(measurementID: "4097"), label: "Temperature")
         .environment(CredentialsStore())
 }

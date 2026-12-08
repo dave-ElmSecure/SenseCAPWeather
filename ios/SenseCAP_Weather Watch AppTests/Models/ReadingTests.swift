@@ -5,7 +5,7 @@ import XCTest
 final class ReadingTests: XCTestCase {
     /// A Reading's `id` must equal its measurementID.
     func testIdMatchesMeasurementID() {
-        let reading = Reading(measurementID: "4097", label: "Air Temperature", unit: "°C", value: 20, time: Date())
+        let reading = Reading(measurementID: "4097", label: "Temperature", unit: "°C", value: 20, time: Date())
         XCTAssertEqual(reading.id, "4097")
     }
 }

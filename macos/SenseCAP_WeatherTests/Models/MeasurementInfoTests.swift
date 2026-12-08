@@ -9,7 +9,7 @@ final class MeasurementInfoTests: XCTestCase {
     /// A known measurement_id must return its registered label/unit.
     func testKnownMeasurementReturnsItsInfo() {
         let info = MeasurementInfo.info(for: "4097")
-        XCTAssertEqual(info.label, "Air Temperature")
+        XCTAssertEqual(info.label, "Temperature")
         XCTAssertEqual(info.unit, "°C")
     }
 

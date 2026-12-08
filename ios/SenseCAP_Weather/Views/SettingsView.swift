@@ -240,7 +240,7 @@ struct TileOrderSettingsView: View {
 
 #Preview {
     SettingsView(showingResetConfirmation: .constant(false), tiles: [
-        TileOrderItem(id: "4097", label: "Air Temperature", systemImage: "thermometer"),
+        TileOrderItem(id: "4097", label: "Temperature", systemImage: "thermometer"),
         TileOrderItem(id: TileOrder.airQualityTileID, label: "Air Quality", systemImage: "aqi.medium"),
     ])
 }

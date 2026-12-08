@@ -1,7 +1,7 @@
 import XCTest
 @testable import SenseCAP_Weather
 
-/// Tests for `Trend` — the 3-hour change shown on the Air Temperature and
+/// Tests for `Trend` — the 3-hour change shown on the Temperature and
 /// Barometric Pressure tiles.
 final class TrendTests: XCTestCase {
     /// A base time for building synthetic histories.

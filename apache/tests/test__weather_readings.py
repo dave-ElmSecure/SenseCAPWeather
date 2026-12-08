@@ -95,7 +95,7 @@ class FormatReadingTests(unittest.TestCase):
     """Unit tests for _weather_readings.format_reading(), across each unit category's choices."""
 
     def test_temperature_renders_selected_unit(self):
-        """Air Temperature must render in whichever TemperatureUnit `units` names."""
+        """Temperature must render in whichever TemperatureUnit `units` names."""
         self.assertEqual(wr.format_reading("4097", 0, "°C", DEFAULT_UNITS), "32 °F")
         celsius_units = {**DEFAULT_UNITS, "temperature": "celsius"}
         self.assertEqual(wr.format_reading("4097", 0, "°C", celsius_units), "0 °C")
@@ -224,7 +224,7 @@ class FetchCurrentReadingsTests(unittest.TestCase):
             readings, error, status = wr.fetch_current_readings(self._config(), "EUI", DEFAULT_UNITS)
         self.assertIsNone(error)
         self.assertEqual(status, 200)
-        # Air Temperature (4097) sorts ahead of Wind Speed (4105) per _PRIORITY.
+        # Temperature (4097) sorts ahead of Wind Speed (4105) per _PRIORITY.
         self.assertEqual([r["measurement_id"] for r in readings], ["4097", "4105"])
         self.assertEqual(readings[0]["display"], "32 °F")
         self.assertEqual(readings[1]["display"], "3.9 kn")
@@ -360,7 +360,7 @@ class FetchHistoryTests(unittest.TestCase):
         )
         with mock.patch.object(wr.common, "fetch_sensecap", return_value=(200, body)):
             result = wr.fetch_history(self._config(), "EUI", "4097", "24h", DEFAULT_UNITS)
-        self.assertEqual(result["label"], "Air Temperature")
+        self.assertEqual(result["label"], "Temperature")
         self.assertEqual(result["unit"], "°F")
         # ascending time order, celsius->fahrenheit converted
         self.assertEqual(result["points"][0][1], 32.0)  # 0C -> 32F, earlier timestamp first
@@ -537,7 +537,7 @@ class FetchDailyExtremesTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def _all_body(self):
-        """A fake all-measurements list_telemetry_data response: Air Temperature ranging 10..14."""
+        """A fake all-measurements list_telemetry_data response: Temperature ranging 10..14."""
         return b'{"code": "0", "data": {"list": [[[1, "4097"]], [[[12, "t"], [10, "t"], [14, "t"]]]]}}'
 
     def _rain_body(self):
@@ -599,7 +599,7 @@ class TrendTests(unittest.TestCase):
         self.assertIsNone(wr.trend_from_points([(self.HOUR - 50 * 60000, 7.0), newest]))
 
     def test_trends_from_list_payload(self):
-        """Only Air Temperature/Pressure get trends, from parsed ISO times."""
+        """Only Temperature/Pressure get trends, from parsed ISO times."""
         payload = {"code": "0", "data": {"list": [
             [[1, "4097"], [1, "4101"], [1, "4098"]],
             [[[18.0, "2026-01-01T09:00:00.000Z"], [19.0, "2026-01-01T10:30:00.000Z"], [21.5, "2026-01-01T12:00:00.000Z"]],

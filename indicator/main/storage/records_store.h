@@ -9,7 +9,7 @@
 // Persists one summary per complete local day in NVS, so the Records card
 // can reach back past what the 24-hour history cache holds. Each refresh
 // cycle backfills at most one missing day (three list_telemetry_data
-// requests: Air Temperature, Wind Gust, Rain Accumulation), newest first,
+// requests: Temperature, Wind Gust, Rain Accumulation), newest first,
 // up to RECORDS_STORE_HISTORY_DAYS back; a stored day is never re-fetched.
 // A C port of apache/cgi-bin/_records.py / Models/RecordsStore.swift,
 // sized for the Indicator: the NVS partition is 24 KB and shared with the

@@ -17,9 +17,9 @@
                 <TextBlock x:Name="ValueText" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
                 <!-- "↓ low  ↑ high" for the last 24 hours, in the display unit — filled by TileControl.xaml.cs's Render(); collapsed when there's no range to show. Mirrors TileView.swift's ExtremesLine. -->
                 <TextBlock x:Name="ExtremesText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" ToolTip="Last 24 hours: low / high" />
-                <!-- 3-hour trend, e.g. "↗ +1.2 hPa in 3h" — Air Temperature and Barometric Pressure only; collapsed when there's no trend. Mirrors TileView.swift's TrendLine. -->
+                <!-- 3-hour trend, e.g. "↗ +1.2 hPa in 3h" — Temperature and Barometric Pressure only; collapsed when there's no trend. Mirrors TileView.swift's TrendLine. -->
                 <TextBlock x:Name="TrendText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" ToolTip="Change over the last 3 hours" />
-                <!-- "Feels like …" (wind chill / heat index) — Air Temperature only, and only when one applies. -->
+                <!-- "Feels like …" (wind chill / heat index) — Temperature only, and only when one applies. -->
                 <TextBlock x:Name="FeelsLikeText" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,4" />
                 <TextBlock x:Name="SubText" FontSize="11" Foreground="{DynamicResource Brush.TextTertiary}" Visibility="Collapsed" Margin="0,0,0,4" />
                 <views:SeverityBadge x:Name="Badge" Visibility="Collapsed" />

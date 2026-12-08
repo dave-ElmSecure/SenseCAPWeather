@@ -11,7 +11,7 @@ struct ValueTrend: Equatable {
     let to: Double
 }
 
-/// The 3-hour trend shown on the Air Temperature and Barometric Pressure
+/// The 3-hour trend shown on the Temperature and Barometric Pressure
 /// tiles (e.g. "+1.2 hPa in 3h", with a rising/falling/steady arrow). A
 /// falling barometer is the classic home-station forecasting signal, and
 /// three hours is the standard window for it (the WMO's "pressure
@@ -29,7 +29,7 @@ enum Trend {
     static let toleranceSeconds: TimeInterval = 45 * 60
 
     /// The measurements that get a trend line, and the change (in their raw
-    /// unit) below which they count as "steady": Air Temperature 0.5 °C
+    /// unit) below which they count as "steady": Temperature 0.5 °C
     /// (about 1 °F), Barometric Pressure 70 Pa (0.7 hPa, about 0.02 inHg —
     /// the usual barometer "steady" band).
     static let steadyThresholds: [String: Double] = ["4097": 0.5, "4101": 70]

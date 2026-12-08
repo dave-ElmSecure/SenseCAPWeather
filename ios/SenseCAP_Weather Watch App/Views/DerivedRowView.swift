@@ -6,7 +6,7 @@ import SwiftUI
 struct DerivedRowView: View {
     /// Current raw values keyed by measurement_id.
     let values: [String: Double]
-    /// Air Temperature's 24-hour range, °C.
+    /// Temperature's 24-hour range, °C.
     let temperatureRange: ValueRange?
     /// Station latitude (for ET₀), or nil.
     let latitude: Double?

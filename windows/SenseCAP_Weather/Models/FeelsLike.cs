@@ -1,7 +1,7 @@
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
-/// "Feels like" temperature for the Air Temperature tile — the US National
+/// "Feels like" temperature for the Temperature tile — the US National
 /// Weather Service's wind chill and heat index formulas, from the station's
 /// own temperature, humidity, and wind speed. Shown only when one applies
 /// and differs from the actual temperature by at least
