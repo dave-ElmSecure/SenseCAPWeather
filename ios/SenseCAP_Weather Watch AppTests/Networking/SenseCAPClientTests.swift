@@ -262,4 +262,19 @@ final class SenseCAPClientTests: XCTestCase {
         XCTAssertEqual(ValueRange(of: [4.0]), ValueRange(min: 4.0, max: 4.0))
         XCTAssertNil(ValueRange(of: [Double]()))
     }
+
+    /// SenseCAP's millisecond timestamps exceed a 32-bit Int (2,147,483,647)
+    /// and must still format exactly. On a 32-bit watch an `Int` conversion
+    /// trapped here; the Simulator is 64-bit, so this checks the value, and
+    /// the `Int64` in `millisecondsString` is what keeps real hardware safe.
+    func testMillisecondsStringExceeds32BitRange() {
+        let date = Date(timeIntervalSince1970: 1_765_219_200)  // 2025-12-08T18:40:00Z
+        XCTAssertEqual(SenseCAPClient.millisecondsString(date), "1765219200000")
+        XCTAssertGreaterThan(Int64(SenseCAPClient.millisecondsString(date))!, Int64(Int32.max))
+    }
+
+    /// Sub-millisecond fractions round to the nearest millisecond.
+    func testMillisecondsStringRounds() {
+        XCTAssertEqual(SenseCAPClient.millisecondsString(Date(timeIntervalSince1970: 1.0006)), "1001")
+    }
 }

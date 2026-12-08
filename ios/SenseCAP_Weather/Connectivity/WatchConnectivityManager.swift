@@ -1,4 +1,5 @@
 import Foundation
+import os
 import WatchConnectivity
 
 /// Pushes SenseCAP credentials and unit preferences to the paired Apple
@@ -19,6 +20,14 @@ import WatchConnectivity
 /// one actually changed. Pushing credentials alone (dropping whatever
 /// units were last sent, or vice versa) would silently erase the other
 /// half of the watch's copy.
+///
+/// Every push also carries a `sentAt` timestamp (see `context(...)`).
+/// WatchConnectivity doesn't redeliver a context identical to the last one
+/// sent, so without it a reinstalled watch app (which starts with no
+/// received context) would never get the credentials back: the phone's
+/// launch and watch-state-change pushes would match the previous context
+/// and be dropped, leaving the watch on "Open SenseCAP Weather on your
+/// iPhone" forever.
 ///
 /// `@MainActor`-isolated, like CredentialsStore itself (see
 /// SenseCAP_WeatherApp.swift, where `sync(credentials:)`/`sync(units:)` are
@@ -41,6 +50,33 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     private var lastSyncedCredentials: Credentials?
     /// The most recently requested unit preferences to push.
     private var lastSyncedUnits = UnitPreferences.default
+
+    /// Where failed pushes are logged (Console.app, subsystem = bundle ID).
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "SenseCAP_Weather",
+                                       category: "WatchConnectivity")
+
+    /// Builds the application-context dictionary sent to the watch.
+    ///
+    /// - Parameters:
+    ///   - credentials: The credentials to send, or nil to send none (the
+    ///     watch then keeps whatever it already has).
+    ///   - units: The unit preferences to send alongside them.
+    ///   - sentAt: When this push is made. Sent as `sentAt` (seconds since
+    ///     1970) so that every push differs from the last one; the watch
+    ///     ignores the key.
+    /// - Returns: `deviceEUI`/`apiID`/`apiKey` and the three unit keys when
+    ///   `credentials` is non-nil, plus `sentAt` in every case.
+    static func context(credentials: Credentials?, units: UnitPreferences, sentAt: Date) -> [String: Any] {
+        var context: [String: Any] = ["sentAt": sentAt.timeIntervalSince1970]
+        guard let credentials else { return context }
+        context["deviceEUI"] = credentials.deviceEUI
+        context["apiID"] = credentials.apiID
+        context["apiKey"] = credentials.apiKey
+        context["temperatureUnit"] = units.temperature.rawValue
+        context["pressureUnit"] = units.pressure.rawValue
+        context["speedUnit"] = units.speed.rawValue
+        return context
+    }
 
     override init() {
         super.init()
@@ -72,21 +108,21 @@ final class WatchConnectivityManager: NSObject, WCSessionDelegate {
     /// Sends `lastSyncedCredentials`/`lastSyncedUnits` to the paired watch
     /// via `updateApplicationContext`, if the session is supported and
     /// activated; a no-op otherwise (the delegate callbacks below retry
-    /// once activation completes).
+    /// once activation completes). A failure (e.g. no paired watch, or the
+    /// watch app not installed) is logged rather than thrown: there's
+    /// nothing the user can act on here, and the next push retries.
     private func pushContext() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        guard let credentials = lastSyncedCredentials else {
-            try? WCSession.default.updateApplicationContext([:])
-            return
+        let session = WCSession.default
+        do {
+            try session.updateApplicationContext(
+                Self.context(credentials: lastSyncedCredentials, units: lastSyncedUnits, sentAt: Date()))
+        } catch {
+            Self.logger.error("""
+                updateApplicationContext failed (paired=\(session.isPaired), \
+                watchAppInstalled=\(session.isWatchAppInstalled)): \(error.localizedDescription, privacy: .public)
+                """)
         }
-        try? WCSession.default.updateApplicationContext([
-            "deviceEUI": credentials.deviceEUI,
-            "apiID": credentials.apiID,
-            "apiKey": credentials.apiKey,
-            "temperatureUnit": lastSyncedUnits.temperature.rawValue,
-            "pressureUnit": lastSyncedUnits.pressure.rawValue,
-            "speedUnit": lastSyncedUnits.speed.rawValue,
-        ])
     }
 
     /// `WCSessionDelegate` callback: pushes the pending context once
