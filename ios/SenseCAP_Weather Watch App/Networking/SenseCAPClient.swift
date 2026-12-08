@@ -194,8 +194,8 @@ actor SenseCAPClient {
         let data = try await fetch(endpoint: "list_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
             "measurement_id": RainAccumulation.measurementID,
-            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
-            "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
+            "time_start": Self.millisecondsString(start),
+            "time_end": Self.millisecondsString(now),
             "limit": String(limit),
         ])
 
@@ -255,6 +255,23 @@ actor SenseCAPClient {
     /// hours for up to 13 measurements. Same value as ios/'s.
     static let dailyExtremesLimit = 4000
 
+    /// Formats a date as SenseCAP's `time_start`/`time_end` query value:
+    /// whole milliseconds since 1970, as a decimal string.
+    ///
+    /// Goes through `Int64`, not `Int`: on 32-bit watch hardware (Apple
+    /// Watch Series 4 to 8 and SE run `arm64_32`, where `Int` is 32 bits,
+    /// max about 2.1 billion) today's timestamp in milliseconds (about
+    /// 1.8 trillion) doesn't fit in an `Int`, and converting a `Double`
+    /// that's too large traps — which crashed the app on launch, from
+    /// `fetchDailySummary()`. The 64-bit Simulator can't reproduce that.
+    ///
+    /// - Parameter date: The moment to format; any date within ±292 million
+    ///   years of 1970 fits.
+    /// - Returns: e.g. `"1765219200000"` for 2025-12-08T18:40:00Z.
+    static func millisecondsString(_ date: Date) -> String {
+        String(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+
     /// The record cap for Rain Accumulation's 48-hour fetch in
     /// `fetchDailySummary()` — twice `rainLast24hLimit`, for twice the span.
     private static let rainTrailingTotalsLimit = 1200
@@ -281,8 +298,8 @@ actor SenseCAPClient {
         let start = now.addingTimeInterval(-Self.rainLast24hSpanSeconds)
         let data = try await fetch(endpoint: "list_telemetry_data", query: [
             "device_eui": credentials.deviceEUI,
-            "time_start": String(Int((start.timeIntervalSince1970 * 1000).rounded())),
-            "time_end": String(Int((now.timeIntervalSince1970 * 1000).rounded())),
+            "time_start": Self.millisecondsString(start),
+            "time_end": Self.millisecondsString(now),
             "limit": String(Self.dailyExtremesLimit),
         ])
         var summary = try Self.parseDailySummary(from: data)
