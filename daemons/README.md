@@ -17,16 +17,16 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 
 Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
 
-## Publisher status summary
+## Poller and publisher status summary
 
-`scripts/publishers-status.sh` prints one table covering every installed publisher. Each row shows a verdict (`OK`, `FAILING`, `STOPPED` or `NO DATA`), the systemd service state, how long ago the publisher last sent a reading, its last successful and failed requests, and its request counts. Each publisher's last error follows the table. It also shows when the poller last wrote `/var/tmp/SenseCAP.data`.
+`scripts/daemons-status.sh` prints one table covering the poller and every installed publisher. The poller's row comes first, set off by a rule, then one row per publisher. Each row shows a verdict (`OK`, `FAILING`, `STOPPED` or `NO DATA`), the systemd service state, how old its newest reading is, its last successful and failed requests, and its request counts. Each daemon's last error follows the table. For the poller, the newest reading is the one it last wrote to `/var/tmp/SenseCAP.data`; for a publisher, it's the one it last sent. Both are the reading's own observation time, so a publisher that's behind the poller shows an older reading than the poller's row.
 
 ```
-bash /opt/sensecap-weather/daemons/scripts/publishers-status.sh          # installed publishers only
-bash /opt/sensecap-weather/daemons/scripts/publishers-status.sh --all    # include ones that aren't installed
+bash /opt/sensecap-weather/daemons/scripts/daemons-status.sh          # installed daemons only
+bash /opt/sensecap-weather/daemons/scripts/daemons-status.sh --all    # include ones that aren't installed
 ```
 
-It needs no sudo. It exits 0 when every installed publisher is OK, 1 when any isn't, and 2 when none is installed. A publisher counts as installed when its unit file is in `/etc/systemd/system`. It reads the same status files as each publisher's own `*-publisher-status.sh` (honouring their `SENSECAP_*_PUBLISHER_STATUS_DIR` overrides), which still gives the full report for one publisher. A new publisher must be added to `PUBLISHERS` in `scripts/publishers_status.py` to appear.
+It needs no sudo. It exits 0 when the poller and every installed publisher are OK, 1 when any isn't, and 2 when neither the poller nor any publisher is installed. A daemon counts as installed when its unit file is in `/etc/systemd/system`. It reads the same status files as `poller/scripts/poller-status.sh` and each publisher's own `*-publisher-status.sh` (honouring their `SENSECAP_POLLER_STATUS_DIR` / `SENSECAP_*_PUBLISHER_STATUS_DIR` overrides), and those scripts still give the full report for one daemon. A new publisher must be added to `PUBLISHERS` in `scripts/daemons_status.py` to appear.
 
 ## Shared code
 
