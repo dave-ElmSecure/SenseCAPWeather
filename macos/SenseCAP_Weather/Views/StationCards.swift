@@ -233,8 +233,15 @@ struct RecordsCard: View {
 /// demand through `SenseCAPClient.fetchWindRose(range:)`). The pick is
 /// remembered across launches.
 struct WindRoseCard: View {
-    /// The last 24 hours' binned wind, or nil before it loads.
+    /// The last 24 hours' binned wind, or nil before it loads (and while
+    /// it has failed to load). An empty day loads as a rose with
+    /// `total == 0`, not nil, so it reads as "No wind readings" rather
+    /// than as still loading.
     let rose: WindRose?
+    /// Whether the dashboard's 24-hour fetch failed with no earlier result
+    /// to fall back on — `rose` is then nil but won't arrive, so the card
+    /// says so instead of spinning. Defaults to false.
+    var dayFailed = false
     /// Client for the longer ranges, or nil without credentials.
     let client: SenseCAPClient?
 
@@ -258,6 +265,40 @@ struct WindRoseCard: View {
         Color(red: 0.31, green: 0.58, blue: 0.88), Color(red: 0.16, green: 0.44, blue: 0.76),
         Color(red: 0.09, green: 0.28, blue: 0.54),
     ]
+
+    /// What the card's body shows below the range picker.
+    enum Display: Equatable {
+        /// The rose chart, legend and prevailing-wind line.
+        case chart
+        /// A spinner: the picked range is still loading.
+        case loading
+        /// "Couldn't load the last …": the picked range failed to load.
+        case failed
+        /// "No wind readings in the last …": loaded, but no wind samples.
+        case empty
+    }
+
+    /// Decides what the card shows. Pure, so it's unit-tested directly.
+    ///
+    /// - Parameters:
+    ///   - shown: The rose for the picked range, or nil if it hasn't loaded.
+    ///   - range: The picked range.
+    ///   - loading: Whether a longer (7/30-day) range is being fetched.
+    ///   - failed: Whether the last longer-range fetch failed with nothing cached.
+    ///   - dayFailed: Whether the dashboard's 24-hour fetch failed with
+    ///     nothing to fall back on (only consulted for `.day`).
+    /// - Returns: `.chart` whenever there's a rose with at least one sample
+    ///   (dimmed while a refetch runs); otherwise `.loading` while a fetch
+    ///   is outstanding, `.failed` after one failed, and `.empty` once a
+    ///   rose loaded with no samples.
+    static func display(shown: WindRose?, range: HistoryRange, loading: Bool,
+                        failed: Bool, dayFailed: Bool) -> Display {
+        if let shown, shown.total > 0 { return .chart }
+        if loading { return .loading }
+        if range == .day && shown == nil { return dayFailed ? .failed : .loading }
+        if failed { return .failed }
+        return .empty
+    }
 
     /// The picked range (24 hours if the stored value is unrecognised).
     private var range: HistoryRange { HistoryRange(rawValue: rangeRaw) ?? .day }
@@ -292,7 +333,11 @@ struct WindRoseCard: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            if let shown = shownRose, shown.total > 0 {
+            switch Self.display(shown: shownRose, range: range, loading: loading,
+                                failed: failed, dayFailed: dayFailed) {
+            case .chart:
+                // display(...) returns .chart only for a non-nil rose.
+                let shown = shownRose!
                 WindRoseChart(rose: shown)
                     .frame(maxWidth: 240, maxHeight: 240)
                     .frame(maxWidth: .infinity)
@@ -302,11 +347,11 @@ struct WindRoseCard: View {
                 let calm = Int((100 * Double(shown.calm) / Double(shown.total)).rounded())
                 Text("\(shown.prevailingSector.map { "Mostly from \(WindRose.sectorNames[$0])" } ?? "Calm") · calm \(calm)%")
                     .font(.caption).foregroundStyle(.secondary)
-            } else if loading || (range == .day && rose == nil) {
+            case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
-            } else if failed {
+            case .failed:
                 Text("Couldn\u{2019}t load the last \(spanName) right now.").font(.caption).foregroundStyle(.secondary)
-            } else {
+            case .empty:
                 Text("No wind readings in the last \(spanName).").font(.caption).foregroundStyle(.secondary)
             }
         }
