@@ -121,7 +121,7 @@ A measurement missing from this table (Light Intensity, most notably — Lux has
 - **Credentials:** the PWSWeather Station ID and API Key, sent as `ID`/`PASSWORD` like Weather Underground's. `http_client.redact_url` masks `PASSWORD` in every logged URL.
 - **Response:** PWSWeather sends no `success` confirmation. An HTTP 200 counts as accepted unless a body line starts with `ERROR` (a bad station ID/API key) or contains `invalid` (a rejected upload) — see `pwsweather_client.response_rejection()`.
 
-PWSWeather publishes no formal API specification. The endpoint and the response rules above follow WeeWX's PWSWeather uploader (`weewx/restx.py`'s `StdPWSWeather`/`AmbientThread`), the most widely deployed client of this API. They haven't been verified against a live PWSWeather station from this repo — run `publisher.py --once` against yours (see "Running from the command line") and check the log before relying on it.
+PWSWeather publishes no formal API specification. The endpoint and the response rules above follow WeeWX's PWSWeather uploader (`weewx/restx.py`'s `StdPWSWeather`/`AmbientThread`), the most widely deployed client of this API. They've been verified against a live PWSWeather station.
 
 ## Sharing a host with the poller
 

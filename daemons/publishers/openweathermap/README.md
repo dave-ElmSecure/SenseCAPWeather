@@ -83,4 +83,4 @@ Each measurement also carries `station_id` and `dt` (the reading's own time, POS
 
 The API key goes in the `appid` query parameter and is masked in every logged URL. A measurement upload answers HTTP 204. Any other status (400 input error, 401 invalid key, 404 unknown station, 429, 5xx) is logged with OpenWeatherMap's `message`, and the reading is retried on the next check. A failed registration is retried the same way. A reading more than 2 hours old (the poller has stopped) is logged once and marked as handled rather than sent.
 
-**Not yet tested against a live OpenWeatherMap station from this repo.** The requests follow https://openweathermap.org/stations. Run `publisher.py --once` against your own key and check the log before relying on it.
+**Tested against a live OpenWeatherMap station.** The requests follow https://openweathermap.org/stations.

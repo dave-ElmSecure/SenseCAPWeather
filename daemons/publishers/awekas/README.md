@@ -91,4 +91,4 @@ AWEKAS has a brightness-in-lux field, so this is the one publisher that sends Li
 - **Rate limit:** after an accepted upload, newer readings are held until `upload_interval_seconds` have passed. Then the newest one is sent.
 - **Age limit:** a reading more than 2 hours old (the poller has stopped) is logged once and marked as handled rather than sent as current conditions.
 
-**Not yet tested against a live AWEKAS station from this repo.** AWEKAS doesn't publish its upload format, so this follows weewx's implementation. Run `publisher.py --once` against your own account and check the log before relying on it.
+**Tested against a live AWEKAS station.** AWEKAS doesn't publish its upload format, so this follows weewx's implementation.

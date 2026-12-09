@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job that runs pull-pi-backup.sh every hour, and once when loaded
+  (at login). The script itself only takes a backup when the newest is at
+  least 20 hours old. Placeholders (@@...@@) are filled in by install-mac.sh.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>org.davemercer.sensecap-pi-backup</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>@@SCRIPT@@</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PI_HOST</key>
+        <string>@@PI_HOST@@</string>
+    </dict>
+    <key>StartInterval</key>
+    <integer>3600</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>LowPriorityIO</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>@@LOG@@</string>
+    <key>StandardErrorPath</key>
+    <string>@@LOG@@</string>
+</dict>
+</plist>
