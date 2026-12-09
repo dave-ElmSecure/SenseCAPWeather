@@ -88,12 +88,12 @@ struct TileView: View {
             }
 
             if reading.measurementID == "4104" {
-                Text(MeasurementInfo.compassLabel(forDegrees: reading.value))
+                Text(MeasurementInfo.localizedCompassPoint(MeasurementInfo.compassLabel(forDegrees: reading.value)))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             } else if reading.measurementID == "4190" {
                 let risk = MeasurementInfo.uvRisk(forIndex: reading.value)
-                SeverityBadge(text: risk.rawValue, severity: risk.severity)
+                SeverityBadge(text: risk.label, severity: risk.severity)
             }
 
             Spacer(minLength: 0)
@@ -176,12 +176,12 @@ struct TrendLine: View {
             .accessibilityLabel("\(accessibilityDirection), \(text)")
     }
 
-    /// VoiceOver's word for `direction`.
+    /// VoiceOver's word for `direction`, in the user's language.
     private var accessibilityDirection: String {
         switch direction {
-        case .rising: return "Rising"
-        case .falling: return "Falling"
-        case .steady: return "Steady"
+        case .rising: return String(localized: "Rising", comment: "VoiceOver: a reading's 3-hour trend")
+        case .falling: return String(localized: "Falling", comment: "VoiceOver: a reading's 3-hour trend")
+        case .steady: return String(localized: "Steady", comment: "VoiceOver: a reading's 3-hour trend")
         }
     }
 }

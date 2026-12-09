@@ -1,5 +1,6 @@
 using System.Windows;
 using SenseCAP_Weather.Views;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         App.CredentialsStore.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Models.CredentialsStore.HasCredentials))

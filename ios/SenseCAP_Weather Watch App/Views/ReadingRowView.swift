@@ -105,12 +105,12 @@ struct ReadingRowView: View {
                 }
 
                 if reading.measurementID == "4104" {
-                    Text(MeasurementInfo.compassLabel(forDegrees: reading.value))
+                    Text(MeasurementInfo.localizedCompassPoint(MeasurementInfo.compassLabel(forDegrees: reading.value)))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 } else if reading.measurementID == "4190" {
                     let risk = MeasurementInfo.uvRisk(forIndex: reading.value)
-                    SeverityBadge(text: risk.rawValue, severity: risk.severity)
+                    SeverityBadge(text: risk.label, severity: risk.severity)
                 }
             }
         }

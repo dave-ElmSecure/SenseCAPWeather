@@ -17,7 +17,8 @@ returning its JSON responses unmodified.
   quality) — see below for all three. `_astronomy.py`, `_derived.py`, `_records.py` and
   `_wind_rose.py` compute the dashboard's extra cards, and
   `_dashboard_cards.py` renders them (see "Sun & Moon, Derived, Records,
-  Wind Rose and Radar" below).
+  Wind Rose and Radar" below). `_i18n.py` and `_translations.py` translate
+  the two weather pages (see "Translations" below).
 - `config/config.ini.example` — template for your SenseCAP API ID/API key.
 - `conf/weatherstation.conf` — Apache config snippet (ScriptAlias + CGI setup).
 
@@ -421,6 +422,46 @@ radar's frames.
   reload itself and RainViewer drops frames older than about 2 hours, the
   frame list is reloaded every 10 minutes, keeping the layers of frames that
   are still listed.
+
+## Translations
+
+`current_weather.py` and `current_weather_txt.py` (and the HTML
+fragments they load, such as `wind_rose.py`) are shown in French, German,
+Spanish, Italian, Dutch, Brazilian or European Portuguese, or English,
+following the visitor's browser language — the `Accept-Language` header,
+which Apache passes to a CGI script as `HTTP_ACCEPT_LANGUAGE`. That's the
+web counterpart of the native apps following the device language; there's
+no language picker. `_i18n.negotiate()` takes the supported language with
+the highest q-value (header order breaking ties). A region doesn't matter
+(`fr-CA` gets French) except for Portuguese, where `pt-BR` gets Brazilian
+and any other `pt` tag European Portuguese. An English tag ahead of a
+supported language keeps the page in English.
+
+- Strings are keyed by their English text: `i18n.t("Sunrise")`, and
+  `i18n.tf("Feels like {0}", value)` where a value goes in (a translation
+  may reorder its `{0}`/`{1}` placeholders). A string with no entry just
+  shows in English.
+- `_translations.py` holds the table: English text → `{language:
+  translation}`. Add a key there, in all seven languages, whenever a new
+  translatable string is added; `tests/test__i18n.py` checks that every
+  entry has every language and keeps every placeholder.
+- Dates (`full_date()`, `month_day()`, `weekday_abbr()`) are built from
+  `_i18n.py`'s own month/weekday tables, because `strftime`'s `%a`/`%b`
+  only produce the C locale's English names. Times switch to 24-hour
+  clock outside English.
+- Text the page's JavaScript shows (the history chart's status lines,
+  the Radar card's Play/Pause, the Wind Rose's failure line) is
+  translated server-side and injected as JSON (`I18N` in
+  `current_weather.py`'s template, `CFG` in the cards).
+- `respond_html()` sends `Content-Language` and `Vary: Accept-Language`,
+  so a cache never serves one visitor's language to another. The on-disk
+  `_cache.py` entries hold only SenseCAP/Open-Meteo data, never rendered
+  text, so they're shared across languages safely.
+- Not translated: National Weather Service forecast and alert text (the
+  NWS publishes it in English only), numbers (they keep a decimal point in
+  every language), and the JSON endpoints. `view_latest_telemetry_data.py`
+  and `list_telemetry_data.py` stay byte-for-byte SenseCAP passthroughs,
+  and the error messages `_common.py` returns as JSON stay English.
 
 ## Testing without Apache
 

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import _cache as cache
 import _common as common
+import _i18n as i18n
 from _measurements import MEASUREMENT_LABELS, sort_key
 
 
@@ -36,15 +37,16 @@ def format_time(iso_time, tz_name):
     try:
         dt = datetime.datetime.fromisoformat(iso_time.replace("Z", "+00:00"))
     except (TypeError, ValueError, AttributeError):
-        return iso_time or "an unknown time"
+        return iso_time or i18n.t("an unknown time")
     try:
         local_dt = dt.astimezone(ZoneInfo(tz_name))
     except Exception:  # unknown tz name; fall back to UTC rather than failing the page
         local_dt = dt.astimezone(datetime.timezone.utc)
     # %-d (no-pad day) is a glibc/BSD strftime extension the Windows CRT
     # rejects outright with "Invalid format string"; interpolating the day
-    # ourselves keeps the output byte-identical on every platform.
-    return local_dt.strftime(f"%b {local_dt.day}, %Y %H:%M:%S %Z")
+    # ourselves keeps the output byte-identical on every platform. The month
+    # name comes from _i18n, in the visitor's language.
+    return f"{i18n.full_date(local_dt)} {local_dt.strftime('%H:%M:%S %Z')}"
 
 
 def parse_iso_to_epoch_ms(iso_time):
@@ -444,17 +446,18 @@ def fetch_current_readings(config, device_eui, units):
     """
     status, body = common.fetch_sensecap_cached("view_latest_telemetry_data", {"device_eui": device_eui}, config)
     if status != 200:
-        return [], f"SenseCAP returned HTTP {status}", status
+        return [], i18n.tf("SenseCAP returned HTTP {0}", status), status
 
     payload = json.loads(body)
     if str(payload.get("code")) != "0":
-        return [], payload.get("msg") or "SenseCAP returned an error", 200
+        return [], payload.get("msg") or i18n.t("SenseCAP returned an error"), 200
 
     readings = []
     for channel in payload.get("data", []):
         for point in channel.get("points", []):
             measurement_id = str(point.get("measurement_id"))
-            label, unit = MEASUREMENT_LABELS.get(measurement_id, (f"Measurement {measurement_id}", ""))
+            label, unit = MEASUREMENT_LABELS.get(measurement_id, ("Measurement {0}", ""))
+            label = i18n.tf(label, measurement_id)
             value = point.get("measurement_value")
             readings.append(
                 {
@@ -575,18 +578,19 @@ def fetch_history(config, device_eui, measurement_id, range_key, units, lead_in_
     }
     status, body = common.fetch_sensecap("list_telemetry_data", query, config)
     if status != 200:
-        raise common.ApiError(status, f"SenseCAP returned HTTP {status}")
+        raise common.ApiError(status, i18n.tf("SenseCAP returned HTTP {0}", status))
 
     payload = json.loads(body)
     if str(payload.get("code")) != "0":
-        raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+        raise common.ApiError(502, payload.get("msg") or i18n.t("SenseCAP returned an error"))
 
     # Shape: data.list = [ [[channel_index, measurement_id], ...], [[[value, iso_time], ...], ...] ]
     # — one values-array per metadata entry, aligned by index.
     raw_list = payload.get("data", {}).get("list") or [[], []]
     series_lists = raw_list[1] if len(raw_list) > 1 else []
 
-    label, fallback_unit = MEASUREMENT_LABELS.get(measurement_id, (f"Measurement {measurement_id}", ""))
+    label, fallback_unit = MEASUREMENT_LABELS.get(measurement_id, ("Measurement {0}", ""))
+    label = i18n.tf(label, measurement_id)
     # The display unit is fixed for the whole response (it depends only on
     # measurement_id/units, not any individual point's value) — computed
     # once via a dummy conversion rather than inside the loop below, so an
@@ -989,7 +993,7 @@ def format_trend(measurement_id, trend, unit, units):
     if float(number) == 0:
         number = f"{0:.{decimals}f}"
     number = number.replace("-", "\u2212")
-    return f"{number} {to_unit} in 3h" if to_unit else f"{number} in 3h"
+    return i18n.tf("{0} in 3h", f"{number} {to_unit}" if to_unit else number)
 
 
 def _heat_index_f(t, rh):
@@ -1111,10 +1115,10 @@ def fetch_daily_summary(config, device_eui):
         config,
     )
     if status != 200:
-        raise common.ApiError(status, f"SenseCAP returned HTTP {status}")
+        raise common.ApiError(status, i18n.tf("SenseCAP returned HTTP {0}", status))
     payload = json.loads(body)
     if str(payload.get("code")) != "0":
-        raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+        raise common.ApiError(502, payload.get("msg") or i18n.t("SenseCAP returned an error"))
     extremes = extremes_from_list_payload(payload)
     summary = {"extremes": extremes, "trends": trends_from_list_payload(payload)}
     # The same 24 hours also feed the Wind Rose card and today's line in the

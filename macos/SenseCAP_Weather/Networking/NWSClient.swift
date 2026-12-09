@@ -15,13 +15,13 @@ enum NWSError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .http(let code):
-            return "National Weather Service returned HTTP \(code)."
+            return String(localized: "National Weather Service returned HTTP \(code).")
         case .network(let error):
-            return "Could not reach the National Weather Service: \(error.localizedDescription)"
+            return String(localized: "Could not reach the National Weather Service: \(error.localizedDescription)")
         case .malformedResponse:
-            return "National Weather Service returned an unexpected response shape."
+            return String(localized: "National Weather Service returned an unexpected response shape.")
         case .noForecastForLocation:
-            return "National Weather Service did not return forecast URLs for this location."
+            return String(localized: "National Weather Service did not return forecast URLs for this location.")
         }
     }
 }

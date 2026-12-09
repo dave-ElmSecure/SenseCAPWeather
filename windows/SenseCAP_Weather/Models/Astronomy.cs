@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
@@ -30,8 +32,8 @@ public static class Astronomy
     /// <summary>The eight moon-phase names, each a 45° slice of elongation centred on 0°, 45°, 90°, ….</summary>
     public static readonly string[] PhaseNames =
     [
-        "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
-        "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent",
+        Loc.T("New Moon"), Loc.T("Waxing Crescent"), Loc.T("First Quarter"), Loc.T("Waxing Gibbous"),
+        Loc.T("Full Moon"), Loc.T("Waning Gibbous"), Loc.T("Last Quarter"), Loc.T("Waning Crescent"),
     ];
 
     /// <summary>One body's first rise and set within a day; both null with a flag saying which way it's stuck when neither happens.</summary>

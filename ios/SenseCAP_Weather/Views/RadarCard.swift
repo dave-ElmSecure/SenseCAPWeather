@@ -37,7 +37,7 @@ struct RadarCard: View {
                 Text("Radar unavailable right now.").font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack {
-                    Button(playing ? "Pause" : "Play") { playing.toggle() }
+                    Button(playing ? String(localized: "Pause") : String(localized: "Play")) { playing.toggle() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     Spacer()
@@ -343,7 +343,7 @@ struct RadarMapView: UIViewRepresentable {
         map.pointOfInterestFilter = .excludingAll
         let pin = MKPointAnnotation()
         pin.coordinate = centre
-        pin.title = "Station"
+        pin.title = String(localized: "Station", comment: "Map pin marking the weather station")
         map.addAnnotation(pin)
         context.coordinator.attach(to: map)
         return map

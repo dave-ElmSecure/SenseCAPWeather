@@ -9,6 +9,8 @@
 #include "format/astronomy.h"
 #include "format/derived.h"
 #include "format/unit_preferences.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // Wind rose canvas size, pixels (square). Fixed.
 #define ROSE_SIZE 170
@@ -32,8 +34,8 @@ static lv_obj_t *create_card(lv_obj_t *parent, const char *title)
     lv_obj_set_flex_grow(card, 1);
     lv_obj_set_height(card, lv_pct(100));
     lv_obj_t *label = lv_label_create(card);
-    lv_label_set_text(label, title);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_24, 0);
+    lv_label_set_text(label, tr(title));
+    lv_obj_set_style_text_font(label, &sensecap_latin_24, 0);
     return card;
 }
 
@@ -46,7 +48,7 @@ static void add_row(lv_obj_t *card, const char *label, const char *value)
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t *l = lv_label_create(row);
-    lv_label_set_text(l, label);
+    lv_label_set_text(l, tr(label));
     lv_obj_set_style_text_opa(l, LV_OPA_70, 0);
     lv_obj_t *v = lv_label_create(row);
     lv_label_set_text(v, value);
@@ -56,7 +58,7 @@ static void add_row(lv_obj_t *card, const char *label, const char *value)
 static void add_note(lv_obj_t *card, const char *text)
 {
     lv_obj_t *l = lv_label_create(card);
-    lv_label_set_text(l, text);
+    lv_label_set_text(l, tr(text));
     lv_obj_set_width(l, lv_pct(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_opa(l, LV_OPA_50, 0);
@@ -160,7 +162,7 @@ static void add_sun_moon(lv_obj_t *page, const station_cards_data_t *d)
     lv_obj_t *card = create_card(page, "Sun & Moon");
     char a[16], b[16], text[40];
     if (s.sun.up_all_day || s.sun.down_all_day) {
-        add_row(card, "Sun", s.sun.up_all_day ? "Up all day" : "Down all day");
+        add_row(card, "Sun", tr(s.sun.up_all_day ? "Up all day" : "Down all day"));
     } else {
         strcpy(a, "-");
         strcpy(b, "-");
@@ -170,11 +172,11 @@ static void add_sun_moon(lv_obj_t *page, const station_cards_data_t *d)
         add_row(card, "Sunset", b);
     }
     if (s.has_day_length) {
-        snprintf(text, sizeof(text), "%ldh %02ldm", s.day_length_s / 3600, (s.day_length_s % 3600) / 60);
+        snprintf(text, sizeof(text), tr("%ldh %02ldm"), s.day_length_s / 3600, (s.day_length_s % 3600) / 60);
         add_row(card, "Day length", text);
     }
     if (s.moon.up_all_day || s.moon.down_all_day) {
-        add_row(card, "Moon", s.moon.up_all_day ? "Up all day" : "Down all day");
+        add_row(card, "Moon", tr(s.moon.up_all_day ? "Up all day" : "Down all day"));
     } else {
         strcpy(a, "-");
         strcpy(b, "-");
@@ -192,7 +194,9 @@ static void add_sun_moon(lv_obj_t *page, const station_cards_data_t *d)
     lv_obj_set_style_pad_ver(phase_row, 4, 0);
     draw_moon(phase_row, &s.phase);
     lv_obj_t *name = lv_label_create(phase_row);
-    lv_label_set_text_fmt(name, "%s\n%d%% lit", s.phase.name, (int)lround(s.phase.illumination * 100));
+    char lit_format[48]; // the phase name, then the translated "%d%% lit"
+    snprintf(lit_format, sizeof(lit_format), "%%s\n%s", tr("%d%% lit"));
+    lv_label_set_text_fmt(name, lit_format, tr(s.phase.name), (int)lround(s.phase.illumination * 100));
     day_records_format_day(day_records_day_number(s.next_full, d->utc_offset_s), 0, a, sizeof(a));
     day_records_format_day(day_records_day_number(s.next_new, d->utc_offset_s), 0, b, sizeof(b));
     // day_records_format_day() appends the year when it differs from
@@ -226,7 +230,7 @@ static bool add_derived(lv_obj_t *page, const station_cards_data_t *d)
             struct tm tm;
             gmtime_r(&local, &tm);
             double et0 = derived_hargreaves_et0(d->temp_min_c, d->temp_max_c, d->latitude, tm.tm_yday + 1);
-            snprintf(text, sizeof(text), "%.1f mm/day", et0);
+            snprintf(text, sizeof(text), tr("%.1f mm/day"), et0);
             add_row(card, "ET0", text);
         }
     }
@@ -250,29 +254,29 @@ static bool add_records(lv_obj_t *page, const station_cards_data_t *d)
     if (r->high.valid) {
         format_temp(r->high.value, value, sizeof(value));
         day_records_format_day(r->high.day, today, day, sizeof(day));
-        snprintf(label, sizeof(label), "High (%s)", day);
+        snprintf(label, sizeof(label), tr("High (%s)"), day);
         add_row(card, label, value);
     }
     if (r->low.valid) {
         format_temp(r->low.value, value, sizeof(value));
         day_records_format_day(r->low.day, today, day, sizeof(day));
-        snprintf(label, sizeof(label), "Low (%s)", day);
+        snprintf(label, sizeof(label), tr("Low (%s)"), day);
         add_row(card, label, value);
     }
     if (r->gust.valid) {
         format_speed(r->gust.value, value, sizeof(value));
         day_records_format_day(r->gust.day, today, day, sizeof(day));
-        snprintf(label, sizeof(label), "Gust (%s)", day);
+        snprintf(label, sizeof(label), tr("Gust (%s)"), day);
         add_row(card, label, value);
     }
     if (r->wettest.valid) {
         snprintf(value, sizeof(value), "%.1f mm", r->wettest.value);
         day_records_format_day(r->wettest.day, today, day, sizeof(day));
-        snprintf(label, sizeof(label), "Wettest (%s)", day);
+        snprintf(label, sizeof(label), tr("Wettest (%s)"), day);
         add_row(card, label, value);
     }
     day_records_format_day(r->since_day, today, day, sizeof(day));
-    snprintf(label, sizeof(label), "%d day%s since %s.", r->day_count, r->day_count == 1 ? "" : "s", day);
+    snprintf(label, sizeof(label), tr(r->day_count == 1 ? "%d day since %s." : "%d days since %s."), r->day_count, day);
     add_note(card, label);
     return true;
 }
@@ -324,7 +328,7 @@ static bool add_wind_rose(lv_obj_t *page, const station_cards_data_t *d)
         }
     }
     char text[40];
-    snprintf(text, sizeof(text), "From %s", WIND_ROSE_SECTOR_NAMES[prevailing]);
+    snprintf(text, sizeof(text), tr("From %s"), tr(WIND_ROSE_SECTOR_NAMES[prevailing]));
     add_row(card, "Prevailing", text);
     snprintf(text, sizeof(text), "%d%%", rose->total > 0 ? (int)lround(100.0 * rose->calm / rose->total) : 0);
     add_row(card, "Calm", text);

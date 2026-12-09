@@ -84,12 +84,13 @@ enum HistoryRange: String, CaseIterable, Identifiable, Hashable {
     /// Stable identity for `ForEach`/`Picker` use — just the raw string value.
     var id: String { rawValue }
 
-    /// Human-readable label shown on the range-selector control.
+    /// Human-readable label shown on the range-selector control, in the
+    /// user's language.
     var label: String {
         switch self {
-        case .day: return "24 Hours"
-        case .week: return "1 Week"
-        case .month: return "1 Month"
+        case .day: return String(localized: "24 Hours", comment: "History range picker option")
+        case .week: return String(localized: "1 Week", comment: "History range picker option")
+        case .month: return String(localized: "1 Month", comment: "History range picker option")
         }
     }
 

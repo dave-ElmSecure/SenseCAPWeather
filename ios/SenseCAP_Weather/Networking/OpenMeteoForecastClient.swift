@@ -12,11 +12,11 @@ enum OpenMeteoForecastError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .http(let code):
-            return "Open-Meteo returned HTTP \(code)."
+            return String(localized: "Open-Meteo returned HTTP \(code).")
         case .network(let error):
-            return "Could not reach Open-Meteo: \(error.localizedDescription)"
+            return String(localized: "Could not reach Open-Meteo: \(error.localizedDescription)")
         case .malformedResponse:
-            return "Open-Meteo returned an unexpected response shape."
+            return String(localized: "Open-Meteo returned an unexpected response shape.")
         }
     }
 }
@@ -194,25 +194,26 @@ actor OpenMeteoForecastClient {
     /// card's caption line shows on the NWS-backed path.
     ///
     /// - Parameter code: The WMO weather interpretation code reported by Open-Meteo.
-    /// - Returns: A short human-readable condition summary.
+    /// - Returns: A short human-readable condition summary, in the user's
+    ///   language (the icon comes from the code itself, not this text).
     private static func shortForecast(forWMOCode code: Int) -> String {
         switch code {
-        case 0: return "Clear"
-        case 1: return "Mainly Clear"
-        case 2: return "Partly Cloudy"
-        case 3: return "Overcast"
-        case 45, 48: return "Fog"
-        case 51, 53, 55: return "Drizzle"
-        case 56, 57: return "Freezing Drizzle"
-        case 61, 63, 65: return "Rain"
-        case 66, 67: return "Freezing Rain"
-        case 71, 73, 75: return "Snow"
-        case 77: return "Snow Grains"
-        case 80, 81, 82: return "Rain Showers"
-        case 85, 86: return "Snow Showers"
-        case 95: return "Thunderstorm"
-        case 96, 99: return "Thunderstorm, Hail"
-        default: return "Mixed"
+        case 0: return String(localized: "Clear", comment: "Forecast condition")
+        case 1: return String(localized: "Mainly Clear", comment: "Forecast condition")
+        case 2: return String(localized: "Partly Cloudy", comment: "Forecast condition")
+        case 3: return String(localized: "Overcast", comment: "Forecast condition")
+        case 45, 48: return String(localized: "Fog", comment: "Forecast condition")
+        case 51, 53, 55: return String(localized: "Drizzle", comment: "Forecast condition")
+        case 56, 57: return String(localized: "Freezing Drizzle", comment: "Forecast condition")
+        case 61, 63, 65: return String(localized: "Rain", comment: "Forecast condition")
+        case 66, 67: return String(localized: "Freezing Rain", comment: "Forecast condition")
+        case 71, 73, 75: return String(localized: "Snow", comment: "Forecast condition")
+        case 77: return String(localized: "Snow Grains", comment: "Forecast condition")
+        case 80, 81, 82: return String(localized: "Rain Showers", comment: "Forecast condition")
+        case 85, 86: return String(localized: "Snow Showers", comment: "Forecast condition")
+        case 95: return String(localized: "Thunderstorm", comment: "Forecast condition")
+        case 96, 99: return String(localized: "Thunderstorm, Hail", comment: "Forecast condition")
+        default: return String(localized: "Mixed", comment: "Forecast condition")
         }
     }
 

@@ -7,6 +7,7 @@
 #include "wifi_provisioning/manager.h"
 #include "wifi_provisioning/scheme_ble.h"
 #include "../storage/credentials_store.h"
+#include "storage/language_store.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -100,6 +101,16 @@ static esp_err_t custom_prov_data_handler(uint32_t session_id, const uint8_t *in
                 if (credentials_store_save(&creds) == ESP_OK) {
                     ESP_LOGI(TAG, "SenseCAP credentials received over BLE for device_eui=%s", creds.device_eui);
                     response = "SUCCESS";
+                    // Optional: the phone app's language (e.g. "fr", "pt-BR"), which
+                    // the Indicator adopts since it has no language setting of its
+                    // own. Older app builds don't send it; the device then keeps
+                    // whatever language it already had (English by default).
+                    const cJSON *language = cJSON_GetObjectItemCaseSensitive(root, "language");
+                    if (cJSON_IsString(language)) {
+                        i18n_lang_t lang = i18n_lang_from_tag(language->valuestring);
+                        language_store_save(lang);
+                        i18n_set_language(lang);
+                    }
                 } else {
                     ESP_LOGE(TAG, "failed to save SenseCAP credentials received over BLE");
                 }

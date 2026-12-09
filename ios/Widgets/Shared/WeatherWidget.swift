@@ -75,7 +75,7 @@ struct WeatherProvider: TimelineProvider {
     static func loadEntry() async -> WeatherEntry {
         guard let config = WidgetConfigStore.load() else {
             return WeatherEntry(date: Date(), values: [:], readingTime: nil, units: .default, sun: nil,
-                                problem: "Open SenseCAP Weather to set up")
+                                problem: String(localized: "Open SenseCAP Weather to set up"))
         }
         let sun = config.latitude.flatMap { lat in
             config.longitude.map { Astronomy.summary(latitude: lat, longitude: $0) }
@@ -87,7 +87,7 @@ struct WeatherProvider: TimelineProvider {
                                 units: config.unitPreferences, sun: sun, problem: nil)
         } catch {
             return WeatherEntry(date: Date(), values: [:], readingTime: nil, units: config.unitPreferences, sun: sun,
-                                problem: "Can't reach SenseCAP")
+                                problem: String(localized: "Can't reach SenseCAP"))
         }
     }
 }
@@ -115,7 +115,7 @@ extension WeatherEntry {
     var wind: String {
         guard let speed = values["4105"] else { return "\u{2014}" }
         let converted = units.speed.convert(metersPerSecond: speed)
-        let direction = values["4104"].map { Self.compassPoints[Int((($0.truncatingRemainder(dividingBy: 360)) + 11.25) / 22.5) % 16] + " " } ?? ""
+        let direction = values["4104"].map { MeasurementInfo.localizedCompassPoint(Self.compassPoints[Int((($0.truncatingRemainder(dividingBy: 360)) + 11.25) / 22.5) % 16]) + " " } ?? ""
         return "\(direction)\(String(format: "%.0f", converted)) \(units.speed.symbol)"
     }
 
@@ -195,7 +195,7 @@ struct WeatherWidgetView: View {
     }
 
     /// One labelled line of the medium widget.
-    private func row(_ icon: String, _ label: String, _ value: String) -> some View {
+    private func row(_ icon: String, _ label: LocalizedStringKey, _ value: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).foregroundStyle(.tint).frame(width: 14)
             Text(label).foregroundStyle(.secondary)

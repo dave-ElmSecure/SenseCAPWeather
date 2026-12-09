@@ -30,14 +30,15 @@ enum NWSAlertSeverity: Int, Sendable, Comparable, CaseIterable {
         }
     }
 
-    /// NWS's own word for this severity, for display ("Severe").
+    /// NWS's own word for this severity, for display ("Severe"),
+    /// translated into the user's language.
     var label: String {
         switch self {
-        case .extreme: return "Extreme"
-        case .severe: return "Severe"
-        case .moderate: return "Moderate"
-        case .minor: return "Minor"
-        case .unknown: return "Unknown"
+        case .extreme: return String(localized: "Extreme", comment: "NWS alert severity")
+        case .severe: return String(localized: "Severe", comment: "NWS alert severity")
+        case .moderate: return String(localized: "Moderate", comment: "NWS alert severity")
+        case .minor: return String(localized: "Minor", comment: "NWS alert severity")
+        case .unknown: return String(localized: "Unknown", comment: "NWS alert severity")
         }
     }
 

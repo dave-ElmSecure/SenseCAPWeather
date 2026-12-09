@@ -4,6 +4,7 @@
 #include "lvgl.h"
 #include "esp_wifi.h"
 #include "../storage/credentials_store.h"
+#include "format/i18n.h"
 
 // One step in the entry wizard, in the fixed order they're presented —
 // also used as an index into kStepTitles/kStepIsPassword and by
@@ -167,7 +168,7 @@ static void next_btn_cb(lv_event_t *e)
     // API call rather than leaving Wi-Fi itself unable to even attempt a
     // connection).
     if (s_current_step == STEP_WIFI_SSID && s_wifi_ssid[0] == '\0') {
-        lv_textarea_set_placeholder_text(s_textarea, "SSID cannot be empty");
+        lv_textarea_set_placeholder_text(s_textarea, tr("SSID cannot be empty"));
         return;
     }
 
@@ -224,14 +225,18 @@ static void render_step(void)
 
     lv_obj_t *back_btn = lv_btn_create(header);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
+    lv_label_set_text_fmt(lv_label_create(back_btn), LV_SYMBOL_LEFT " %s", tr("Back"));
 
     lv_obj_t *title_label = lv_label_create(header);
-    lv_label_set_text(title_label, kStepTitles[s_current_step]);
+    lv_label_set_text(title_label, tr(kStepTitles[s_current_step]));
 
     lv_obj_t *next_btn = lv_btn_create(header);
     lv_obj_add_event_cb(next_btn, next_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(next_btn), s_current_step == STEP_API_KEY ? "Submit" : "Next " LV_SYMBOL_RIGHT);
+    if (s_current_step == STEP_API_KEY) {
+        lv_label_set_text(lv_label_create(next_btn), tr("Submit"));
+    } else {
+        lv_label_set_text_fmt(lv_label_create(next_btn), "%s " LV_SYMBOL_RIGHT, tr("Next"));
+    }
 
     size_t buf_size = 0;
     char *buf = step_buffer(s_current_step, &buf_size);
@@ -241,7 +246,7 @@ static void render_step(void)
     lv_obj_align(s_textarea, LV_ALIGN_TOP_MID, 0, 60);
     lv_textarea_set_one_line(s_textarea, true);
     lv_textarea_set_password_mode(s_textarea, kStepIsPassword[s_current_step]);
-    lv_textarea_set_placeholder_text(s_textarea, kStepTitles[s_current_step]);
+    lv_textarea_set_placeholder_text(s_textarea, tr(kStepTitles[s_current_step]));
     if (buf != NULL) {
         lv_textarea_set_text(s_textarea, buf);
     }

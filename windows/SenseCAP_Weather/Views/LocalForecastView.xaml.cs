@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -18,6 +19,7 @@ public partial class LocalForecastView : UserControl
     public LocalForecastView()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         Loaded += async (_, _) => await LoadAsync();
         Unloaded += (_, _) => _loadCts?.Cancel();
     }
@@ -67,7 +69,7 @@ public partial class LocalForecastView : UserControl
         }
         catch (Exception ex)
         {
-            ErrorText.Text = $"Forecast unavailable: {ex.Message}";
+            ErrorText.Text = Loc.F("Forecast unavailable: {0}", ex.Message);
             ErrorText.Visibility = Visibility.Visible;
         }
         finally
@@ -96,7 +98,7 @@ public partial class LocalForecastView : UserControl
         var hours = _hourly.Where(h => h.Time.ToLocalTime().Date == day.Date.ToLocalTime().Date).ToList();
         if (hours.Count == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "No hourly forecast is available for this day.", "No Forecast Available", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this), Loc.T("No hourly forecast is available for this day."), Loc.T("No Forecast Available"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var window = new DayHourlyForecastWindow(day, hours, _aqiForecast) { Owner = Window.GetWindow(this) };

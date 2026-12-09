@@ -26,7 +26,7 @@ struct AddIndicatorView: View {
             List {
                 if client.discovered.isEmpty {
                     ContentUnavailableView(
-                        client.isScanning ? "Looking for Indicators…" : "No Indicators Found",
+                        client.isScanning ? String(localized: "Looking for Indicators…") : String(localized: "No Indicators Found"),
                         systemImage: "antenna.radiowaves.left.and.right",
                         description: Text("Make sure your SenseCAP Indicator is powered on and showing \"Set Up SenseCAP Indicator\" on its screen.")
                     )

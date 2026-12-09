@@ -9,6 +9,8 @@
 #include "../format/trend.h"
 #include "../net/history_cache.h"
 #include "../sensor/onboard_sensor_history.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // Per-tile state stashed in the container's user_data, freed on
 // LV_EVENT_DELETE — dashboard_tileview.c reads measurement_id back out of
@@ -121,7 +123,7 @@ static void style_title_label(lv_obj_t *label)
     lv_obj_set_width(label, lv_pct(100));
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label, &sensecap_latin_14, 0);
 }
 
 // Number of decimal places the rain tiles always show — see
@@ -180,7 +182,7 @@ static void create_extremes_label(lv_obj_t *card, tile_data_t *data)
     lv_obj_set_width(data->label_extremes, lv_pct(100));
     lv_label_set_long_mode(data->label_extremes, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(data->label_extremes, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(data->label_extremes, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(data->label_extremes, &sensecap_latin_14, 0);
     lv_obj_set_style_text_opa(data->label_extremes, LV_OPA_70, 0);
     lv_label_set_text(data->label_extremes, "");
 }
@@ -278,7 +280,7 @@ void tile_refresh_extremes(lv_obj_t *tile)
         unit_preferences_apply("4097", data->feels_like_c, "\xC2\xB0" "C", &display_value, &display_unit);
         char value_text[24];
         format_value_into(value_text, sizeof(value_text), display_value, display_unit, -1);
-        snprintf(line, sizeof(line), "Feels like %s", value_text);
+        snprintf(line, sizeof(line), tr("Feels like %s"), value_text);
         append_detail_line(text, sizeof(text), line);
     }
 
@@ -308,11 +310,11 @@ lv_obj_t *tile_create(lv_obj_t *parent, const sensecap_reading_t *reading)
 
     const char *symbol = measurement_lv_symbol(reading->measurement_id);
     data->label_title = lv_label_create(card);
-    lv_label_set_text_fmt(data->label_title, "%s  %s", symbol, reading->label);
+    lv_label_set_text_fmt(data->label_title, "%s  %s", symbol, tr(reading->label));
     style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
-    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(data->label_value, &sensecap_latin_24, 0);
     create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);
@@ -358,11 +360,11 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
     strncpy(data->measurement_id, AIR_QUALITY_ID, sizeof(data->measurement_id) - 1);
 
     data->label_title = lv_label_create(card);
-    lv_label_set_text(data->label_title, TILE_AIR_QUALITY_TITLE);
+    lv_label_set_text(data->label_title, tile_air_quality_title());
     style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
-    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(data->label_value, &sensecap_latin_24, 0);
     create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);
@@ -376,20 +378,38 @@ lv_obj_t *tile_create_air_quality(lv_obj_t *parent, const air_quality_reading_t 
 void tile_update_air_quality(lv_obj_t *tile, const air_quality_reading_t *reading)
 {
     tile_data_t *data = (tile_data_t *)lv_obj_get_user_data(tile);
-    lv_label_set_text_fmt(data->label_value, "AQI %d", reading->aqi);
+    lv_label_set_text_fmt(data->label_value, tr("AQI %d"), reading->aqi);
     tile_refresh_extremes(tile);
 }
 
 // See tile.h for this function's full argument/return-value contract.
 const char *tile_onboard_sensor_title(onboard_sensor_kind_t kind)
 {
+    // One title buffer per kind, so a caller holding one kind's title
+    // isn't overwritten by a call for another. 64 bytes fits the symbol
+    // plus the longest translated label ("Température intérieure").
+    static char titles[4][64];
+    const char *symbol;
+    const char *label;
+    int slot;
     switch (kind) {
-    case ONBOARD_SENSOR_CO2: return LV_SYMBOL_WARNING "  Indoor CO2";
-    case ONBOARD_SENSOR_TVOC: return LV_SYMBOL_WARNING "  Indoor TVOC";
-    case ONBOARD_SENSOR_TEMPERATURE: return LV_SYMBOL_CHARGE "  Indoor Temperature"; // no built-in thermometer glyph, see measurement.c's identical choice
+    case ONBOARD_SENSOR_CO2: symbol = LV_SYMBOL_WARNING; label = "Indoor CO2"; slot = 0; break;
+    case ONBOARD_SENSOR_TVOC: symbol = LV_SYMBOL_WARNING; label = "Indoor TVOC"; slot = 1; break;
+    case ONBOARD_SENSOR_TEMPERATURE: // no built-in thermometer glyph, see measurement.c's identical choice
+        symbol = LV_SYMBOL_CHARGE; label = "Indoor Temperature"; slot = 2; break;
     case ONBOARD_SENSOR_HUMIDITY:
-    default: return LV_SYMBOL_TINT "  Indoor Humidity";
+    default: symbol = LV_SYMBOL_TINT; label = "Indoor Humidity"; slot = 3; break;
     }
+    snprintf(titles[slot], sizeof(titles[slot]), "%s  %s", symbol, tr(label));
+    return titles[slot];
+}
+
+// See tile.h for this function's full argument/return-value contract.
+const char *tile_air_quality_title(void)
+{
+    static char title[64]; // the symbol plus the translated "Air Quality"
+    snprintf(title, sizeof(title), LV_SYMBOL_WARNING "  %s", tr("Air Quality"));
+    return title;
 }
 
 // Formats one onboard-sensor reading into `data->label_value`'s text —
@@ -461,7 +481,7 @@ lv_obj_t *tile_create_onboard_sensor(lv_obj_t *parent, onboard_sensor_kind_t kin
     style_title_label(data->label_title);
 
     data->label_value = lv_label_create(card);
-    lv_obj_set_style_text_font(data->label_value, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(data->label_value, &sensecap_latin_24, 0);
     create_extremes_label(card, data);
 
     lv_obj_set_user_data(card, data);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Formatting;
 
@@ -46,8 +47,8 @@ public static class UnitExtensions
     /// <summary>Label shown in the unit picker.</summary>
     public static string Label(this TemperatureUnit unit) => unit switch
     {
-        TemperatureUnit.Celsius => "Celsius (°C)",
-        TemperatureUnit.Fahrenheit => "Fahrenheit (°F)",
+        TemperatureUnit.Celsius => Loc.T("Celsius (°C)"),
+        TemperatureUnit.Fahrenheit => Loc.T("Fahrenheit (°F)"),
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
     };
 
@@ -73,9 +74,9 @@ public static class UnitExtensions
     /// <summary>Label shown in the unit picker.</summary>
     public static string Label(this PressureUnit unit) => unit switch
     {
-        PressureUnit.InHg => "Inches of Mercury (inHg)",
-        PressureUnit.MmHg => "Millimeters of Mercury (mmHg)",
-        PressureUnit.HPa => "Hectopascals (hPa)",
+        PressureUnit.InHg => Loc.T("Inches of Mercury (inHg)"),
+        PressureUnit.MmHg => Loc.T("Millimeters of Mercury (mmHg)"),
+        PressureUnit.HPa => Loc.T("Hectopascals (hPa)"),
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
     };
 
@@ -103,11 +104,11 @@ public static class UnitExtensions
     /// <summary>Label shown in the unit picker.</summary>
     public static string Label(this SpeedUnit unit) => unit switch
     {
-        SpeedUnit.MetersPerSecond => "Meters/Second (m/s)",
-        SpeedUnit.Knots => "Knots (kn)",
-        SpeedUnit.Mph => "Miles/Hour (mph)",
-        SpeedUnit.Kph => "Kilometers/Hour (km/h)",
-        SpeedUnit.SmootsPerFortnight => "Smoots/Fortnight (s/f)",
+        SpeedUnit.MetersPerSecond => Loc.T("Meters/Second (m/s)"),
+        SpeedUnit.Knots => Loc.T("Knots (kn)"),
+        SpeedUnit.Mph => Loc.T("Miles/Hour (mph)"),
+        SpeedUnit.Kph => Loc.T("Kilometers/Hour (km/h)"),
+        SpeedUnit.SmootsPerFortnight => Loc.T("Smoots/Fortnight (s/f)"),
         _ => throw new ArgumentOutOfRangeException(nameof(unit)),
     };
 

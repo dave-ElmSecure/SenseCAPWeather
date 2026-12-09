@@ -34,11 +34,11 @@ enum TemperatureUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
 
     var id: String { rawValue }
 
-    /// Label shown in the unit picker.
+    /// Label shown in the unit picker, in the user's language.
     var label: String {
         switch self {
-        case .celsius: return "Celsius (°C)"
-        case .fahrenheit: return "Fahrenheit (°F)"
+        case .celsius: return String(localized: "Celsius (°C)", comment: "Unit picker option")
+        case .fahrenheit: return String(localized: "Fahrenheit (°F)", comment: "Unit picker option")
         }
     }
 
@@ -73,9 +73,9 @@ enum PressureUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
     /// Label shown in the unit picker.
     var label: String {
         switch self {
-        case .inHg: return "Inches of Mercury (inHg)"
-        case .mmHg: return "Millimeters of Mercury (mmHg)"
-        case .hPa: return "Hectopascals (hPa)"
+        case .inHg: return String(localized: "Inches of Mercury (inHg)", comment: "Unit picker option")
+        case .mmHg: return String(localized: "Millimeters of Mercury (mmHg)", comment: "Unit picker option")
+        case .hPa: return String(localized: "Hectopascals (hPa)", comment: "Unit picker option")
         }
     }
 
@@ -117,11 +117,11 @@ enum SpeedUnit: String, CaseIterable, Identifiable, Codable, LabeledUnit {
     /// Label shown in the unit picker.
     var label: String {
         switch self {
-        case .metersPerSecond: return "Meters/Second (m/s)"
-        case .knots: return "Knots (kn)"
-        case .mph: return "Miles/Hour (mph)"
-        case .kph: return "Kilometers/Hour (km/h)"
-        case .smootsPerFortnight: return "Smoots/Fortnight (s/f)"
+        case .metersPerSecond: return String(localized: "Meters/Second (m/s)", comment: "Unit picker option")
+        case .knots: return String(localized: "Knots (kn)", comment: "Unit picker option")
+        case .mph: return String(localized: "Miles/Hour (mph)", comment: "Unit picker option")
+        case .kph: return String(localized: "Kilometers/Hour (km/h)", comment: "Unit picker option")
+        case .smootsPerFortnight: return String(localized: "Smoots/Fortnight (s/f)", comment: "Unit picker option")
         }
     }
 

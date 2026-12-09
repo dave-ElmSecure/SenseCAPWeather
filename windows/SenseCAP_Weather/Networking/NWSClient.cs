@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Networking;
 
@@ -33,16 +34,16 @@ public sealed class NWSException : Exception
     }
 
     public static NWSException Http(int statusCode) =>
-        new(NWSErrorKind.Http, $"National Weather Service returned HTTP {statusCode}.", statusCode);
+        new(NWSErrorKind.Http, Loc.F("National Weather Service returned HTTP {0}.", statusCode), statusCode);
 
     public static NWSException Network(Exception inner) =>
-        new(NWSErrorKind.Network, $"Could not reach the National Weather Service: {inner.Message}", inner: inner);
+        new(NWSErrorKind.Network, Loc.F("Could not reach the National Weather Service: {0}", inner.Message), inner: inner);
 
     public static NWSException MalformedResponse() =>
-        new(NWSErrorKind.MalformedResponse, "National Weather Service returned an unexpected response shape.");
+        new(NWSErrorKind.MalformedResponse, Loc.T("National Weather Service returned an unexpected response shape."));
 
     public static NWSException NoForecastForLocation() =>
-        new(NWSErrorKind.NoForecastForLocation, "National Weather Service did not return forecast URLs for this location.");
+        new(NWSErrorKind.NoForecastForLocation, Loc.T("National Weather Service did not return forecast URLs for this location."));
 }
 
 /// <summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SenseCAP_Weather.Models;
 
@@ -19,6 +20,13 @@ namespace SenseCAP_WeatherTests;
 /// <see cref="CredentialManagerStore"/>, since both capture their storage
 /// location in a static initializer — which is exactly what
 /// <c>[AssemblyInitialize]</c> guarantees.
+///
+/// It also pins the UI language to English: the app translates its labels
+/// into the Windows display language (see Support/Loc.cs), and the tests
+/// assert the English text, so they would fail on, say, a French Windows
+/// install without this. The translated labels are cached in static
+/// initializers too (e.g. MeasurementInfo's table), which is why this has
+/// to happen before any test runs.
 /// </summary>
 [TestClass]
 public static class AssemblyStorageScope
@@ -28,5 +36,8 @@ public static class AssemblyStorageScope
     {
         _ = context;
         Environment.SetEnvironmentVariable(StorageScope.EnvironmentVariable, "tests");
+        var english = CultureInfo.GetCultureInfo("en-US");
+        CultureInfo.DefaultThreadCurrentUICulture = english;
+        CultureInfo.CurrentUICulture = english;
     }
 }

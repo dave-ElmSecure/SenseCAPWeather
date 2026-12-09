@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using SenseCAP_Weather.Formatting;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -25,18 +26,23 @@ public static class StationCards
     public const double CardWidth = 352;
 
     /// <summary>An empty card with a title; content goes in the returned panel.</summary>
+    /// <param name="title">The card's English title; it's shown translated (see <see cref="Loc.T"/>).</param>
     public static (Border Card, StackPanel Content) Card(string title)
     {
         var content = new StackPanel();
-        content.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        content.Children.Add(new TextBlock { Text = Loc.T(title), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
         var card = new Border { Child = content, Width = CardWidth, Margin = new Thickness(6) };
         card.SetResourceReference(FrameworkElement.StyleProperty, "CardBorder");
         return (card, content);
     }
 
     /// <summary>One label/value row.</summary>
+    /// <param name="panel">The card content to add the row to.</param>
+    /// <param name="label">The row's label: English text with a translation (shown translated), or text that's already translated (shown as is).</param>
+    /// <param name="value">The row's value, already formatted.</param>
     public static void Row(StackPanel panel, string label, string value)
     {
+        label = Loc.T(label);
         var grid = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -87,20 +93,20 @@ public static class StationCards
     public static Border SunMoon(Astronomy.DaySummary s)
     {
         var (card, panel) = Card("Sun & Moon");
-        Row(panel, "Sunrise", s.Sun.UpAllDay ? "Up all day" : s.Sun.DownAllDay ? "Down all day" : Time(s.Sun.Rise));
+        Row(panel, "Sunrise", s.Sun.UpAllDay ? Loc.T("Up all day") : s.Sun.DownAllDay ? Loc.T("Down all day") : Time(s.Sun.Rise));
         Row(panel, "Sunset", s.Sun.UpAllDay || s.Sun.DownAllDay ? "—" : Time(s.Sun.Set));
         if (s.DayLengthSeconds is { } len)
         {
             var span = TimeSpan.FromSeconds(len);
-            Row(panel, "Day length", $"{(int)span.TotalHours} h {span.Minutes} min");
+            Row(panel, "Day length", Loc.F("{0} h {1} min", (int)span.TotalHours, span.Minutes));
         }
-        Row(panel, "Moonrise", s.Moon.UpAllDay ? "Up all day" : s.Moon.DownAllDay ? "Down all day" : Time(s.Moon.Rise));
+        Row(panel, "Moonrise", s.Moon.UpAllDay ? Loc.T("Up all day") : s.Moon.DownAllDay ? Loc.T("Down all day") : Time(s.Moon.Rise));
         Row(panel, "Moonset", s.Moon.UpAllDay || s.Moon.DownAllDay ? "—" : Time(s.Moon.Set));
         var phase = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         phase.Children.Add(MoonDrawing(s.Phase, 34));
         var phaseText = new TextBlock
         {
-            Text = $"{s.Phase.Name}, {Math.Round(s.Phase.Illumination * 100)}% lit",
+            Text = Loc.F("{0}, {1}% lit", s.Phase.Name, Math.Round(s.Phase.Illumination * 100)),
             FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
         };
         phase.Children.Add(phaseText);
@@ -169,7 +175,7 @@ public static class StationCards
             if (latitude is { } lat)
             {
                 var et0 = DerivedValues.HargreavesET0(range.Min, range.Max, lat, now.ToLocalTime().DayOfYear);
-                Row(panel, "Evapotranspiration (ET₀)", $"{et0.ToString("0.0", CultureInfo.InvariantCulture)} mm/day");
+                Row(panel, "Evapotranspiration (ET₀)", Loc.F("{0} mm/day", et0.ToString("0.0", CultureInfo.InvariantCulture)));
             }
             any = true;
         }
@@ -182,7 +188,7 @@ public static class StationCards
         {
             return null;
         }
-        Note(panel, "Degree days use a 65 °F base; ET₀ is the Hargreaves estimate from the day's temperature range.");
+        Note(panel, Loc.T("Degree days use a 65 °F base; ET₀ is the Hargreaves estimate from the day's temperature range."));
         return card;
     }
 
@@ -194,13 +200,14 @@ public static class StationCards
             return null;
         }
         var (card, panel) = Card("Records");
-        if (records.High is { } high) Row(panel, $"Highest ({Day(high.Day)})", Temperature(high.Value, units));
-        if (records.Low is { } low) Row(panel, $"Lowest ({Day(low.Day)})", Temperature(low.Value, units));
-        if (records.Gust is { } gust) Row(panel, $"Strongest gust ({Day(gust.Day)})", Speed(gust.Value, units));
-        if (records.Wettest is { } wet) Row(panel, $"Wettest day ({Day(wet.Day)})", Rain(wet.Value));
+        if (records.High is { } high) Row(panel, Loc.F("Highest ({0})", Day(high.Day)), Temperature(high.Value, units));
+        if (records.Low is { } low) Row(panel, Loc.F("Lowest ({0})", Day(low.Day)), Temperature(low.Value, units));
+        if (records.Gust is { } gust) Row(panel, Loc.F("Strongest gust ({0})", Day(gust.Day)), Speed(gust.Value, units));
+        if (records.Wettest is { } wet) Row(panel, Loc.F("Wettest day ({0})", Day(wet.Day)), Rain(wet.Value));
         Note(panel, records.Since is { } since
-            ? $"Across {records.DayCount} day{(records.DayCount == 1 ? "" : "s")} since {Day(since)}, kept on this PC."
-            : "Kept on this PC.");
+            ? Loc.F(records.DayCount == 1 ? "Across {0} day since {1}, kept on this PC." : "Across {0} days since {1}, kept on this PC.",
+                    records.DayCount, Day(since))
+            : Loc.T("Kept on this PC."));
         return card;
     }
 
@@ -227,7 +234,7 @@ public static class StationCards
     {
         if (rose.Total == 0)
         {
-            Note(panel, $"No wind readings in the last {spanName}.");
+            Note(panel, Loc.F("No wind readings in the last {0}.", spanName));
             return;
         }
         const double size = 240;
@@ -261,7 +268,7 @@ public static class StationCards
         }
         foreach (var (label, angle) in new[] { ("N", 0.0), ("E", 90.0), ("S", 180.0), ("W", 270.0) })
         {
-            var t = new TextBlock { Text = label, FontSize = 11, Width = 16, TextAlignment = TextAlignment.Center };
+            var t = new TextBlock { Text = MeasurementInfo.LocalizedCompassPoint(label), FontSize = 11, Width = 16, TextAlignment = TextAlignment.Center };
             t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextSecondary");
             var a = angle * Math.PI / 180;
             Canvas.SetLeft(t, c + (radius + 9) * Math.Sin(a) - 8);
@@ -277,7 +284,9 @@ public static class StationCards
             legend.Children.Add(new TextBlock { Text = labels[i], FontSize = 11, Margin = new Thickness(0, 0, 10, 0) });
         }
         panel.Children.Add(legend);
-        Row(panel, "Prevailing", rose.PrevailingSector is { } prevailing ? $"From {WindRose.SectorNames[prevailing]}" : "Calm");
+        Row(panel, "Prevailing", rose.PrevailingSector is { } prevailing
+            ? Loc.F("From {0}", MeasurementInfo.LocalizedCompassPoint(WindRose.SectorNames[prevailing]))
+            : Loc.T("Calm"));
         Row(panel, "Calm", $"{Math.Round(100.0 * rose.Calm / rose.Total)}%");
     }
 
@@ -333,7 +342,7 @@ public sealed class WindRoseCard : Border
         Margin = new Thickness(6);
         SetResourceReference(StyleProperty, "CardBorder");
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = "Wind Rose", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = Loc.T("Wind Rose"), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
         var picker = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
         // A per-card group name, so this picker never unchecks another window's.
         var group = "WindRoseRange" + GetHashCode().ToString(CultureInfo.InvariantCulture);
@@ -356,9 +365,9 @@ public sealed class WindRoseCard : Border
     /// <summary>The window's name in "No wind readings in the last …".</summary>
     private static string SpanName(HistoryRange range) => range switch
     {
-        HistoryRange.Week => "7 days",
-        HistoryRange.Month => "30 days",
-        _ => "24 hours",
+        HistoryRange.Week => Loc.T("7 days"),
+        HistoryRange.Month => Loc.T("30 days"),
+        _ => Loc.T("24 hours"),
     };
 
     /// <summary>Takes the dashboard's latest 24-hour rose and units, and redraws.</summary>
@@ -389,7 +398,7 @@ public sealed class WindRoseCard : Border
         }
         if (_client() is not { } client)
         {
-            Draw(cached, range, "Couldn’t load that range: no SenseCAP credentials.");
+            Draw(cached, range, Loc.T("Couldn’t load that range: no SenseCAP credentials."));
             return;
         }
         Draw(cached, range, null);
@@ -407,7 +416,7 @@ public sealed class WindRoseCard : Border
         {
             if (mine == _request && cached == null)
             {
-                Draw(null, range, $"Couldn’t load the last {SpanName(range)} right now.");
+                Draw(null, range, Loc.F("Couldn’t load the last {0} right now.", SpanName(range)));
             }
         }
         finally
@@ -432,7 +441,7 @@ public sealed class WindRoseCard : Border
         }
         else if (rose == null)
         {
-            StationCards.Note(_body, "Loading…");
+            StationCards.Note(_body, Loc.T("Loading…"));
         }
         else
         {
@@ -484,7 +493,7 @@ public sealed class RadarCard : Border
     private readonly double _latitude, _longitude;
     private readonly Canvas _map = new() { Width = MapWidth, Height = MapHeight, ClipToBounds = true };
     private readonly TextBlock _time = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right };
-    private readonly Button _play = new() { Content = "Pause", Padding = new Thickness(10, 2, 10, 2) };
+    private readonly Button _play = new() { Content = Loc.T("Pause"), Padding = new Thickness(10, 2, 10, 2) };
     private readonly DispatcherTimer _timer = new() { Interval = FrameInterval };
     private readonly DispatcherTimer _reloadTimer = new() { Interval = ReloadInterval };
     /// <summary>Frames in order, oldest first.</summary>
@@ -506,14 +515,14 @@ public sealed class RadarCard : Border
         Margin = new Thickness(6);
         SetResourceReference(StyleProperty, "CardBorder");
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = "Radar", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = Loc.T("Radar"), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
         DockPanel.SetDock(_play, Dock.Left);
         bar.Children.Add(_play);
         bar.Children.Add(_time);
         panel.Children.Add(bar);
         panel.Children.Add(new Border { Child = _map, CornerRadius = new CornerRadius(8), ClipToBounds = true });
-        var credit = new TextBlock { Text = "Weather data by RainViewer · Map © OpenStreetMap contributors", FontSize = 10, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var credit = new TextBlock { Text = Loc.T("Weather data by RainViewer · Map © OpenStreetMap contributors"), FontSize = 10, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
         credit.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextTertiary");
         panel.Children.Add(credit);
         Child = panel;
@@ -642,7 +651,7 @@ public sealed class RadarCard : Border
         {
             if (_frames.Count == 0)
             {
-                _time.Text = "Radar unavailable right now.";
+                _time.Text = Loc.T("Radar unavailable right now.");
             }
             return;
         }
@@ -682,7 +691,7 @@ public sealed class RadarCard : Border
         }));
         if (_current == null && _frames.Count > 0 && !_frames.Any(f => f.Ready))
         {
-            _time.Text = "Radar unavailable right now.";
+            _time.Text = Loc.T("Radar unavailable right now.");
         }
     }
 
@@ -690,7 +699,7 @@ public sealed class RadarCard : Border
     private void SetPlaying(bool playing)
     {
         _playing = playing;
-        _play.Content = playing ? "Pause" : "Play";
+        _play.Content = playing ? Loc.T("Pause") : Loc.T("Play");
         if (playing)
         {
             _timer.Start();

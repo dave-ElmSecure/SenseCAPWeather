@@ -686,6 +686,42 @@ before the entitlement existed stay readable, because an app's own
 application-identifier group is always searched. On the watch, the
 companion's paired credentials take the same route to its complications.
 
+## Translations
+
+The app, its widgets, the watch app and its complications are translated
+into French, German, Spanish, Italian, Dutch, and Brazilian and European
+Portuguese, picked automatically from the device language (Settings →
+General → Language & Region, or the app's own entry in Settings) with
+English as the fallback. There's no in-app language picker.
+
+- `ios/Localization/Localizable.xcstrings` is one String Catalog shared by
+  all four targets (`project.yml` adds the `Localization` folder to each
+  one's sources); `InfoPlist.xcstrings` beside it translates the app name
+  and the Bluetooth/location permission prompts. Keys are the English
+  text, so an untranslated string shows in English.
+- SwiftUI literals (`Text("Sunrise")`, `Button("Done")`, a
+  `LocalizedStringKey` parameter such as `StationCard`'s `title`) are
+  looked up automatically. Strings built in models or networking code use
+  `String(localized:)`. The Records card's "Over N days since …" footer
+  is a plural entry (`%#@days@`).
+- `project.yml` sets `SWIFT_EMIT_LOC_STRINGS` and
+  `LOCALIZATION_PREFERS_STRING_CATALOGS`, which XcodeGen doesn't enable
+  on its own; without them Xcode can't find the Swift strings to export.
+  After adding a string, build once in Xcode (it adds the new key to the
+  catalog) and fill in its translations in the catalog editor, or export
+  with `xcodebuild -exportLocalizations -project ios/SenseCAP_Weather.xcodeproj -localizationPath <dir>`.
+- Compass points stay English internally (the forecast parsing and wind
+  rose compare against them) and are translated for display by
+  `MeasurementInfo.localizedCompassPoint(_:)`: W becomes O in French,
+  Spanish and Italian; E becomes O in German; S and E become Z and O in
+  Dutch; and E becomes L in Brazilian Portuguese.
+- Pairing a SenseCAP Indicator also sends it the app's language (see
+  [indicator/README.md](../indicator/README.md)'s "Translations").
+- Not translated: National Weather Service forecast and alert text (the
+  NWS publishes English only). Numbers keep a decimal point in every
+  language. The unit tests assert English text, which is what the
+  Simulator runs in by default.
+
 ## Unit tests
 
 `SenseCAP_WeatherTests/` (XCTest, no third-party test packages) mirrors

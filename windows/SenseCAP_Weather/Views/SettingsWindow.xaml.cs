@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Formatting;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -21,6 +22,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(IReadOnlyList<TileOrderItem> tiles)
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
 
         _tileOrderItems = new(tiles);
         TileOrderList.ItemsSource = _tileOrderItems;
@@ -93,7 +95,7 @@ public partial class SettingsWindow : Window
         MoveUpButton.IsEnabled = index > 0;
         MoveDownButton.IsEnabled = index >= 0 && index < _tileOrderItems.Count - 1;
         HideTileButton.IsEnabled = index >= 0;
-        HideTileButton.Content = index >= 0 && _tileOrderItems[index].Hidden ? "Show" : "Hide";
+        HideTileButton.Content = index >= 0 && _tileOrderItems[index].Hidden ? Loc.T("Show") : Loc.T("Hide");
         ResetOrderButton.IsEnabled = AppSettings.Instance.TileOrderStorage.Length > 0
             || AppSettings.Instance.HiddenTilesStorage.Length > 0;
     }

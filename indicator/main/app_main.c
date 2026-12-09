@@ -97,6 +97,7 @@
 #include "ui/station_cards.h"
 #include "storage/records_store.h"
 #include "format/local_time.h"
+#include "storage/language_store.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -836,6 +837,13 @@ void app_main(void)
     // Records card's per-day summaries — non-fatal: on an NVS error the
     // store just starts empty (see storage/records_store.h).
     records_store_init();
+    // UI language: the paired phone's, saved at pairing (see
+    // storage/language_store.h); English until a phone has sent one. Set
+    // before any screen is built, since screens translate their text as
+    // they're created.
+    i18n_lang_t saved_language;
+    language_store_load(&saved_language);
+    i18n_set_language(saved_language);
 
     // Not ESP_ERROR_CHECK'd like the others above — a failure here (PSRAM
     // exhausted) only degrades history charts to permanently empty, it

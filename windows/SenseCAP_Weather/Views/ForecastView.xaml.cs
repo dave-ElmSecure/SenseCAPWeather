@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -20,6 +21,7 @@ public partial class ForecastView : UserControl
     public ForecastView()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         Loaded += async (_, _) => await LoadAsync();
         Unloaded += (_, _) => _loadCts?.Cancel();
     }
@@ -42,7 +44,7 @@ public partial class ForecastView : UserControl
             var info = await client.FetchDeviceInfoAsync(cts.Token);
             // Set as soon as we have it — a later NWS/AQI failure shouldn't
             // blank out a subtitle this screen already has.
-            SubtitleText.Text = info.Name != null ? $"at {info.Name}" : "";
+            SubtitleText.Text = info.Name != null ? Loc.F("at {0}", info.Name) : "";
             SubtitleText.Visibility = info.Name != null ? Visibility.Visible : Visibility.Collapsed;
 
             // Widened to a full week — NWS's own hourly horizon is usually
@@ -81,7 +83,7 @@ public partial class ForecastView : UserControl
         }
         catch (Exception ex)
         {
-            ErrorText.Text = $"Forecast unavailable: {ex.Message}";
+            ErrorText.Text = Loc.F("Forecast unavailable: {0}", ex.Message);
             ErrorText.Visibility = Visibility.Visible;
         }
         finally
@@ -110,7 +112,7 @@ public partial class ForecastView : UserControl
         var hours = _hourly.Where(h => h.Time.ToLocalTime().Date == day.Date.ToLocalTime().Date).ToList();
         if (hours.Count == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "No hourly forecast is available for this day.", "No Forecast Available", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this), Loc.T("No hourly forecast is available for this day."), Loc.T("No Forecast Available"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var window = new DayHourlyForecastWindow(day, hours, _aqiForecast) { Owner = Window.GetWindow(this) };

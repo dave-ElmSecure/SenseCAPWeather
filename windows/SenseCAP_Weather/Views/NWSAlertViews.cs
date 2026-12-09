@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -63,7 +64,7 @@ public static class NWSAlertViews
         {
             var note = new TextBlock
             {
-                Text = $"Couldn't check National Weather Service alerts: {errorMessage}",
+                Text = Loc.F("Couldn't check National Weather Service alerts: {0}", errorMessage),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
@@ -85,7 +86,7 @@ public static class NWSAlertViews
         text.Children.Add(new TextBlock { Text = "⚠ " + alert.Event, FontSize = 14, FontWeight = FontWeights.SemiBold });
         if (alert.Ends is { } ends)
         {
-            var until = new TextBlock { Text = $"Until {TimeText(ends)}", FontSize = 11, Margin = new Thickness(0, 2, 0, 0) };
+            var until = new TextBlock { Text = Loc.F("Until {0}", TimeText(ends)), FontSize = 11, Margin = new Thickness(0, 2, 0, 0) };
             until.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextSecondary");
             text.Children.Add(until);
         }
@@ -98,11 +99,11 @@ public static class NWSAlertViews
             Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 6, 0, 0),
             Cursor = Cursors.Hand,
-            ToolTip = "Show the full National Weather Service alert",
+            ToolTip = Loc.T("Show the full National Weather Service alert"),
         };
         banner.SetResourceReference(Border.BackgroundProperty, "Brush.CardBackground");
         banner.MouseLeftButtonUp += (_, _) => new NWSAlertWindow(alert) { Owner = owner }.ShowDialog();
-        System.Windows.Automation.AutomationProperties.SetName(banner, $"{alert.Severity} alert: {alert.Event}");
+        System.Windows.Automation.AutomationProperties.SetName(banner, Loc.F("{0} alert: {1}", Loc.T(alert.Severity.ToString()), alert.Event));
         return banner;
     }
 }
@@ -140,30 +141,30 @@ public sealed class NWSAlertWindow : Window
         }
         if (alert.Starts is { } starts)
         {
-            body.Children.Add(Secondary($"From {NWSAlertViews.TimeText(starts)}"));
+            body.Children.Add(Secondary(Loc.F("From {0}", NWSAlertViews.TimeText(starts))));
         }
         if (alert.Ends is { } ends)
         {
-            body.Children.Add(Secondary($"Until {NWSAlertViews.TimeText(ends)}"));
+            body.Children.Add(Secondary(Loc.F("Until {0}", NWSAlertViews.TimeText(ends))));
         }
         if (alert.Area.Length > 0)
         {
-            body.Children.Add(Secondary($"Area: {alert.Area}"));
+            body.Children.Add(Secondary(Loc.F("Area: {0}", alert.Area)));
         }
         AddParagraphs(body, alert.Description);
         if (alert.Instruction.Length > 0)
         {
-            body.Children.Add(new TextBlock { Text = "What to do", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
+            body.Children.Add(new TextBlock { Text = Loc.T("What to do"), FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) });
             AddParagraphs(body, alert.Instruction);
         }
         if (alert.Sender.Length > 0)
         {
-            var sender = Secondary($"Issued by {alert.Sender}");
+            var sender = Secondary(Loc.F("Issued by {0}", alert.Sender));
             sender.Margin = new Thickness(0, 12, 0, 0);
             body.Children.Add(sender);
         }
 
-        var done = new Button { Content = "Done", Width = 100, Margin = new Thickness(0, 0, 20, 16), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true, IsCancel = true };
+        var done = new Button { Content = Loc.T("Done"), Width = 100, Margin = new Thickness(0, 0, 20, 16), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true, IsCancel = true };
         done.SetResourceReference(StyleProperty, "PrimaryButton");
         done.Click += (_, _) => Close();
         var dock = new DockPanel();

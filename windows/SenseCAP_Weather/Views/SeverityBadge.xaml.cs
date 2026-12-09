@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -9,6 +10,7 @@ public partial class SeverityBadge : UserControl
     public SeverityBadge()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
     }
 
     /// <summary>

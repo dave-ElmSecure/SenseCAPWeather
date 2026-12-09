@@ -30,6 +30,7 @@ import urllib.parse
 from zoneinfo import ZoneInfo
 
 from _common import ApiError
+import _i18n as i18n
 from _forecast import API_ROOT, _fetch_json
 
 #: Severity values NWS uses (CAP 1.2), most to least severe. Their position
@@ -225,8 +226,9 @@ def format_alert_time(moment, tz_name):
         local = moment.astimezone(ZoneInfo(tz_name))
     except Exception:  # unknown time zone name: fall back to UTC
         local = moment.astimezone(datetime.timezone.utc)
-    # The day is interpolated rather than using %-d, which Windows rejects.
-    return local.strftime(f"%a %b {local.day}, %H:%M %Z")
+    # The day is interpolated rather than using %-d, which Windows rejects;
+    # the weekday and month come from _i18n so they're in the visitor's language.
+    return f"{i18n.weekday_abbr(local)} {i18n.month_day(local)}, {local.strftime('%H:%M %Z')}"
 
 
 def _paragraphs(text):
@@ -262,30 +264,30 @@ def render_alerts_html(alerts, tz_name):
     items = []
     for alert in alerts:
         until = format_alert_time(alert["ends"], tz_name)
-        summary = html.escape(alert["event"]) + (f' <span class="alert-until">until {html.escape(until)}</span>' if until else "")
+        summary = html.escape(alert["event"]) + (f' <span class="alert-until">{html.escape(i18n.tf("until {0}", until))}</span>' if until else "")
         details = []
         if alert["headline"]:
             details.append(f'<p class="alert-headline">{html.escape(alert["headline"])}</p>')
         meta = []
         if alert["starts"] is not None:
-            meta.append(f"From {html.escape(format_alert_time(alert['starts'], tz_name))}")
+            meta.append(html.escape(i18n.tf("From {0}", format_alert_time(alert['starts'], tz_name))))
         if until:
-            meta.append(f"until {html.escape(until)}")
+            meta.append(html.escape(i18n.tf("until {0}", until)))
         if meta:
             details.append(f'<p class="alert-meta">{" ".join(meta)}</p>')
         if alert["area"]:
-            details.append(f'<p class="alert-meta">Area: {html.escape(alert["area"])}</p>')
+            details.append(f'<p class="alert-meta">{html.escape(i18n.tf("Area: {0}", alert["area"]))}</p>')
         details.append(_paragraphs(alert["description"]))
         if alert["instruction"]:
-            details.append(f'<h4>What to do</h4>{_paragraphs(alert["instruction"])}')
+            details.append(f'<h4>{html.escape(i18n.t("What to do"))}</h4>{_paragraphs(alert["instruction"])}')
         if alert["sender"]:
-            details.append(f'<p class="alert-meta">Issued by {html.escape(alert["sender"])} · {html.escape(alert["severity"])} severity</p>')
+            details.append(f'<p class="alert-meta">{html.escape(i18n.tf("Issued by {0} · {1} severity", alert["sender"], i18n.t(alert["severity"])))}</p>')
         items.append(
             f'<details class="nws-alert {SEVERITY_CLASSES[alert["severity"]]}">'
             f'<summary><span class="alert-icon" aria-hidden="true">&#9888;</span> {summary}</summary>'
             f'<div class="alert-body">{"".join(details)}</div></details>'
         )
-    return f'<section class="nws-alerts" aria-label="National Weather Service alerts">{"".join(items)}</section>'
+    return f'<section class="nws-alerts" aria-label="{html.escape(i18n.t("National Weather Service alerts"))}">{"".join(items)}</section>'
 
 
 def build_alerts_html(lat, lon, tz_name, now=None):

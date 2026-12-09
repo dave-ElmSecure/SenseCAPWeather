@@ -65,7 +65,7 @@ Firmware for the SenseCAP Indicator hardware (ESP32-S3 + RP2040 touchscreen disp
 - One-time setup: install ESP-IDF (verified against v5.3.5) and clone the board-support prerequisite alongside this repo: `cd .. && git clone https://github.com/Seeed-Solution/SenseCAP_Indicator_ESP32.git` (or point `SENSECAP_INDICATOR_BSP_DIR` at wherever you keep it).
 - Configure + build (from a shell with ESP-IDF's `export.sh` sourced): `cd indicator && idf.py set-target esp32s3 && idf.py build`.
 - Flash + monitor over USB: `idf.py -p <PORT> flash monitor`.
-- Run the host-side unit tests for the pure-maths `format/` modules (astronomy, derived values, wind rose, day records — host C compiler, no ESP-IDF): `bash indicator/host_tests/run.sh`.
+- Run the host-side unit tests for the pure-maths `format/` modules (astronomy, derived values, wind rose, day records) and the `format/i18n.c` translation lookup — host C compiler, no ESP-IDF: `bash indicator/host_tests/run.sh`.
 - Full layout, verified build notes, scope, and the credential-provisioning design (an iOS-side "Add SenseCAP Indicator" pairing flow, not on-device text entry) are in [indicator/README.md](indicator/README.md).
 
 ## Commands (daemons implementation)
@@ -123,3 +123,4 @@ Separately from those platform targets, `daemons/` holds Ubuntu 26 Server backgr
 - Data is displayed in JSON format.
 - All HTTP APIs documented at https://sensecap-docs.seeed.cc/device_data.html are to be implemented.
 - An application ID and API key are read from a config file (do not hardcode credentials).
+- Every user-facing platform is translated into French, German, Spanish, Italian, Dutch, Brazilian Portuguese and European Portuguese, picked from the system language (no in-app picker) with English as the fallback; strings are keyed by their English text everywhere, so a missing translation shows in English. Where the translations live: `ios/Localization/*.xcstrings` (iOS, watch, both widget extensions) and `macos/Localization/*.xcstrings` (String Catalogs); `windows/SenseCAP_Weather/Resources/Strings*.resx` (`Support/Loc.cs`); `apache/cgi-bin/_translations.py` (`_i18n.py`, language from `Accept-Language`); `indicator/main/format/i18n_strings.c` (`format/i18n.h`, language sent by the iOS app at BLE pairing, accented glyphs from `indicator/main/fonts/`). When adding a user-visible string on any platform, add its translations in all seven languages there too. NWS forecast/alert text, `ESP_LOG` output, the daemons, and the JSON passthrough endpoints stay English. Each platform README's "Translations" section has the details.

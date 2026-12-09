@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
@@ -25,9 +27,9 @@ public static class AppThemeExtensions
     /// <summary>Human-readable name shown in the theme picker.</summary>
     public static string Label(this AppTheme theme) => theme switch
     {
-        AppTheme.System => "System",
-        AppTheme.Light => "Light",
-        AppTheme.Dark => "Dark",
+        AppTheme.System => Loc.T("System"),
+        AppTheme.Light => Loc.T("Light"),
+        AppTheme.Dark => Loc.T("Dark"),
         _ => throw new ArgumentOutOfRangeException(nameof(theme)),
     };
 

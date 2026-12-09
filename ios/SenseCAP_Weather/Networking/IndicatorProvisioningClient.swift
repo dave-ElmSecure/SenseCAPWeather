@@ -36,11 +36,11 @@ enum IndicatorProvisioningError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .connectionFailed(let message):
-            return "Could not connect to the Indicator: \(message)"
+            return String(localized: "Could not connect to the Indicator: \(message)")
         case .credentialsRejected(let message):
-            return "The Indicator rejected the SenseCAP credentials: \(message)"
+            return String(localized: "The Indicator rejected the SenseCAP credentials: \(message)")
         case .wifiProvisioningFailed(let message):
-            return "The Indicator could not join that Wi-Fi network: \(message)"
+            return String(localized: "The Indicator could not join that Wi-Fi network: \(message)")
         }
     }
 }
@@ -215,7 +215,7 @@ final class IndicatorProvisioningClient: NSObject {
                 case .failedToConnect(let error):
                     resume.resume(throwing: IndicatorProvisioningError.connectionFailed(error.localizedDescription))
                 case .disconnected:
-                    resume.resume(throwing: IndicatorProvisioningError.connectionFailed("Disconnected before pairing finished."))
+                    resume.resume(throwing: IndicatorProvisioningError.connectionFailed(String(localized: "Disconnected before pairing finished.")))
                 }
             }
         }
@@ -223,7 +223,7 @@ final class IndicatorProvisioningClient: NSObject {
 
     /// Sends `credentials` as JSON to the device's custom
     /// `"sensecap-creds"` protocomm endpoint — the same
-    /// `{device_eui, api_id, api_key}` shape
+    /// `{device_eui, api_id, api_key, language}` shape
     /// net/provisioning.c's `custom_prov_data_handler()` expects — and
     /// checks its plain-text `"SUCCESS"` reply (that handler's only two
     /// possible replies are `"SUCCESS"` and `"ERROR"`, both `strdup()`'d
@@ -234,11 +234,23 @@ final class IndicatorProvisioningClient: NSObject {
     ///   - device: The already-connected device to send them to.
     /// - Throws: `IndicatorProvisioningError.credentialsRejected` if the
     ///   BLE call fails or the device replies with anything but `"SUCCESS"`.
+    /// The language this app's UI is shown in, as a BCP 47 tag: the
+    /// localization iOS picked from the user's preferred languages and the
+    /// app's own (`"en"`, `"fr"`, `"de"`, `"es"`, `"it"`, `"nl"`, `"pt-BR"`,
+    /// `"pt-PT"`). Sent to the Indicator at pairing so it matches the phone;
+    /// the firmware treats anything it doesn't recognize as English.
+    static var appLanguageTag: String {
+        Bundle.main.preferredLocalizations.first ?? "en"
+    }
+
     private func sendCredentials(_ credentials: Credentials, to device: ESPDevice) async throws {
         let payload = try JSONSerialization.data(withJSONObject: [
             "device_eui": credentials.deviceEUI,
             "api_id": credentials.apiID,
             "api_key": credentials.apiKey,
+            // The Indicator has no language setting of its own, so it adopts
+            // the language this app is running in (format/i18n.h there).
+            "language": Self.appLanguageTag,
         ])
         let response: Data? = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
             let resume = ResumeOnce(continuation)
@@ -269,7 +281,7 @@ final class IndicatorProvisioningClient: NSObject {
         let replyText = (response.flatMap { String(data: $0, encoding: .utf8) } ?? "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
         guard replyText == "SUCCESS" else {
-            throw IndicatorProvisioningError.credentialsRejected(replyText.isEmpty ? "no response" : replyText)
+            throw IndicatorProvisioningError.credentialsRejected(replyText.isEmpty ? String(localized: "no response", comment: "Shown when the Indicator sent back nothing") : replyText)
         }
     }
 

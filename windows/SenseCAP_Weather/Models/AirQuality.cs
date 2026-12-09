@@ -1,4 +1,5 @@
 using System.Globalization;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Models;
 
@@ -42,12 +43,12 @@ public static class AQIRiskExtensions
     /// <summary>Human-readable label for an <see cref="AQIRisk"/> tier.</summary>
     public static string Label(this AQIRisk risk) => risk switch
     {
-        AQIRisk.Good => "Good",
-        AQIRisk.Moderate => "Moderate",
-        AQIRisk.UnhealthySensitive => "Unhealthy for Sensitive Groups",
-        AQIRisk.Unhealthy => "Unhealthy",
-        AQIRisk.VeryUnhealthy => "Very Unhealthy",
-        AQIRisk.Hazardous => "Hazardous",
+        AQIRisk.Good => Loc.T("Good"),
+        AQIRisk.Moderate => Loc.T("Moderate"),
+        AQIRisk.UnhealthySensitive => Loc.T("Unhealthy for Sensitive Groups"),
+        AQIRisk.Unhealthy => Loc.T("Unhealthy"),
+        AQIRisk.VeryUnhealthy => Loc.T("Very Unhealthy"),
+        AQIRisk.Hazardous => Loc.T("Hazardous"),
         _ => throw new ArgumentOutOfRangeException(nameof(risk)),
     };
 

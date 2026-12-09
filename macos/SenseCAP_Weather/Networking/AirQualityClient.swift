@@ -12,11 +12,11 @@ enum AirQualityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .http(let code):
-            return "Open-Meteo returned HTTP \(code)."
+            return String(localized: "Open-Meteo returned HTTP \(code).")
         case .network(let error):
-            return "Could not reach Open-Meteo: \(error.localizedDescription)"
+            return String(localized: "Could not reach Open-Meteo: \(error.localizedDescription)")
         case .malformedResponse:
-            return "Open-Meteo returned an unexpected response shape."
+            return String(localized: "Open-Meteo returned an unexpected response shape.")
         }
     }
 }

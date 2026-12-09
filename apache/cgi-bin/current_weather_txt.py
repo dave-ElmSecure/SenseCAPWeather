@@ -25,6 +25,7 @@ import time
 # directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+import _i18n as i18n
 from _device_position import get_device_name, get_device_position
 from _nws_alerts import build_alerts_html
 from _station_status import fetch_station_status, station_warnings, warning_message
@@ -35,7 +36,7 @@ from _weather_readings import fetch_current_readings, format_time, latest_time, 
 # and the <h1>; `{body}` fills the page's main content (either the readings
 # table or an error message), assembled in render_page() below.
 PAGE_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <title>{page_title}</title>
@@ -100,11 +101,11 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=
     if error:
         parts.append(f'<p class="error">{html.escape(error)}</p>')
     elif not readings:
-        parts.append("<p>No readings available for this device yet.</p>")
+        parts.append(f"<p>{html.escape(i18n.t('No readings available for this device yet.'))}</p>")
     else:
         latest = latest_time(readings)
         if latest:
-            parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
+            parts.append(f'<p class="updated">{html.escape(i18n.tf("As of {0}", format_time(latest, tz_name)))}</p>')
         if warnings:
             now_ms = round(time.time() * 1000) if now_ms is None else now_ms
             since_text = format_time(latest, tz_name)
@@ -119,7 +120,7 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=
         parts.append("</table>")
 
     page_title = "SenseCAP Weather" + (f" - {device_name}" if device_name else "")
-    return PAGE_TEMPLATE.format(body="\n".join(parts), page_title=html.escape(page_title))
+    return PAGE_TEMPLATE.format(lang=i18n.html_lang(), body="\n".join(parts), page_title=html.escape(page_title))
 
 
 def main():
@@ -183,7 +184,7 @@ def main():
     except Exception as exc:  # pragma: no cover - defensive fallback
         # Anything unforeseen: don't crash the CGI process silently, render
         # a generic 500 error page with the exception text for debugging.
-        common.respond_html(500, render_page([], tz_name, error=f"Unexpected error: {exc}"))
+        common.respond_html(500, render_page([], tz_name, error=i18n.tf("Unexpected error: {0}", exc)))
 
 
 if __name__ == "__main__":

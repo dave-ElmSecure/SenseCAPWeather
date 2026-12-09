@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -8,5 +9,6 @@ public partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
     }
 }

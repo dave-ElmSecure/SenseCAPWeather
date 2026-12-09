@@ -85,7 +85,7 @@ struct NWSAlertDetailView: View {
     private var paragraphs: [String] {
         var result = nwsAlert.description.isEmpty ? [] : nwsAlert.description.components(separatedBy: "\n\n")
         if !nwsAlert.instruction.isEmpty {
-            result.append("What to do:")
+            result.append(String(localized: "What to do:", comment: "Heading before an NWS alert's instructions"))
             result += nwsAlert.instruction.components(separatedBy: "\n\n")
         }
         return result

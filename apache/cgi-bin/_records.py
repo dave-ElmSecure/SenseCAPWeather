@@ -25,6 +25,7 @@ import time
 from zoneinfo import ZoneInfo
 
 import _common as common
+import _i18n as i18n
 from _weather_readings import as_float, parse_iso_to_epoch_ms
 
 # Directory the per-device records files live in: <repo>/apache/data/
@@ -259,10 +260,10 @@ def fetch_day(config, device_eui, date, tz_name):
         config,
     )
     if status != 200:
-        raise common.ApiError(status, f"SenseCAP returned HTTP {status}")
+        raise common.ApiError(status, i18n.tf("SenseCAP returned HTTP {0}", status))
     payload = json.loads(body)
     if str(payload.get("code")) != "0":
-        raise common.ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+        raise common.ApiError(502, payload.get("msg") or i18n.t("SenseCAP returned an error"))
     return summarize_day(series_by_measurement(payload), start_ms, end_ms)
 
 

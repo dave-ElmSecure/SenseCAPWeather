@@ -112,7 +112,8 @@ enum Trend {
         if Double(number) == 0 { number = String(format: "%.\(decimals)f", 0.0) }
         number = number.replacingOccurrences(of: "-", with: "−") // typographic minus
         let suffix = to.unit.isEmpty ? "" : " \(to.unit)"
-        return "\(number)\(suffix) in 3h"
+        return String(localized: "\(number)\(suffix) in 3h",
+                      comment: "Tile trend: a signed change and its unit, e.g. \"+1.2 °C\", over the last 3 hours")
     }
 }
 

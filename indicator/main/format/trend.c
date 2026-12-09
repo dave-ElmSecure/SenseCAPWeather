@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "unit_preferences.h"
+#include "format/i18n.h"
 
 // See trend.h for this function's full contract.
 bool trend_applies(const char *measurement_id)
@@ -55,8 +56,10 @@ void trend_format(char *out, size_t out_size, const char *measurement_id, double
         snprintf(number, sizeof(number), "%.*f", decimals, 0.0);
     }
     if (unit[0] != '\0') {
-        snprintf(out, out_size, "%s %s in 3h", number, unit);
+        char change[32]; // the signed number and its unit, e.g. "+1.2 hPa"
+        snprintf(change, sizeof(change), "%s %s", number, unit);
+        snprintf(out, out_size, tr("%s in 3h"), change);
     } else {
-        snprintf(out, out_size, "%s in 3h", number);
+        snprintf(out, out_size, tr("%s in 3h"), number);
     }
 }

@@ -1,5 +1,5 @@
 // Host-side unit tests for the Indicator's pure-maths modules —
-// main/format/{astronomy,derived,wind_rose,day_records}.c — compiled with
+// main/format/{astronomy,derived,wind_rose,day_records,i18n}.c — compiled with
 // the host's C compiler, no ESP-IDF needed (run host_tests/run.sh).
 // Reference values match the other platforms' suites: USNO sunrise/sunset
 // for Seattle, published 2024 full/new moon times, NWS heat-index and
@@ -13,12 +13,25 @@
 #include "format/derived.h"
 #include "format/wind_rose.h"
 #include "format/day_records.h"
+#include "format/i18n.h"
 #define NEAR(a,b,d) do{ if(fabs((double)(a)-(double)(b))>(d)){printf("FAIL %s:%d %g vs %g\n",__FILE__,__LINE__,(double)(a),(double)(b));fails++;} }while(0)
 #define OK(c) do{ if(!(c)){printf("FAIL %s:%d %s\n",__FILE__,__LINE__,#c);fails++;} }while(0)
 // Failed checks so far.
 int fails=0;
 // Minutes after local midnight of a real timestamp, for a UTC offset.
 static double mins(time_t t,long off){ long long l=(long long)t+off; return (double)(((l%86400)+86400)%86400)/60.0; }
+// The printf conversion specifiers in `s`, in order, written into `out`
+// separated by spaces ("%%" is skipped). Used to check every translation
+// keeps its English key's arguments.
+static void specifiers(const char *s, char *out, size_t size){
+  size_t n=0; out[0]=0;
+  for(const char *p=s; *p; p++){
+    if(*p!='%') continue;
+    if(p[1]=='%'){ p++; continue; }
+    const char *q=p+1; while(*q && !strchr("sdifuxXc",*q)) q++;
+    n+=(size_t)snprintf(out+n,size-n,"%.*s ",(int)(q-p+1),p); p=q;
+  }
+}
 int main(void){
   // Seattle 2026-06-21, PDT (-7h): sunrise 5:11, sunset 21:11
   long pdt=-7*3600; time_t noon=1782068400; // 2026-06-21 12:00 PDT = 19:00Z
@@ -52,5 +65,22 @@ int main(void){
   OK(sr.wettest.value==12); OK(sr.day_count==3&&sr.since_day==20757);
   NEAR(sr.month_heating,(DERIVED_DEGREE_DAY_BASE_C-10)+(DERIVED_DEGREE_DAY_BASE_C-7),1e-5);
   char buf[32]; day_records_format_day(20757,20759,buf,sizeof buf); OK(strcmp(buf,"Oct 31")==0); day_records_format_day(20000,20759,buf,sizeof buf); OK(strcmp(buf,"Oct 4, 2024")==0);
+  // i18n: language tags, lookups, the table's order and specifiers, dates.
+  OK(i18n_lang_from_tag("fr-CA")==I18N_FR); OK(i18n_lang_from_tag("pt-BR")==I18N_PT_BR); OK(i18n_lang_from_tag("pt_br")==I18N_PT_BR);
+  OK(i18n_lang_from_tag("pt")==I18N_PT_PT); OK(i18n_lang_from_tag("pt-PT")==I18N_PT_PT); OK(i18n_lang_from_tag("ja")==I18N_EN);
+  OK(i18n_lang_from_tag("en-GB")==I18N_EN); OK(i18n_lang_from_tag(NULL)==I18N_EN); OK(i18n_lang_from_tag("deu")==I18N_EN);
+  for(int l=0;l<I18N_LANG_COUNT;l++) OK((int)i18n_lang_from_tag(i18n_lang_tag((i18n_lang_t)l))==l);
+  for(size_t i=1;i<I18N_STRING_COUNT;i++) OK(strcmp(I18N_STRINGS[i-1].english,I18N_STRINGS[i].english)<0);
+  for(size_t i=0;i<I18N_STRING_COUNT;i++){
+    char want[64], got[64]; specifiers(I18N_STRINGS[i].english,want,sizeof want);
+    for(int l=0;l<I18N_LANG_COUNT-1;l++){ specifiers(I18N_STRINGS[i].text[l],got,sizeof got);
+      if(strcmp(want,got)){ printf("FAIL specifiers %s [%d]\n",I18N_STRINGS[i].english,l); fails++; } }
+  }
+  OK(strcmp(tr("Sunrise"),"Sunrise")==0);
+  i18n_set_language(I18N_DE); OK(strcmp(tr("Sunrise"),"Sonnenaufgang")==0); OK(strcmp(tr("Not in the table"),"Not in the table")==0);
+  day_records_format_day(20757,20759,buf,sizeof buf); OK(strcmp(buf,"31. Okt.")==0); OK(strcmp(i18n_numeric_date_format(true),"%d.%m.%y")==0);
+  i18n_set_language(I18N_NL); OK(strcmp(tr("SW"),"ZW")==0);
+  i18n_set_language(I18N_PT_BR); day_records_format_day(20000,20759,buf,sizeof buf); OK(strcmp(buf,"4 de out. de 2024")==0); OK(strcmp(tr("E"),"L")==0);
+  i18n_set_language((i18n_lang_t)99); OK(i18n_language()==I18N_EN);
   printf(fails?"%d FAILED\n":"all passed\n",fails); return fails!=0;
 }

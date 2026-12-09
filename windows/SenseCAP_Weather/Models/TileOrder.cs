@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
@@ -87,5 +89,5 @@ public static class TileOrder
 public sealed record TileOrderItem(string ID, string Label, string Icon, bool Hidden = false)
 {
     /// <summary>The row's text in the Settings list: icon, two spaces, title, and "(hidden)" for a hidden tile.</summary>
-    public override string ToString() => Hidden ? $"{Icon}  {Label}  (hidden)" : $"{Icon}  {Label}";
+    public override string ToString() => Hidden ? $"{Icon}  {Label}  {Loc.T("(hidden)")}" : $"{Icon}  {Label}";
 }

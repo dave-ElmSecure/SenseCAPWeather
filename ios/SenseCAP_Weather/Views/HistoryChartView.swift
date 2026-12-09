@@ -115,7 +115,7 @@ struct HistoryChartView: View {
             let fallback = MeasurementInfo.info(for: measurementID).unit
             return ReadingFormatter.chartValue(measurementID: measurementID, rawValue: 0, fallbackUnit: fallback, preferences: preferences).unit
         case .airQuality:
-            return "AQI"
+            return String(localized: "AQI", comment: "Unit for the Air Quality Index chart")
         }
     }
 
@@ -506,7 +506,7 @@ struct HistoryChartView: View {
     ///     "—" (no points in the visible window).
     ///   - systemImage: SF Symbol shown beside `title`.
     /// - Returns: A small two-line label.
-    private func extremeLabel(title: String, value: Double?, systemImage: String) -> some View {
+    private func extremeLabel(title: LocalizedStringKey, value: Double?, systemImage: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(title, systemImage: systemImage)
                 .font(.caption)

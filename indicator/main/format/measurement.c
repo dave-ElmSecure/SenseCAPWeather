@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "lvgl.h"
+#include "format/i18n.h"
 
 // Every measurement_id this app knows a specific label/unit for — mirrors
 // MeasurementInfo.all in ios/SenseCAP_Weather/Models/Measurement.swift
@@ -73,7 +74,7 @@ const measurement_info_t *measurement_info_for(const char *measurement_id)
     // in a row can do that — see the doc comment in the header).
     static _Thread_local measurement_info_t fallback;
     static _Thread_local char fallback_label[48]; // holds "Measurement " + measurement_id, truncated if longer than 47 chars total
-    snprintf(fallback_label, sizeof(fallback_label), "Measurement %s", measurement_id);
+    snprintf(fallback_label, sizeof(fallback_label), tr("Measurement %s"), measurement_id);
     fallback.measurement_id = measurement_id;
     fallback.label = fallback_label;
     fallback.unit = "";

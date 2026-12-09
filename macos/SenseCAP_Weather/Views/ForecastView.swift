@@ -75,7 +75,7 @@ struct ForecastView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("Forecast")
-            .navigationSubtitle(deviceName.map { "at \($0)" } ?? "")
+            .navigationSubtitle(deviceName.map { String(localized: "at \($0)", comment: "Forecast subtitle: the station's name") } ?? "")
             .refreshable { await loadDetached() }
             .task { await loadDetached() }
             .sheet(item: $selectedDay) { day in
