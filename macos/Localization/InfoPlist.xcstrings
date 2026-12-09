@@ -5,19 +5,25 @@
       "comment" : "Bundle display name",
       "extractionState" : "manual",
       "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SenseCAP Weather"
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SenseCAP Weather"
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
         "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SenseCAP Weather"
@@ -53,19 +59,25 @@
       "comment" : "Bundle name",
       "extractionState" : "manual",
       "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SenseCAP Weather"
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SenseCAP Weather"
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
         "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SenseCAP Weather"
@@ -101,22 +113,28 @@
       "comment" : "Privacy - Location When In Use Usage Description",
       "extractionState" : "manual",
       "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sert à afficher une prévision locale là où vous vous trouvez — l’onglet des prévisions de la station utilise plutôt la position enregistrée de l’appareil SenseCAP."
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird verwendet, um eine lokale Vorhersage für deinen Standort anzuzeigen – der Vorhersage-Tab der Station verwendet stattdessen den registrierten Standort des SenseCAP-Geräts."
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used to show a local forecast for where you are — the station forecast tab uses the SenseCAP device's own registered location instead."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se usa para mostrar un pronóstico local donde te encuentras; la pestaña de pronóstico de la estación usa en su lugar la ubicación registrada del dispositivo SenseCAP."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sert à afficher une prévision locale là où vous vous trouvez — l’onglet des prévisions de la station utilise plutôt la position enregistrée de l’appareil SenseCAP."
           }
         },
         "it" : {
