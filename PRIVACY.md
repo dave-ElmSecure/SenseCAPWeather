@@ -113,4 +113,4 @@ address, with a new effective date at the top.
 
 ## Contact
 
-Questions about this policy: [dwemercer@gmail.com](mailto:dwemercer@gmail.com)
+Questions about this policy: [dewmercer@gmail.com](mailto:dewmercer@gmail.com)
