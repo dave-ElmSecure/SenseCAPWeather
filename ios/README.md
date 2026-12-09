@@ -154,7 +154,8 @@ Still to do in App Store Connect, which needs your account:
   so give the reviewers a working device EUI, Application ID and API key
   (a read-only key if you can), and say the Indicator pairing needs
   hardware.
-- **Screenshots** for iPhone, iPad and Apple Watch, the description,
+- **Screenshots** for iPhone, iPad and Apple Watch (made by
+  `scripts/app_store_screenshots/take_screenshots.sh`; see its README), the description,
   keywords, age rating and category (Weather).
 - **The name:** "SenseCAP" is Seeed Studio's brand, which App Review can
   question (guideline 5.2); be ready to show permission, or rename the

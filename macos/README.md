@@ -280,7 +280,7 @@ xcodebuild -exportArchive -archivePath build/SenseCAP_Weather-macOS.xcarchive \
   -exportPath build/AppStore-macOS -allowProvisioningUpdates
 ```
 then upload the `.pkg` with Transporter. Raise `CURRENT_PROJECT_VERSION`
-in `project.yml` for every upload. Mac screenshots are needed too.
+in `project.yml` for every upload. Mac screenshots are needed too: `scripts/app_store_screenshots/take_screenshots.sh mac`.
 
 ## Unit tests
 

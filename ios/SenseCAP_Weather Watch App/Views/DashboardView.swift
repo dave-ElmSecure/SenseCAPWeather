@@ -61,6 +61,7 @@ struct DashboardView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         NavigationStack {
             List {
                 // Station name, reading time and health warnings as one
@@ -137,10 +138,12 @@ struct DashboardView: View {
                     DerivedRowView(
                         values: Dictionary(readings.map { ($0.measurementID, $0.value) }, uniquingKeysWith: { a, _ in a }),
                         temperatureRange: dailyExtremes["4097"], latitude: devicePosition?.latitude)
+                    .id("derived")
                 }
 
                 if let devicePosition {
                     SunMoonRowView(position: devicePosition)
+                        .id("sunMoon")
                 }
             }
             .navigationTitle("Weather")
@@ -156,6 +159,17 @@ struct DashboardView: View {
             .onReceive(autoRefreshTimer) { _ in
                 Task { await refreshAll() }
             }
+        }
+        // App Store screenshots only (Debug builds, see ScreenshotMode):
+        // once readings arrive, scroll to the Derived or Sun & Moon row.
+        .onChange(of: readings.isEmpty) { _, isEmpty in
+            guard !isEmpty, let target = ScreenshotMode.scrollTarget else { return }
+            Task {
+                // A moment's delay lets the rows below lay out first.
+                try? await Task.sleep(for: .seconds(2))
+                proxy.scrollTo(target, anchor: .top)
+            }
+        }
         }
     }
 
@@ -174,6 +188,9 @@ struct DashboardView: View {
     /// Shares the current credentials, units and station position with the
     /// widgets (see WidgetConfig.swift), reloading them when that changed.
     private func updateWidgets() {
+        // Screenshot runs (Debug only) leave the real widgets' config alone,
+        // since it would otherwise pick up ScreenshotMode's stand-in position.
+        guard ScreenshotMode.credentials == nil else { return }
         guard let credentials = credentialsStore.credentials else { return }
         if WidgetConfigStore.save(credentials: credentials, position: devicePosition) {
             WidgetCenter.shared.reloadAllTimelines()
