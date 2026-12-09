@@ -812,7 +812,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
-				PRODUCT_NAME = SenseCAP_Weather;
+				PRODUCT_MODULE_NAME = SenseCAP_Weather;
+				PRODUCT_NAME = "SenseCAP Weather";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
 			};
@@ -835,7 +836,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.tests";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/Contents/MacOS/SenseCAP_Weather";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP Weather.app/Contents/MacOS/SenseCAP Weather";
 			};
 			name = Debug;
 		};
@@ -856,7 +857,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.tests";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP_Weather.app/Contents/MacOS/SenseCAP_Weather";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP Weather.app/Contents/MacOS/SenseCAP Weather";
 			};
 			name = Release;
 		};
@@ -880,7 +881,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
-				PRODUCT_NAME = SenseCAP_Weather;
+				PRODUCT_MODULE_NAME = SenseCAP_Weather;
+				PRODUCT_NAME = "SenseCAP Weather";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
 			};
