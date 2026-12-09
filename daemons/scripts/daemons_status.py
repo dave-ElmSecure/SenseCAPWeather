@@ -84,6 +84,7 @@ PUBLISHERS = (
     ("Weathercloud", "sensecap-weathercloud-publisher", "SENSECAP_WEATHERCLOUD_PUBLISHER_STATUS_DIR"),
     ("OpenWeatherMap", "sensecap-owm-publisher", "SENSECAP_OWM_PUBLISHER_STATUS_DIR"),
     ("AWEKAS", "sensecap-awekas-publisher", "SENSECAP_AWEKAS_PUBLISHER_STATUS_DIR"),
+    ("MQTT / Home Assistant", "sensecap-mqtt-publisher", "SENSECAP_MQTT_PUBLISHER_STATUS_DIR"),
 )
 
 #: Where the installers write systemd unit files; a unit file here is what
