@@ -76,6 +76,7 @@
 		7BF0308387193BCAE75D839D /* AirQualityClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AAEE6C9BDEFFD3270154EAD /* AirQualityClientTests.swift */; };
 		7D5401C361A778BFE9E42EFE /* UnitConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBAE421244A2A273A52D4EC /* UnitConversion.swift */; };
 		7FE8F0DC2D42692A7943E8E5 /* TileOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69261C361E77862ABFBEC18B /* TileOrder.swift */; };
+		80661E4D11503256021C2EA4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4381E8D2E61E4950ADBAD3AD /* PrivacyInfo.xcprivacy */; };
 		8353EDB3F6D6D55A9B361124 /* CredentialsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A399DB111D34A1CCD2843F /* CredentialsTests.swift */; };
 		837FD20D47B280412374EFE2 /* WindRose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2140FC64F76DC2404152C572 /* WindRose.swift */; };
 		8455458685AFCDE1A3AA0F80 /* NWSAlertTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D53EC7F72BE6B8B49E9BDA /* NWSAlertTests.swift */; };
@@ -122,6 +123,7 @@
 		F0444B313D23179D59EADDAF /* NWSClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */; };
 		F28B2EDCF7534200E553477F /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF44095B9EFBCEAA612F3BA9 /* LocationProvider.swift */; };
 		FDFFC33EDB49076CC5EBF5C2 /* ForecastCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8903C4555CF73C5BF8C9E9F /* ForecastCards.swift */; };
+		FF9848784624437278DC9917 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4381E8D2E61E4950ADBAD3AD /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -179,6 +181,7 @@
 		3B1EEA075918E9B4855F9538 /* NWSAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSAlert.swift; sourceTree = "<group>"; };
 		3B44A1647FB1BABC96D7EA36 /* StationCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationCards.swift; sourceTree = "<group>"; };
 		3C28DC2146B17E3E35ACD720 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		4381E8D2E61E4950ADBAD3AD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		4396E68864E798F186E1CC51 /* WindRoseCardDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindRoseCardDisplayTests.swift; sourceTree = "<group>"; };
 		443D0BDDAC9128B054FAF227 /* AirQualityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQualityClient.swift; sourceTree = "<group>"; };
 		47C09C2C7386D590938EE259 /* Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credentials.swift; sourceTree = "<group>"; };
@@ -416,6 +419,7 @@
 			isa = PBXGroup;
 			children = (
 				045EC3FC2CAE3BDAF589F573 /* Localization */,
+				F681F4EA3568370E5A9338DE /* Privacy */,
 				8AFB05AA7361FE5B68C6C3CE /* SenseCAP_Weather */,
 				19871A5700F772108A4F8BF2 /* SenseCAP_WeatherTests */,
 				BC52B8EBF8A98321E88B1A08 /* SenseCAPWeather */,
@@ -464,6 +468,14 @@
 				E43EC4FCA4852D8F451533F8 /* WindRoseTests.swift */,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		F681F4EA3568370E5A9338DE /* Privacy */ = {
+			isa = PBXGroup;
+			children = (
+				4381E8D2E61E4950ADBAD3AD /* PrivacyInfo.xcprivacy */,
+			);
+			path = Privacy;
 			sourceTree = "<group>";
 		};
 		FE202FF5ED8F645FB1D2FFBD /* Widgets */ = {
@@ -591,6 +603,7 @@
 			files = (
 				1D6F4574B00A94FB7C504EB8 /* InfoPlist.xcstrings in Resources */,
 				0F66721CB3DC3E10DE6F6C12 /* Localizable.xcstrings in Resources */,
+				80661E4D11503256021C2EA4 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -601,6 +614,7 @@
 				ECB39A16F78E13A4517E85C9 /* Assets.xcassets in Resources */,
 				A8D0FEF224280AFD08466827 /* InfoPlist.xcstrings in Resources */,
 				563CA2A6666D569683700057 /* Localizable.xcstrings in Resources */,
+				FF9848784624437278DC9917 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

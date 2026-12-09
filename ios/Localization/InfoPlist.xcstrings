@@ -163,6 +163,60 @@
         }
       }
     },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description (never shown; required because the pairing library links a QR scanner)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather verwendet die Kamera nicht. Diese Berechtigung ist nur aufgeführt, weil die Kopplungsbibliothek für den SenseCAP Indicator einen QR-Code-Scanner enthält, den die App nie öffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather doesn't use the camera. This permission is only listed because the SenseCAP Indicator pairing library includes a QR-code scanner the app never opens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather no usa la cámara. Este permiso solo aparece porque la biblioteca de vinculación del SenseCAP Indicator incluye un lector de códigos QR que la app nunca abre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather n’utilise pas l’appareil photo. Cette autorisation n’est mentionnée que parce que la bibliothèque de jumelage du SenseCAP Indicator contient un lecteur de QR code que l’app n’ouvre jamais."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather non usa la fotocamera. Questo permesso è elencato solo perché la libreria di abbinamento del SenseCAP Indicator include uno scanner di codici QR che l’app non apre mai."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather gebruikt de camera niet. Deze toestemming staat er alleen omdat de koppelbibliotheek voor de SenseCAP Indicator een QR-codescanner bevat die de app nooit opent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O SenseCAP Weather não usa a câmera. Esta permissão só aparece porque a biblioteca de pareamento do SenseCAP Indicator inclui um leitor de QR code que o app nunca abre."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O SenseCAP Weather não utiliza a câmara. Esta permissão só aparece porque a biblioteca de emparelhamento do SenseCAP Indicator inclui um leitor de códigos QR que a app nunca abre."
+          }
+        }
+      }
+    },
     "NSLocationWhenInUseUsageDescription" : {
       "comment" : "Privacy - Location When In Use Usage Description",
       "extractionState" : "manual",

@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Used to find and pair with a SenseCAP Indicator over Bluetooth so it can be set up with your Wi-Fi network and SenseCAP station (Settings → Add SenseCAP Indicator).</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SenseCAP Weather doesn't use the camera. This permission is only listed because the SenseCAP Indicator pairing library includes a QR-code scanner the app never opens.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Used to show a local forecast for where you are — the station forecast tab uses the SenseCAP device's own registered location instead.</string>
 	<key>UIApplicationSceneManifest</key>
