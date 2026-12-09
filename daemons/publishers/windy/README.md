@@ -87,4 +87,4 @@ The station password goes in an `Authorization: Bearer` header, so it never appe
 - **Rate limit:** Windy accepts at most one upload every 5 minutes. The poller writes a new reading at most every 6 minutes, so this rarely holds anything back. The hold is kept in memory only. After a restart, an upload that lands inside the window gets a 429 back, and the daemon then waits until the `retry_after` time.
 - **Age limit:** Windy rejects observations more than 2 hours old. A reading older than that is logged once and marked as handled, not sent, so a stopped poller doesn't produce a rejected request every check.
 
-**Not yet tested against a live Windy station from this repo.** The endpoint, the parameters and the response codes above come from Windy's API reference page. Run `publisher.py --once` against your own station and check the log before relying on it.
+**Tested against a live Windy station.** The endpoint, the parameters and the response codes above come from Windy's API reference page.

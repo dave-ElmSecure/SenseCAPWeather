@@ -81,4 +81,4 @@ Weathercloud publishes no API documentation. The request and responses here foll
 - **Rate limit:** after an accepted upload, newer readings are held until `upload_interval_seconds` have passed. Then the newest one is sent.
 - **Age limit:** Weathercloud takes no observation time and dates each upload when it arrives. A reading more than 30 minutes old (the poller has stopped) is logged once and marked as handled rather than sent with the wrong time.
 
-**Not yet tested against a live Weathercloud device from this repo.** Run `publisher.py --once` against your own device and check the log before relying on it.
+**Tested against a live Weathercloud device.**
