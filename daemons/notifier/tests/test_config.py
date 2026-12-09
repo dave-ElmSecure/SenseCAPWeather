@@ -97,6 +97,38 @@ class LoadConfigTests(unittest.TestCase):
                 config.load_config(self._write_ini(contents))
 
 
+    def test_nws_off_without_section(self):
+        """A config with no [nws] section (written before it existed) has NWS alerts off."""
+        cfg = config.load_config(self._write_ini(MINIMAL))
+        self.assertFalse(cfg["nws_alerts"])
+        self.assertIsNone(cfg["nws_latitude"])
+        self.assertEqual(cfg["nws_check_minutes"], config.DEFAULT_NWS_CHECK_MINUTES)
+        self.assertTrue(cfg["nws_ended_notices"])
+
+    def test_nws_enabled_reads_position_and_options(self):
+        """An enabled [nws] section gives the position, interval and ended-notice switch."""
+        cfg = config.load_config(self._write_ini(
+            MINIMAL + "[nws]\nenabled = yes\nlatitude = 47.6\nlongitude = -122.3\ncheck_minutes = 10\nended = no\n"))
+        self.assertTrue(cfg["nws_alerts"])
+        self.assertEqual((cfg["nws_latitude"], cfg["nws_longitude"]), (47.6, -122.3))
+        self.assertEqual(cfg["nws_check_minutes"], 10)
+        self.assertFalse(cfg["nws_ended_notices"])
+
+    def test_nws_enabled_needs_valid_position_and_interval(self):
+        """Enabled with a missing, non-numeric or out-of-range coordinate, or too short an interval, is an error."""
+        for body in ("enabled = yes\nlongitude = 1\n",
+                     "enabled = yes\nlatitude = north\nlongitude = 1\n",
+                     "enabled = yes\nlatitude = 91\nlongitude = 1\n",
+                     "enabled = yes\nlatitude = 1\nlongitude = -181\n",
+                     "enabled = yes\nlatitude = 1\nlongitude = 1\ncheck_minutes = 1\n"):
+            with self.subTest(body=body), self.assertRaises(config.ConfigError):
+                config.load_config(self._write_ini(MINIMAL + "[nws]\n" + body))
+
+    def test_nws_disabled_ignores_blank_position(self):
+        """enabled = no needs no position — the template's blank latitude/longitude are fine."""
+        cfg = config.load_config(self._write_ini(MINIMAL + "[nws]\nenabled = no\nlatitude =\nlongitude =\n"))
+        self.assertFalse(cfg["nws_alerts"])
+
 class ConfigPathTests(unittest.TestCase):
     """Unit tests for config.config_path()."""
 

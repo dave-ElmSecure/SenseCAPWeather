@@ -37,6 +37,14 @@ struct DashboardView: View {
     @State private var deviceName: String?
     /// The station's SenseCAP position, for the Sun & Moon and Derived rows.
     @State private var devicePosition: DevicePosition?
+    /// Fetches National Weather Service alerts for the station's position.
+    private let alertsClient = NWSAlertsClient()
+    /// The NWS alerts in force for the station's position, most severe
+    /// first; empty when there are none or they haven't been checked yet.
+    @State private var nwsAlerts: [NWSAlert] = []
+    /// Whether the last NWS alerts check failed — shown as a one-line note
+    /// so a missing alert row isn't mistaken for "no alerts".
+    @State private var nwsAlertsFailed = false
 
     // Same cadence as ios/'s DashboardView — SenseCAP only refreshes
     // "latest telemetry" every ~5 minutes, so refreshing more often than
@@ -98,6 +106,17 @@ struct DashboardView: View {
                         .font(.caption2)
                 }
 
+                ForEach(nwsAlerts) { alert in
+                    NWSAlertRowView(nwsAlert: alert)
+                }
+
+                if nwsAlertsFailed {
+                    Label("Couldn't check NWS alerts", systemImage: "exclamationmark.icloud")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
+                }
+
                 if readings.isEmpty && !isLoading && errorMessage == nil {
                     Text("No readings available yet.")
                         .foregroundStyle(.secondary)
@@ -146,8 +165,8 @@ struct DashboardView: View {
         async let weather: () = refreshReadings()
         async let extremes: () = refreshDailyExtremes()
         async let status: () = refreshStationStatus()
-        async let air: () = refreshAirQuality()
-        _ = await (weather, extremes, status, air)
+        async let positioned: () = refreshPositionDependents()
+        _ = await (weather, extremes, status, positioned)
         updateWidgets()
     }
 
@@ -216,23 +235,59 @@ struct DashboardView: View {
         return FeelsLike.temperatureC(airC: air, humidity: value("4098"), windMetersPerSecond: value("4105"))
     }
 
+    /// Fetches the station's name and position from SenseCAP, then the two
+    /// things that need the position — the NWS alerts and the Air Quality
+    /// row — side by side, like ios/'s refreshPositionDependents(). If the
+    /// position can't be fetched, the Air Quality row is removed and the
+    /// alerts are left as they were.
+    private func refreshPositionDependents() async {
+        guard let client else { return }
+        let info: DeviceInfo
+        do {
+            info = try await client.fetchDeviceInfo()
+        } catch is CancellationError {
+            return  // Superseded by a newer refresh.
+        } catch {
+            airQualityReading = nil
+            airQualityExtremes = nil
+            return
+        }
+        deviceName = info.name
+        devicePosition = info.position
+        async let alerts: () = refreshAlerts(position: info.position)
+        async let air: () = refreshAirQuality(position: info.position)
+        _ = await (alerts, air)
+    }
+
+    /// Fetches the NWS alerts for the station's position. On failure keeps
+    /// the alerts already shown and sets `nwsAlertsFailed`; a position
+    /// outside NWS coverage simply has no alerts.
+    ///
+    /// - Parameter position: The station's SenseCAP position.
+    private func refreshAlerts(position: DevicePosition) async {
+        do {
+            nwsAlerts = try await alertsClient.fetchActive(latitude: position.latitude, longitude: position.longitude)
+            nwsAlertsFailed = false
+        } catch {
+            // A refresh superseded mid-flight isn't a real failure.
+            if !Task.isCancelled { nwsAlertsFailed = true }
+        }
+    }
+
     /// Never surfaces an error to the UI — mirrors ios/'s
     /// refreshAirQuality() (in turn mirroring render_air_quality_tile() on
-    /// the web): no position on file, or an Open-Meteo failure, both just
-    /// mean the row doesn't render.
-    private func refreshAirQuality() async {
-        guard let client else { return }
+    /// the web): an Open-Meteo failure just means the row doesn't render.
+    ///
+    /// - Parameter position: The station's SenseCAP position.
+    private func refreshAirQuality(position: DevicePosition) async {
         do {
-            let info = try await client.fetchDeviceInfo()
-            deviceName = info.name
-            devicePosition = info.position
             let reading = try await airQualityClient.fetchCurrent(
-                latitude: info.position.latitude, longitude: info.position.longitude
+                latitude: position.latitude, longitude: position.longitude
             )
             airQualityReading = reading
             // Best-effort: a failure here only drops the row's low/high line.
             airQualityExtremes = try? await airQualityClient.fetchLast24hAQIRange(
-                latitude: info.position.latitude, longitude: info.position.longitude
+                latitude: position.latitude, longitude: position.longitude
             )
         } catch is CancellationError {
             // Superseded by a newer refresh — leave the row as it is.

@@ -19,8 +19,9 @@
 #      sys.path setup expects daemons/include to sit alongside it at a
 #      fixed relative location.
 #   5. Creates /etc/sensecap-weather/notifier.ini from the example
-#      template, prompting for the ntfy topic/server/access token and the
-#      stale-reading threshold, then locks the file down to be readable only
+#      template, prompting for the ntfy topic/server/access token, the
+#      stale-reading threshold and (optionally) the station position for
+#      National Weather Service alerts, then locks the file down to be readable only
 #      by the service account.
 #   6. Creates /var/log/sensecap-weather, owned by the service account
 #      (reused as-is if the poller has already created it).
@@ -61,6 +62,8 @@
 #   --token TOKEN             ntfy access token, for a protected topic — skips its prompt
 #   --stale-minutes N         Minutes without a reading before alerting
 #                              (min 15, default 30) — skips its prompt
+#   --nws-latitude LAT        Station latitude, to turn on NWS alerts
+#   --nws-longitude LON       Station longitude (both needed) — skip the prompt
 #   --non-interactive                    Never prompt; leave any value not given
 #                                         via the flags above as a placeholder
 #   -h, --help                            Show this help
@@ -79,6 +82,8 @@ TOPIC=""
 SERVER=""
 TOKEN=""
 STALE_MINUTES=""
+NWS_LATITUDE=""
+NWS_LONGITUDE=""
 
 MIN_STALE_MINUTES=15
 
@@ -95,6 +100,8 @@ while [[ $# -gt 0 ]]; do
         --server) SERVER="$2"; shift 2 ;;
         --token) TOKEN="$2"; shift 2 ;;
         --stale-minutes) STALE_MINUTES="$2"; shift 2 ;;
+        --nws-latitude) NWS_LATITUDE="$2"; shift 2 ;;
+        --nws-longitude) NWS_LONGITUDE="$2"; shift 2 ;;
         --non-interactive) NON_INTERACTIVE=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -178,6 +185,14 @@ fi
 
 if [[ -n "$STALE_MINUTES" && "$STALE_MINUTES" -lt "$MIN_STALE_MINUTES" ]]; then
     die "--stale-minutes must be at least $MIN_STALE_MINUTES."
+fi
+
+# A decimal number, optionally signed: what [nws] latitude/longitude take
+# (config.py range-checks them when the daemon starts).
+COORDINATE_RE='^-?[0-9]+(\.[0-9]+)?$'
+if [[ -n "$NWS_LATITUDE$NWS_LONGITUDE" ]]; then
+    [[ "$NWS_LATITUDE" =~ $COORDINATE_RE && "$NWS_LONGITUDE" =~ $COORDINATE_RE ]] \
+        || die "--nws-latitude and --nws-longitude must both be given, as decimal degrees."
 fi
 
 # ---------------------------------------------------------------------------
@@ -280,6 +295,20 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
                 STALE_MINUTES=""
             done
         fi
+        if [[ -z "$NWS_LATITUDE" ]]; then
+            echo
+            echo "National Weather Service alerts (US only): enter the station's position to be"
+            echo "notified of watches, warnings and advisories there. Leave blank to skip."
+            while true; do
+                read -rp "  Station latitude (e.g. 47.6062, blank to skip): " NWS_LATITUDE
+                [[ -z "$NWS_LATITUDE" ]] && break
+                read -rp "  Station longitude (e.g. -122.3321): " NWS_LONGITUDE
+                [[ "$NWS_LATITUDE" =~ $COORDINATE_RE && "$NWS_LONGITUDE" =~ $COORDINATE_RE ]] && break
+                echo "    Both must be decimal degrees."
+                NWS_LATITUDE=""
+                NWS_LONGITUDE=""
+            done
+        fi
     fi
     [[ -z "$STALE_MINUTES" ]] && STALE_MINUTES="30"
     if [[ "$STALE_MINUTES" -lt "$MIN_STALE_MINUTES" ]]; then
@@ -289,7 +318,7 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
 
     log "Writing settings into $(basename "$CONFIG_FILE") ..."
     NTFY_TOPIC="$TOPIC" NTFY_SERVER="$SERVER" NTFY_TOKEN="$TOKEN" NTFY_STALE_MINUTES="$STALE_MINUTES" \
-        python3 - "$CONFIG_FILE" <<'PYEOF'
+        NWS_LATITUDE="$NWS_LATITUDE" NWS_LONGITUDE="$NWS_LONGITUDE" python3 - "$CONFIG_FILE" <<'PYEOF'
 import os
 import sys
 
@@ -303,6 +332,10 @@ replacements = {
     "token =\n": f"token = {os.environ.get('NTFY_TOKEN', '')}\n" if os.environ.get("NTFY_TOKEN") else "",
     "stale_minutes = 30": f"stale_minutes = {os.environ.get('NTFY_STALE_MINUTES', '30')}",
 }
+if os.environ.get("NWS_LATITUDE") and os.environ.get("NWS_LONGITUDE"):
+    replacements["enabled = no\n"] = "enabled = yes\n"
+    replacements["latitude =\n"] = f"latitude = {os.environ['NWS_LATITUDE']}\n"
+    replacements["longitude =\n"] = f"longitude = {os.environ['NWS_LONGITUDE']}\n"
 for placeholder, value in replacements.items():
     if value:
         content = content.replace(placeholder, value)

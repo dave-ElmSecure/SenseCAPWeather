@@ -14,7 +14,7 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 - [`publishers/openweathermap/`](publishers/openweathermap/README.md) — publishes new readings to [OpenWeatherMap](https://openweathermap.org/stations) via its Weather Stations API 3.0, registering the station on first run. Implemented and tested against a live station.
 - [`publishers/awekas/`](publishers/awekas/README.md) — publishes new readings to [AWEKAS](https://www.awekas.at) via its semicolon-separated upload format. Implemented and tested against a live station.
 - [`publishers/mqtt/`](publishers/mqtt/README.md) — publishes new readings to an MQTT broker in [Home Assistant](https://www.home-assistant.io)'s MQTT discovery format, so the station appears in Home Assistant as a device with one entity per measurement. Uses its own standard-library MQTT 3.1.1 client. Implemented, not yet tested against a live Home Assistant.
-- [`notifier/`](notifier/README.md) — not a publisher: watches the same file and sends a push notification through [ntfy](https://ntfy.sh) when the station stops reporting, goes offline, or its battery runs low. Implemented.
+- [`notifier/`](notifier/README.md) — not a publisher: watches the same file and sends a push notification through [ntfy](https://ntfy.sh) when the station stops reporting, goes offline, or its battery runs low, and (optionally) when the National Weather Service issues an alert for the station's location. Implemented.
 
 Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
 

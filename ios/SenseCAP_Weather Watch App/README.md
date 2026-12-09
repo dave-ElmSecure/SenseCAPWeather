@@ -304,6 +304,17 @@ same watchOS Simulator `URLProtocol` reason as `fetchDeviceInfo()` (see
 "Unit tests" below). There's no Tile Order page here, so there's no tile
 hiding either: the watch shows every row.
 
+## NWS alerts
+
+National Weather Service alerts for the station's SenseCAP position appear
+as rows under the header, each tinted by severity with the event name and
+when it ends. Tapping one opens its full text. `Models/NWSAlert.swift` is
+a copy of `ios/`'s. `Networking/NWSAlertsClient.swift` is a copy too, but
+it declares its own `NWSError`, because the watch has no `NWSClient.swift`
+(no forecast screen). If the check fails, a grey "Couldn't check NWS
+alerts" line appears instead. See [`ios/README.md`](../README.md)'s "NWS
+alerts" for the shared rules.
+
 ## Setup
 
 1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) if you don't

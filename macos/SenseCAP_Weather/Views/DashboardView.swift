@@ -79,6 +79,14 @@ struct DashboardView: View {
 
     /// Fetches Open-Meteo air-quality data.
     private let airQualityClient = AirQualityClient()
+    /// Fetches National Weather Service alerts for the station's position.
+    private let alertsClient = NWSAlertsClient()
+    /// The NWS alerts in force for the station's position, most severe
+    /// first; empty when there are none or they haven't been checked yet.
+    @State private var nwsAlerts: [NWSAlert] = []
+    /// Why the last NWS alerts check failed, or nil — shown under the
+    /// banners so a missing banner isn't mistaken for "no alerts".
+    @State private var nwsAlertsError: String?
     /// The current Air Quality tile's reading, or nil if unavailable.
     @State private var airQualityReading: AirQualityReading?
     /// The station's position, used both for the Air Quality tile's fetch
@@ -181,6 +189,8 @@ struct DashboardView: View {
                             .foregroundStyle(.orange)
                         }
                     }
+
+                    NWSAlertsSection(alerts: nwsAlerts, errorMessage: nwsAlertsError)
 
                     if readings.isEmpty && !isLoading && errorMessage == nil {
                         Text("No readings available yet.")
@@ -302,8 +312,8 @@ struct DashboardView: View {
         async let weather: () = refreshReadings()
         async let extremes: () = refreshDailyExtremes()
         async let status: () = refreshStationStatus()
-        async let air: () = refreshAirQuality()
-        _ = await (weather, extremes, status, air)
+        async let positioned: () = refreshPositionDependents()
+        _ = await (weather, extremes, status, positioned)
         updateWidgets()
     }
 
@@ -398,28 +408,68 @@ struct DashboardView: View {
         }
     }
 
-    /// Never surfaces an error to the UI — mirrors render_air_quality_tile()
-    /// on the web (returns "" — no tile at all — on any failure, including
-    /// no position on file for this device with SenseCAP). A single missing
-    /// tile is low-friction enough not to need its own error banner on top
-    /// of the SenseCAP one.
-    private func refreshAirQuality() async {
+    /// Fetches the station's name and position from SenseCAP, then refreshes
+    /// the two things that need the position — the NWS alerts and the Air
+    /// Quality tile — side by side, so a failure in one can't hold up or
+    /// cancel the other. If the position itself can't be fetched, the Air
+    /// Quality tile is removed (as before) and the alerts are left as they
+    /// were, since there's nothing new to check them against.
+    private func refreshPositionDependents() async {
         guard let client else { return }
+        let info: DeviceInfo
         do {
-            let info = try await client.fetchDeviceInfo()
-            // Set as soon as we have it, before the Open-Meteo call below —
-            // a transient Air Quality failure shouldn't blank out a device
-            // name the title bar already has.
-            deviceName = info.name
+            info = try await client.fetchDeviceInfo()
+        } catch is CancellationError {
+            return  // Superseded by a newer refresh.
+        } catch {
+            airQualityReading = nil
+            airQualityExtremes = nil
+            devicePosition = nil
+            return
+        }
+        // Set as soon as we have it, before the Open-Meteo call — a
+        // transient Air Quality failure shouldn't blank out a device name
+        // the title bar already has.
+        deviceName = info.name
+        async let alerts: () = refreshAlerts(position: info.position)
+        async let air: () = refreshAirQuality(position: info.position)
+        _ = await (alerts, air)
+    }
+
+    /// Fetches the NWS alerts for the station's position. On failure keeps
+    /// the alerts already shown and sets `nwsAlertsError`, mirroring
+    /// _nws_alerts.py's build_alerts_html() on the web; a position outside
+    /// NWS coverage simply has no alerts (NWSAlertsClient returns []).
+    ///
+    /// - Parameter position: The station's SenseCAP position.
+    private func refreshAlerts(position: DevicePosition) async {
+        do {
+            nwsAlerts = try await alertsClient.fetchActive(latitude: position.latitude, longitude: position.longitude)
+            nwsAlertsError = nil
+        } catch {
+            // A refresh superseded mid-flight isn't a real failure.
+            if Task.isCancelled { return }
+            nwsAlertsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// Never surfaces an error to the UI — mirrors render_air_quality_tile()
+    /// on the web (returns "" — no tile at all — on any failure). A single
+    /// missing tile is low-friction enough not to need its own error banner
+    /// on top of the SenseCAP one.
+    ///
+    /// - Parameter position: The station's SenseCAP position.
+    private func refreshAirQuality(position: DevicePosition) async {
+        do {
             let reading = try await airQualityClient.fetchCurrent(
-                latitude: info.position.latitude, longitude: info.position.longitude
+                latitude: position.latitude, longitude: position.longitude
             )
-            devicePosition = info.position
+            devicePosition = position
             airQualityReading = reading
             // The low/high line is optional — a failed history fetch just
             // leaves it off rather than dropping the whole tile.
             let history = try? await airQualityClient.fetchHistory(
-                latitude: info.position.latitude, longitude: info.position.longitude, range: .day
+                latitude: position.latitude, longitude: position.longitude, range: .day
             )
             airQualityExtremes = history.flatMap { ValueRange(of: $0.map(\.value)) }
         } catch is CancellationError {

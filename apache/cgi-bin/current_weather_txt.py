@@ -7,7 +7,10 @@ an icon/graphics-based dashboard of the same data, see current_weather.py.
 The page title/heading is "SenseCAP Weather" plus " - <device name>" when
 SenseCAP has a name on file for the device (Device Management API's
 view_devices — see _device_position.py's get_device_name(), 24h-cached same
-as the device position current_weather.py uses); omitted otherwise.
+as the device position current_weather.py uses); omitted otherwise. Any
+National Weather Service alerts in force for the station's registered
+position are listed above the readings, as on current_weather.py (see
+_nws_alerts.py).
 
 Query params:
     device_eui (optional if set as `device_eui` in config.ini) device identifier
@@ -22,7 +25,8 @@ import time
 # directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
-from _device_position import get_device_name
+from _device_position import get_device_name, get_device_position
+from _nws_alerts import build_alerts_html
 from _station_status import fetch_station_status, station_warnings, warning_message
 from _unit_preferences import current_units
 from _weather_readings import fetch_current_readings, format_time, latest_time, parse_iso_to_epoch_ms
@@ -45,6 +49,17 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   th {{ font-weight: 600; color: #444; width: 55%; }}
   .error {{ color: #b00020; }}
   .warning {{ color: #9a5200; font-size: 0.9em; }}
+  .nws-alert {{ border-left: 5px solid #898781; padding: 0.3em 0.7em; margin: 0.6em 0; background: #f6f6f4; }}
+  .nws-alert summary {{ cursor: pointer; font-weight: 600; }}
+  .nws-alert .alert-until {{ font-weight: 400; color: #666; font-size: 0.9em; }}
+  .nws-alert .alert-body {{ font-size: 0.9em; }}
+  .nws-alert .alert-meta {{ color: #666; }}
+  .nws-alert h4 {{ margin: 0.8em 0 0.3em; font-size: 1em; }}
+  .alert-extreme {{ border-left-color: #8e24aa; }}
+  .alert-severe {{ border-left-color: #d03b3b; }}
+  .alert-moderate {{ border-left-color: #ec835a; }}
+  .alert-minor {{ border-left-color: #fab219; }}
+  .alert-error {{ color: #888; font-size: 0.85em; }}
 </style>
 </head>
 <body>
@@ -55,7 +70,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 """
 
 
-def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=None, now_ms=None):
+def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=None, now_ms=None, alerts_html=""):
     """Render the full HTML page for one set of (or a failed) reading fetch.
 
     Args:
@@ -73,6 +88,9 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=
             shown one per line under the "As of" line; None/[] for none.
         now_ms: the current epoch ms, for the warnings' "… ago"; defaults
             to now.
+        alerts_html: pre-rendered National Weather Service alerts from
+            `_nws_alerts.build_alerts_html`, shown above the readings table.
+            Defaults to "".
 
     Returns:
         A complete HTML document as a string, ready to hand to
@@ -92,6 +110,7 @@ def render_page(readings, tz_name="UTC", error=None, device_name=None, warnings=
             since_text = format_time(latest, tz_name)
             for w in warnings:
                 parts.append(f'<p class="warning">&#9888; {html.escape(warning_message(w, now_ms, since_text))}</p>')
+        parts.append(alerts_html)
         parts.append("<table>")
         for r in readings:
             label = html.escape(r["label"])
@@ -134,6 +153,7 @@ def main():
 
         device_name = None
         warnings = None
+        alerts_html = ""
         if not error:
             try:
                 device_name = get_device_name(device_eui, config)
@@ -146,9 +166,15 @@ def main():
             warnings = station_warnings(
                 parse_iso_to_epoch_ms(latest_time(readings)), station_status, round(time.time() * 1000)
             )
+            try:
+                lat, lon = get_device_position(device_eui, config)
+            except Exception:
+                lat = lon = None  # no position on file: no alerts section
+            alerts_html = build_alerts_html(lat, lon, tz_name)
 
         common.respond_html(
-            status, render_page(readings, tz_name, error=error, device_name=device_name, warnings=warnings)
+            status,
+            render_page(readings, tz_name, error=error, device_name=device_name, warnings=warnings, alerts_html=alerts_html),
         )
     except common.ApiError as exc:
         # A known, well-formed failure — render an error page rather than

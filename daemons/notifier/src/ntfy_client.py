@@ -38,7 +38,7 @@ def _header_safe(text):
     return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
-def build_request(cfg, title, message, tags):
+def build_request(cfg, title, message, tags, priority=None):
     """Builds the ntfy publish request.
 
     Args:
@@ -47,13 +47,16 @@ def build_request(cfg, title, message, tags):
         title (str): Notification title.
         message (str): Notification body (UTF-8).
         tags (str): Comma-separated ntfy tags, e.g. ``"warning"``.
+        priority (str | None): ntfy priority for this notification (one of
+            ``config.PRIORITIES``); None = the configured ``priority``. NWS
+            alerts pass their own, chosen by severity.
 
     Returns:
         urllib.request.Request: The ``POST``, ready to send.
     """
     headers = {
         "Title": _header_safe(title),
-        "Priority": cfg["priority"],
+        "Priority": priority or cfg["priority"],
         "Tags": _header_safe(tags),
         "Content-Type": "text/plain; charset=utf-8",
     }
@@ -79,7 +82,7 @@ def logged_url(cfg):
     return f"{cfg['server']}/********"
 
 
-def send(cfg, logger, status_tracker, title, message, tags):
+def send(cfg, logger, status_tracker, title, message, tags, priority=None):
     """Delivers one notification.
 
     Args:
@@ -90,13 +93,14 @@ def send(cfg, logger, status_tracker, title, message, tags):
         title (str): Notification title.
         message (str): Notification body.
         tags (str): ntfy tags.
+        priority (str | None): Passed to :func:`build_request`.
 
     Raises:
         NtfyError: If the request failed outright or ntfy answered
             anything but 200 (e.g. 401/403 for a bad token, 429 when the
             server's rate limit is hit).
     """
-    request = build_request(cfg, title, message, tags)
+    request = build_request(cfg, title, message, tags, priority)
     try:
         status, body = http_client.logged_request(
             request,
