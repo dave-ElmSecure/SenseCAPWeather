@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Export options for App Store Connect (TestFlight and App Store) builds of
+  the iOS app, its watch app and both widget extensions. Used by
+  `xcodebuild -exportArchive` — see ios/README.md's "App Store and
+  TestFlight".
+
+  The archive itself is signed for ad hoc (project.yml's manual signing);
+  the export step re-signs everything with the Apple Distribution
+  certificate and App Store provisioning profiles, which automatic signing
+  creates (with -allowProvisioningUpdates) for each bundle ID on first use.
+  destination "export" writes the .ipa locally; change it to "upload" to
+  send the build straight to App Store Connect instead.
+-->
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>export</string>
+	<key>teamID</key>
+	<string>439DFSB44F</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>

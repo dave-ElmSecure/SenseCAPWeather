@@ -241,6 +241,44 @@ iOS catalog plus the macOS-only "Dashboard" tab title. As with the shared
 Swift files, keep the two catalogs in step when a string changes in both
 apps.
 
+## App Store and TestFlight
+
+The Mac app ships on the same App Store Connect record as the iOS app
+(same bundle ID, `org.davemercer.sensecap-weather`; add macOS as a platform
+for universal purchase). See [ios/README.md](../ios/README.md)'s "App Store
+and TestFlight" for the shared checklist (privacy policy, App Privacy,
+export compliance, review credentials, the "SenseCAP" name).
+
+What's in place for the Mac:
+
+- **App Sandbox.** Required on the Mac App Store. The app's entitlements
+  (`project.yml`) turn it on, with outgoing network connections, Location
+  Services (the Local forecast tab) and the App Group it shares with the
+  widget, which was already sandboxed. Everything else it touches already
+  lives in its container: UserDefaults, Application Support (the Records
+  store), and its keychain items. A copy installed before the sandbox kept
+  its settings, Records history and credentials outside the container, so
+  the first sandboxed build starts fresh unless those are copied in (to
+  `~/Library/Containers/org.davemercer.sensecap-weather/Data/Library/`).
+- **Privacy manifest.** `Privacy/PrivacyInfo.xcprivacy` (a copy of the iOS
+  one) is built into the app and the widget.
+- **Distribution signing.** `ExportOptions-AppStore.plist` exports for App
+  Store Connect with automatic signing: the Apple Distribution certificate
+  signs the app and the Mac Installer Distribution ("3rd Party Mac
+  Developer Installer") certificate the `.pkg`. Both are in the keychain.
+
+To make a build (or Product → Archive, then Distribute App in Xcode):
+```
+xcodebuild -project macos/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather \
+  -configuration Release -destination 'generic/platform=macOS' \
+  -archivePath build/SenseCAP_Weather-macOS.xcarchive archive
+xcodebuild -exportArchive -archivePath build/SenseCAP_Weather-macOS.xcarchive \
+  -exportOptionsPlist macos/ExportOptions-AppStore.plist \
+  -exportPath build/AppStore-macOS -allowProvisioningUpdates
+```
+then upload the `.pkg` with Transporter. Raise `CURRENT_PROJECT_VERSION`
+in `project.yml` for every upload. Mac screenshots are needed too.
+
 ## Unit tests
 
 `AstronomyTests`, `DerivedValuesTests`, `WindRoseTests` and

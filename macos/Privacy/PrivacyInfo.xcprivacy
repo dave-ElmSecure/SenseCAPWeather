@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Apple privacy manifest, bundled into the Mac app and its widget extension
+  (see project.yml); a copy of ios/Privacy/PrivacyInfo.xcprivacy. The App
+  Store requires one per bundle that uses a "required reason" API.
+
+  - No tracking, and no tracking domains.
+  - No data collected by the developer: the apps talk directly to SenseCAP,
+    the National Weather Service, Open-Meteo and RainViewer, and nothing is
+    sent to a server of ours. Keep this in step with the App Privacy answers
+    in App Store Connect.
+  - Required-reason APIs: only UserDefaults (settings, unit choices, tile
+    order, the device EUI), read and written by the app itself — reason
+    CA92.1. Re-check if code starts using file timestamps, system uptime or
+    disk space (see macos/README.md's "App Store and TestFlight").
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

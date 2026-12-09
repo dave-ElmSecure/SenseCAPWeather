@@ -22,6 +22,7 @@ targets:
     sources:
       - path: SenseCAP_Weather
       - path: Localization
+      - path: Privacy # PrivacyInfo.xcprivacy (App Store privacy manifest), in both shipping targets
     dependencies:
       - target: SenseCAP_Weather Widgets
         embed: true
@@ -29,9 +30,19 @@ targets:
     # access group for the widgets' copy of the credentials (see
     # Models/WidgetConfig.swift). Team-ID-prefixed groups need no
     # provisioning profile on macOS.
+    #
+    # The App Sandbox is required for the Mac App Store. Inside it the app
+    # needs: outgoing connections (SenseCAP, NWS, Open-Meteo, RainViewer),
+    # and Location Services for the Local forecast tab (LocationProvider).
+    # Everything else it touches is already in its own container:
+    # Application Support (RecordsStore), UserDefaults, its keychain items,
+    # and the App Group container above (WidgetConfig).
     entitlements:
       path: SenseCAP_Weather/SenseCAP_Weather.entitlements
       properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.personal-information.location: true
         com.apple.security.application-groups:
           - 439DFSB44F.org.davemercer.sensecap-weather
     info:
@@ -83,6 +94,7 @@ targets:
       - path: SenseCAP_Weather/Formatting
       - path: SenseCAP_Weather/Networking
       - path: Localization
+      - path: Privacy
     entitlements:
       path: Widgets/SenseCAP_Weather Widgets.entitlements
       properties:

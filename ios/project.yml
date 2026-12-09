@@ -57,6 +57,7 @@ targets:
     sources:
       - path: SenseCAP_Weather
       - path: Localization
+      - path: Privacy # PrivacyInfo.xcprivacy (App Store privacy manifest), in every shipping target
     dependencies:
       - target: SenseCAP_Weather Watch App
         embed: true
@@ -92,6 +93,16 @@ targets:
           Used to find and pair with a SenseCAP Indicator over Bluetooth
           so it can be set up with your Wi-Fi network and SenseCAP station
           (Settings → Add SenseCAP Indicator).
+        # Never shown: the app doesn't use the camera. Required anyway because
+        # the ESPProvision pairing library contains a QR-code scanner
+        # (ESPProvisionManager.scanQRCode) that links AVFoundation's camera
+        # APIs, and App Store Connect rejects any upload whose binary does
+        # that without this key (ITMS-90683). Translated in
+        # Localization/InfoPlist.xcstrings like the other prompts.
+        NSCameraUsageDescription: >-
+          SenseCAP Weather doesn't use the camera. This permission is only
+          listed because the SenseCAP Indicator pairing library includes a
+          QR-code scanner the app never opens.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -163,7 +174,10 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: SenseCAP_Weather Watch App
+        excludes:
+          - README.md # docs, not a resource — keep it out of the shipped bundle
       - path: Localization
+      - path: Privacy
     dependencies:
       - target: SenseCAP_Weather Watch Widgets
         embed: true
@@ -231,6 +245,7 @@ targets:
         excludes:
           - IndicatorProvisioningClient.swift
       - path: Localization
+      - path: Privacy
     entitlements:
       path: Widgets/SenseCAP_Weather Widgets.entitlements
       properties:
@@ -288,6 +303,7 @@ targets:
       - path: SenseCAP_Weather Watch App/Formatting
       - path: SenseCAP_Weather Watch App/Networking
       - path: Localization
+      - path: Privacy
     entitlements:
       path: Widgets/SenseCAP_Weather Watch Widgets.entitlements
       properties:

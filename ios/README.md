@@ -77,6 +77,78 @@ The Simulator-only paths (the test suites) need none of this: the
 device-specific settings are SDK-conditional (`[sdk=iphoneos*]` /
 `[sdk=watchos*]`), so Simulator builds sign against no team at all.
 
+## App Store and TestFlight
+
+The project is set up for App Store Connect builds (TestFlight and the App
+Store) alongside the ad-hoc builds above; nothing about day-to-day signing
+changes. One App Store Connect app record covers the iOS app, its watch app
+and both widget extensions, and, since the Mac app shares the bundle ID
+`org.davemercer.sensecap-weather`, the Mac app too (add macOS as a platform
+on the same record: universal purchase).
+
+What's in place:
+
+- **Distribution signing.** `ExportOptions-AppStore.plist` exports with
+  method `app-store-connect` and automatic signing: the archive is signed
+  ad hoc as usual, and the export re-signs every bundle with the Apple
+  Distribution certificate and App Store provisioning profiles that Xcode
+  creates for each bundle ID on first use (needs your Apple ID signed in
+  under Xcode → Settings → Accounts, and `-allowProvisioningUpdates`).
+- **Privacy manifest.** `Privacy/PrivacyInfo.xcprivacy` is built into all
+  four shipping targets: no tracking, no data collected, and UserDefaults
+  declared with reason `CA92.1` (the app's own settings), the only
+  required-reason API the code uses. Re-check it if code starts reading
+  file timestamps, system uptime or free disk space.
+  SwiftProtobuf ships its own manifest; ESPProvision needs none.
+- **Camera purpose string.** `NSCameraUsageDescription` is declared (and
+  translated) even though the app never uses the camera: ESPProvision's
+  unused QR-code scanner links AVFoundation's camera APIs, and App Store
+  Connect rejects an upload that does that without the key (ITMS-90683).
+  The prompt can never appear, since nothing starts the scanner.
+- Store-ready icons (1024 px, no alpha), all four iPad orientations (needed
+  for iPad multitasking), translated name and permission prompts, and
+  version `1.0.0` build `1`.
+
+To make a build (Xcode's Product → Archive, then Distribute App → App Store
+Connect, does the same):
+```
+xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath build/SenseCAP_Weather-iOS.xcarchive archive
+xcodebuild -exportArchive -archivePath build/SenseCAP_Weather-iOS.xcarchive \
+  -exportOptionsPlist ios/ExportOptions-AppStore.plist \
+  -exportPath build/AppStore-iOS -allowProvisioningUpdates
+```
+Then upload `build/AppStore-iOS/SenseCAP_Weather.ipa` with Apple's
+Transporter app, or set `destination` to `upload` in the export options to
+send it straight to App Store Connect. Every upload needs a new build
+number: raise `CURRENT_PROJECT_VERSION` in `project.yml` (all targets
+together; it feeds every Info.plist's `CFBundleVersion`) and regenerate.
+
+Still to do in App Store Connect, which needs your account:
+
+- **Create the app record** for bundle ID `org.davemercer.sensecap-weather`
+  (register the App IDs first if the export hasn't already), with a
+  privacy policy URL, which every app needs.
+- **App Privacy:** "Data Not Collected" matches the manifest. The app sends
+  the station's or your location to the NWS and Open-Meteo to fetch
+  forecasts, but nothing reaches a server of ours; confirm you're happy
+  with that answer.
+- **Export compliance:** `ITSAppUsesNonExemptEncryption` is deliberately
+  not set, so App Store Connect asks for each build. Besides HTTPS, the
+  BLE pairing session with the Indicator is encrypted by ESPProvision
+  (Curve25519 key exchange and AES), so answer this yourself rather than
+  have it hard-coded; once decided, the key can go in `project.yml`.
+- **App Review notes:** the app does nothing without SenseCAP credentials,
+  so give the reviewers a working device EUI, Application ID and API key
+  (a read-only key if you can), and say the Indicator pairing needs
+  hardware.
+- **Screenshots** for iPhone, iPad and Apple Watch, the description,
+  keywords, age rating and category (Weather).
+- **The name:** "SenseCAP" is Seeed Studio's brand, which App Review can
+  question (guideline 5.2); be ready to show permission, or rename the
+  store listing.
+
 ## Where credentials live
 
 - Device EUI: `UserDefaults` (not a secret).
