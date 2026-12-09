@@ -1,3 +1,4 @@
+import Combine // autoRefreshTimer's inferred type is Combine's Publishers.Autoconnect<Timer.TimerPublisher>
 import SwiftUI
 import WidgetKit
 
