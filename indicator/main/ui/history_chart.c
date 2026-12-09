@@ -10,6 +10,8 @@
 #include "../format/measurement.h"
 #include "../format/rain_accumulation.h"
 #include "../format/unit_preferences.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -277,9 +279,13 @@ static void update_extremes_label(void)
         }
     }
     if (first > last) {
-        lv_label_set_text(s_extremes_label, s_rain_cumulative != NULL
-                                                ? LV_SYMBOL_DOWN " Min --   " LV_SYMBOL_UP " Max --   Total --"
-                                                : LV_SYMBOL_DOWN " Min --      " LV_SYMBOL_UP " Max --");
+        if (s_rain_cumulative != NULL) {
+            lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " %s --   " LV_SYMBOL_UP " %s --   %s --", tr("Min"),
+                                  tr("Max"), tr("Total"));
+        } else {
+            lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " %s --      " LV_SYMBOL_UP " %s --", tr("Min"),
+                                  tr("Max"));
+        }
         return;
     }
     double min_value = s_points[first].value;
@@ -299,12 +305,12 @@ static void update_extremes_label(void)
         char total_text[24];
         format_extreme(total_text, sizeof(total_text), total > 0.0 ? total : 0.0, s_measurement_id,
                        s_fallback_unit);
-        lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s   " LV_SYMBOL_UP " Max %s   Total %s",
-                              min_text, max_text, total_text);
+        lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " %s %s   " LV_SYMBOL_UP " %s %s   %s %s", tr("Min"),
+                              min_text, tr("Max"), max_text, tr("Total"), total_text);
         return;
     }
-    lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " Min %s      " LV_SYMBOL_UP " Max %s", min_text,
-                          max_text);
+    lv_label_set_text_fmt(s_extremes_label, LV_SYMBOL_DOWN " %s %s      " LV_SYMBOL_UP " %s %s", tr("Min"), min_text,
+                          tr("Max"), max_text);
 }
 
 // Enables/disables the zoom buttons for s_zoom_level: "-" only while
@@ -555,7 +561,7 @@ void history_chart_show(const char *measurement_id)
 
     lv_obj_t *back_btn = lv_btn_create(header);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
+    lv_label_set_text_fmt(lv_label_create(back_btn), LV_SYMBOL_LEFT " %s", tr("Back"));
 
     bool is_air_quality = strcmp(measurement_id, AIR_QUALITY_ID) == 0;
     onboard_chart_info_t onboard_info;
@@ -564,7 +570,7 @@ void history_chart_show(const char *measurement_id)
     const char *title = is_air_quality ? "Air Quality"
                          : is_onboard  ? onboard_info.label
                                        : measurement_info_for(measurement_id)->label;
-    lv_label_set_text(s_title_label, title);
+    lv_label_set_text(s_title_label, tr(title));
 
     // Zoom out / zoom in buttons, right side of the header — see
     // change_zoom(). Every chart opens un-zoomed.
@@ -629,7 +635,7 @@ void history_chart_show(const char *measurement_id)
     lv_obj_set_flex_align(axis_col, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
     for (int i = 0; i < AXIS_LABEL_COUNT; i++) {
         s_axis_labels[i] = lv_label_create(axis_col);
-        lv_obj_set_style_text_font(s_axis_labels[i], &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(s_axis_labels[i], &sensecap_latin_14, 0);
         lv_label_set_text(s_axis_labels[i], "");
     }
 

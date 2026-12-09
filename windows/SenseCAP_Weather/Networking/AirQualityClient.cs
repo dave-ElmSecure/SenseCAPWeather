@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Networking;
 
@@ -28,13 +29,13 @@ public sealed class AirQualityException : Exception
     }
 
     public static AirQualityException Http(int statusCode) =>
-        new(AirQualityErrorKind.Http, $"Open-Meteo returned HTTP {statusCode}.", statusCode);
+        new(AirQualityErrorKind.Http, Loc.F("Open-Meteo returned HTTP {0}.", statusCode), statusCode);
 
     public static AirQualityException Network(Exception inner) =>
-        new(AirQualityErrorKind.Network, $"Could not reach Open-Meteo: {inner.Message}", inner: inner);
+        new(AirQualityErrorKind.Network, Loc.F("Could not reach Open-Meteo: {0}", inner.Message), inner: inner);
 
     public static AirQualityException MalformedResponse() =>
-        new(AirQualityErrorKind.MalformedResponse, "Open-Meteo returned an unexpected response shape.");
+        new(AirQualityErrorKind.MalformedResponse, Loc.T("Open-Meteo returned an unexpected response shape."));
 }
 
 /// <summary>

@@ -20,9 +20,9 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         var errorDescription: String? {
             switch self {
             case .denied:
-                return "Location access is denied. Enable it for this app in Settings to see the local forecast."
+                return String(localized: "Location access is denied. Enable it for this app in Settings to see the local forecast.")
             case .unavailable:
-                return "Could not determine the current location."
+                return String(localized: "Could not determine the current location.")
             }
         }
     }

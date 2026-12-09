@@ -8,6 +8,7 @@ options:
   # Sets the generated project's LastUpgradeCheck, so Xcode doesn't offer
   # to "update to recommended settings" on every open.
   xcodeVersion: "26.6"
+  developmentLanguage: en
 
 # Project-level build settings. These were originally hand-added to the
 # generated .xcodeproj (commit 6e5ede4, "Build Optimizations"), which meant
@@ -18,6 +19,11 @@ settings:
     DEAD_CODE_STRIPPING: "YES"
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
     STRING_CATALOG_GENERATE_SYMBOLS: "YES"
+    # Have the Swift compiler extract every String(localized:)/Text("…") key, so
+    # `xcodebuild -exportLocalizations` (and Xcode's String Catalog editor) see
+    # them all — Xcode turns these on for new projects; XcodeGen doesn't.
+    SWIFT_EMIT_LOC_STRINGS: "YES"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
 # Deliberate, documented exception to this repo's "Apple frameworks only,
 # no CocoaPods/SPM packages" rule (see root CLAUDE.md) — the SenseCAP
 # Indicator BLE pairing flow (Settings → Add SenseCAP Indicator, see
@@ -50,6 +56,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: SenseCAP_Weather
+      - path: Localization
     dependencies:
       - target: SenseCAP_Weather Watch App
         embed: true
@@ -69,6 +76,10 @@ targets:
     info:
       path: SenseCAP_Weather/Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         LSApplicationCategoryType: public.app-category.weather
         LSRequiresIPhoneOS: true
@@ -99,7 +110,7 @@ targets:
         PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         # Not generated: Xcode would override CFBundleName with PRODUCT_NAME.
         GENERATE_INFOPLIST_FILE: false
@@ -152,6 +163,7 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: SenseCAP_Weather Watch App
+      - path: Localization
     dependencies:
       - target: SenseCAP_Weather Watch Widgets
         embed: true
@@ -165,6 +177,10 @@ targets:
     info:
       path: SenseCAP_Weather Watch App/Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         # Xcode adds this to generated watch-app Info.plists; kept so the bundle is unchanged.
         "MinimumOSVersion~ipad": "9.0"
@@ -177,7 +193,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.watchkitapp
         PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
         GENERATE_INFOPLIST_FILE: false
@@ -214,6 +230,7 @@ targets:
       - path: SenseCAP_Weather/Networking
         excludes:
           - IndicatorProvisioningClient.swift
+      - path: Localization
     entitlements:
       path: Widgets/SenseCAP_Weather Widgets.entitlements
       properties:
@@ -222,6 +239,10 @@ targets:
     info:
       path: Widgets/iOS-Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSExtension:
@@ -231,7 +252,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.widgets
         PRODUCT_NAME: SenseCAP_Weather_Widgets
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
         GENERATE_INFOPLIST_FILE: false
@@ -266,6 +287,7 @@ targets:
       - path: SenseCAP_Weather Watch App/Models
       - path: SenseCAP_Weather Watch App/Formatting
       - path: SenseCAP_Weather Watch App/Networking
+      - path: Localization
     entitlements:
       path: Widgets/SenseCAP_Weather Watch Widgets.entitlements
       properties:
@@ -274,6 +296,10 @@ targets:
     info:
       path: Widgets/watchOS-Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSExtension:
@@ -283,7 +309,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.watchkitapp.widgets
         PRODUCT_NAME: SenseCAP_Weather_Watch_Widgets
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
         GENERATE_INFOPLIST_FILE: false

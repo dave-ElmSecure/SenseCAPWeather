@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -13,11 +14,12 @@ public partial class DayHourlyForecastWindow : Window
     public DayHourlyForecastWindow(DailyForecastPeriod day, IReadOnlyList<HourlyForecastPeriod> hours, AQIForecast aqiForecast)
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
 
         var today = DateTime.Today;
         var localDate = day.Date.ToLocalTime().Date;
-        var dayLabel = localDate == today ? "Today"
-            : localDate == today.AddDays(1) ? "Tomorrow"
+        var dayLabel = localDate == today ? Loc.T("Today")
+            : localDate == today.AddDays(1) ? Loc.T("Tomorrow")
             : day.Date.ToLocalTime().ToString("dddd, MMMM d", CultureInfo.CurrentCulture);
         Title = dayLabel;
         TitleText.Text = dayLabel;

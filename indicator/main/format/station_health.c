@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "lvgl.h"
+#include "format/i18n.h"
 
 // Epoch time of 2020-01-01T00:00:00Z — any clock reading before it means
 // SNTP hasn't set the time yet, so "how old is this reading" is meaningless.
@@ -46,20 +47,28 @@ size_t station_health_format(char *out, size_t out_size, time_t latest_utc, cons
         gmtime_r(&now_local, &now_tm);
         char when[24];
         bool same_day = latest_tm.tm_year == now_tm.tm_year && latest_tm.tm_yday == now_tm.tm_yday;
-        strftime(when, sizeof(when), same_day ? "%H:%M" : "%m/%d %H:%M", &latest_tm);
-        snprintf(line, sizeof(line), LV_SYMBOL_WARNING " No new readings since %s", when);
+        char pattern[16]; // the time alone, or the language's short date then the time
+        snprintf(pattern, sizeof(pattern), "%s%s", same_day ? "" : i18n_numeric_date_format(false),
+                 same_day ? "%H:%M" : " %H:%M");
+        strftime(when, sizeof(when), pattern, &latest_tm);
+        char format[96]; // the symbol plus the translated "since %s" pattern
+        snprintf(format, sizeof(format), LV_SYMBOL_WARNING " %s", tr("No new readings since %s"));
+        snprintf(line, sizeof(line), format, when);
         append_line(out, out_size, line);
         count++;
     } else if (status != NULL && !status->online) {
-        append_line(out, out_size, LV_SYMBOL_WARNING " SenseCAP reports the station offline");
+        snprintf(line, sizeof(line), LV_SYMBOL_WARNING " %s", tr("SenseCAP reports the station offline"));
+        append_line(out, out_size, line);
         count++;
     }
 
     if (status != NULL && status->battery_low) {
         if (status->battery_percent >= 0) {
-            snprintf(line, sizeof(line), LV_SYMBOL_BATTERY_1 " Station battery low (%d%%)", status->battery_percent);
+            char format[96]; // the symbol plus the translated "(%d%%)" pattern
+            snprintf(format, sizeof(format), LV_SYMBOL_BATTERY_1 " %s", tr("Station battery low (%d%%)"));
+            snprintf(line, sizeof(line), format, status->battery_percent);
         } else {
-            snprintf(line, sizeof(line), LV_SYMBOL_BATTERY_1 " Station battery low");
+            snprintf(line, sizeof(line), LV_SYMBOL_BATTERY_1 " %s", tr("Station battery low"));
         }
         append_line(out, out_size, line);
         count++;

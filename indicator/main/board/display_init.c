@@ -12,6 +12,7 @@
 #include "bsp_board.h"
 #include "bsp_lcd.h"
 #include "indev/indev.h"
+#include "fonts/sensecap_fonts.h"
 
 // ESP_LOG tag for every log line this file emits. Fixed string, never
 // changes at runtime.
@@ -420,7 +421,7 @@ void display_set_theme(app_theme_t theme)
     // this app has no distinct second accent color to give it instead.
     lv_theme_t *lvgl_theme =
         lv_theme_default_init(disp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_BLUE), dark,
-                               LV_FONT_DEFAULT);
+                               &sensecap_latin_14); // LV_FONT_DEFAULT plus the translations' accented letters
     lv_disp_set_theme(disp, lvgl_theme);
 
     // lv_disp_set_theme() alone only affects objects created *after*

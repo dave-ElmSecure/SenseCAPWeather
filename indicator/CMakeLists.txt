@@ -32,4 +32,10 @@ set(EXCLUDE_COMPONENTS LoRaWAN)
 # than patching vendored, not-ours files.
 add_compile_options(-w)
 
+# Firmware version, embedded in the app image (esp_app_get_description()'s
+# `version`, logged at boot); without it ESP-IDF stamps a `git describe`
+# string. Matches the other platforms' app version. Must be set before
+# project().
+set(PROJECT_VER "1.0.0")
+
 project(sensecap_weather_indicator)

@@ -6,6 +6,8 @@
 #include "lvgl.h"
 #include "dashboard_tileview.h"
 #include "../format/local_time.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // The currently-applied screen timeout — see idle_screen_set_timeout()/
 // idle_screen_get_timeout() in idle_screen.h. Defaults to
@@ -57,7 +59,7 @@ static lv_obj_t *s_idle_screen = NULL;
 // and above the date." NULL until idle_screen_init() runs.
 static lv_obj_t *s_time_label = NULL;
 // The idle screen's date label (e.g. "08/25/26"), in the smaller
-// &lv_font_montserrat_24 font, shown below s_time_label. NULL until
+// &sensecap_latin_24 font, shown below s_time_label. NULL until
 // idle_screen_init() runs.
 static lv_obj_t *s_date_label = NULL;
 // The idle screen's current Temperature label (e.g. "72 °F"), in
@@ -104,8 +106,8 @@ static void update_idle_content(void)
     strftime(time_text, sizeof(time_text), "%H:%M", &now_tm);
     lv_label_set_text(s_time_label, time_text);
 
-    char date_text[16]; // "mm/dd/yy" is 8 chars + NUL, with headroom
-    strftime(date_text, sizeof(date_text), "%m/%d/%y", &now_tm);
+    char date_text[16]; // "mm/dd/yy" (or the language's day-first order) is 8 chars + NUL, with headroom
+    strftime(date_text, sizeof(date_text), i18n_numeric_date_format(true), &now_tm);
     lv_label_set_text(s_date_label, date_text);
 
     double value;
@@ -228,7 +230,7 @@ void idle_screen_init(void)
     lv_obj_set_style_text_font(s_time_label, &lv_font_montserrat_48, 0);
 
     s_date_label = lv_label_create(s_idle_screen);
-    lv_obj_set_style_text_font(s_date_label, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(s_date_label, &sensecap_latin_24, 0);
 
     s_temperature_label = lv_label_create(s_idle_screen);
     lv_obj_set_style_text_font(s_temperature_label, &lv_font_montserrat_48, 0);

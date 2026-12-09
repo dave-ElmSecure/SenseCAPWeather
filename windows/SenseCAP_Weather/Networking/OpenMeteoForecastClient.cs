@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Globalization;
 using System.Text.Json;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Networking;
 
@@ -27,13 +28,13 @@ public sealed class OpenMeteoForecastException : Exception
     }
 
     public static OpenMeteoForecastException Http(int statusCode) =>
-        new(OpenMeteoForecastErrorKind.Http, $"Open-Meteo returned HTTP {statusCode}.", statusCode);
+        new(OpenMeteoForecastErrorKind.Http, Loc.F("Open-Meteo returned HTTP {0}.", statusCode), statusCode);
 
     public static OpenMeteoForecastException Network(Exception inner) =>
-        new(OpenMeteoForecastErrorKind.Network, $"Could not reach Open-Meteo: {inner.Message}", inner: inner);
+        new(OpenMeteoForecastErrorKind.Network, Loc.F("Could not reach Open-Meteo: {0}", inner.Message), inner: inner);
 
     public static OpenMeteoForecastException MalformedResponse() =>
-        new(OpenMeteoForecastErrorKind.MalformedResponse, "Open-Meteo returned an unexpected response shape.");
+        new(OpenMeteoForecastErrorKind.MalformedResponse, Loc.T("Open-Meteo returned an unexpected response shape."));
 }
 
 /// <summary>
@@ -207,22 +208,22 @@ public sealed class OpenMeteoForecastClient
     /// <returns>A short human-readable condition summary.</returns>
     private static string ShortForecast(int code) => code switch
     {
-        0 => "Clear",
-        1 => "Mainly Clear",
-        2 => "Partly Cloudy",
-        3 => "Overcast",
-        45 or 48 => "Fog",
-        51 or 53 or 55 => "Drizzle",
-        56 or 57 => "Freezing Drizzle",
-        61 or 63 or 65 => "Rain",
-        66 or 67 => "Freezing Rain",
-        71 or 73 or 75 => "Snow",
-        77 => "Snow Grains",
-        80 or 81 or 82 => "Rain Showers",
-        85 or 86 => "Snow Showers",
-        95 => "Thunderstorm",
-        96 or 99 => "Thunderstorm, Hail",
-        _ => "Mixed",
+        0 => Loc.T("Clear"),
+        1 => Loc.T("Mainly Clear"),
+        2 => Loc.T("Partly Cloudy"),
+        3 => Loc.T("Overcast"),
+        45 or 48 => Loc.T("Fog"),
+        51 or 53 or 55 => Loc.T("Drizzle"),
+        56 or 57 => Loc.T("Freezing Drizzle"),
+        61 or 63 or 65 => Loc.T("Rain"),
+        66 or 67 => Loc.T("Freezing Rain"),
+        71 or 73 or 75 => Loc.T("Snow"),
+        77 => Loc.T("Snow Grains"),
+        80 or 81 or 82 => Loc.T("Rain Showers"),
+        85 or 86 => Loc.T("Snow Showers"),
+        95 => Loc.T("Thunderstorm"),
+        96 or 99 => Loc.T("Thunderstorm, Hail"),
+        _ => Loc.T("Mixed"),
     };
 
     /// <summary>Formats a wind speed (already fetched in mph, via <c>wind_speed_unit=mph</c>) as free text matching NWSClient's own format (e.g. "10 mph"), so ForecastCards' rendering doesn't need to know which source produced a period.</summary>

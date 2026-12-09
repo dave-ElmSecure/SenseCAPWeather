@@ -6,6 +6,8 @@
 #include "dashboard_tileview.h"
 #include "../storage/tile_order_store.h"
 #include "../net/sensecap_client.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // Most rows this screen shows — one per dashboard tile; matches
 // storage/tile_order_store.h's TILE_ORDER_MAX_IDS (any tiles past it are
@@ -94,7 +96,7 @@ static void sync_rows(void)
             lv_obj_t *empty = lv_label_create(s_list);
             lv_obj_set_width(empty, lv_pct(100));
             lv_label_set_long_mode(empty, LV_LABEL_LONG_WRAP);
-            lv_label_set_text(empty, "The dashboard's tiles will appear here once its readings have loaded.");
+            lv_label_set_text(empty, tr("The dashboard's tiles will appear here once its readings have loaded."));
         }
         for (size_t i = 0; i < count; i++) {
             lv_obj_t *row = lv_obj_create(s_list);
@@ -107,7 +109,7 @@ static void sync_rows(void)
             s_rows[i].label = lv_label_create(row);
             lv_obj_set_flex_grow(s_rows[i].label, 1);
             lv_label_set_long_mode(s_rows[i].label, LV_LABEL_LONG_DOT);
-            lv_obj_set_style_text_font(s_rows[i].label, &lv_font_montserrat_14, 0);
+            lv_obj_set_style_text_font(s_rows[i].label, &sensecap_latin_14, 0);
 
             // Show/hide: an open eye while the tile is shown, a closed one
             // while it's hidden (the title is dimmed then, too).
@@ -245,13 +247,13 @@ void tile_order_screen_show(void)
 
     lv_obj_t *back_btn = lv_btn_create(header);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
+    lv_label_set_text_fmt(lv_label_create(back_btn), LV_SYMBOL_LEFT " %s", tr("Back"));
 
-    lv_label_set_text(lv_label_create(header), "Tile Order");
+    lv_label_set_text(lv_label_create(header), tr("Tile Order"));
 
     s_reset_btn = lv_btn_create(header);
     lv_obj_add_event_cb(s_reset_btn, reset_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(s_reset_btn), "Reset");
+    lv_label_set_text(lv_label_create(s_reset_btn), tr("Reset"));
 
     s_list = lv_obj_create(s_screen);
     lv_obj_set_width(s_list, lv_pct(100));

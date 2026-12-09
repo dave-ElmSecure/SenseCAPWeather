@@ -19,6 +19,7 @@
 		08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */; };
 		097BEE2637C3060EEB7C1931 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58532B53BD5FF330DAB42506 /* ReadingTests.swift */; };
 		0A40BDF704EAD2A4B6C0C21A /* WatchConnectivityManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F03FBA3489D751D8B4E5347F /* WatchConnectivityManagerTests.swift */; };
+		0F66721CB3DC3E10DE6F6C12 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 99900FA44A772DC21DC02342 /* Localizable.xcstrings */; };
 		1166BAA4F3352FD118285847 /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE133D0FE8145D314264C2AA /* MockURLProtocol.swift */; };
 		12BB51C11AF813EC38A1CC88 /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373871EAE1CCF4F42AF687B2 /* Severity.swift */; };
 		143EB9CD0088C9162C569439 /* WindRose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2140FC64F76DC2404152C572 /* WindRose.swift */; };
@@ -30,6 +31,7 @@
 		1BD083901CF7B36C1BB7F262 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0C60F287EE6B80ABE5B4B9 /* SenseCAPClient.swift */; };
 		1C5B7974CA507CC554DA586A /* Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C09C2C7386D590938EE259 /* Credentials.swift */; };
 		1D2104DE632E0E4F3B393E7E /* RainViewerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 299849A558B838F798896C6D /* RainViewerClient.swift */; };
+		1D6F4574B00A94FB7C504EB8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */; };
 		1D82BB1B25DBAEB408C052E1 /* NWSAlertsClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBCD10EE87AEBC044893B2A7 /* NWSAlertsClientTests.swift */; };
 		1FA8EC2C239263D1338C78BB /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 8F3FA9796EC882C0465C4A4A /* README.md */; };
 		215F9F830AD3CA038629D03C /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373871EAE1CCF4F42AF687B2 /* Severity.swift */; };
@@ -65,6 +67,8 @@
 		42961801D963DA08EF06ED85 /* RadarCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7BFA9295B63890C7A74D3B /* RadarCard.swift */; };
 		44380400B24D341514DD2C2F /* FeelsLike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97CD3A6169011E6486152489 /* FeelsLike.swift */; };
 		44A8A9F27AD3D47FCECFA7BA /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F834664BBA3936B3B45C4FA /* Reading.swift */; };
+		4734ED8447BD862315956F3E /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */; };
+		47A2523293B0C48056AAF27F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 99900FA44A772DC21DC02342 /* Localizable.xcstrings */; };
 		48947A14D027A8E78BE3C4AB /* Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E05772FA8D47BDD46549C4B /* Measurement.swift */; };
 		48AF458491279FC91387258E /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A1206360F7F8538B691E94 /* MockURLProtocol.swift */; };
 		49E5AEA6F080FB22706F72DD /* Trend.swift in Sources */ = {isa = PBXBuildFile; fileRef = E291D73AAAA029A5427B3F8C /* Trend.swift */; };
@@ -77,15 +81,18 @@
 		5266D4AB72A3CCC03FD68FC1 /* Measurement.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70C9EFD923CC979AAA657C6 /* Measurement.swift */; };
 		54269DA3F228E70126361BD4 /* TrendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09362B1F98DDF28EC1111C41 /* TrendTests.swift */; };
 		544B2AB7F0B4C67DD11AAF21 /* NWSAlertsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B198A26BC568ECFBA80F404A /* NWSAlertsClient.swift */; };
+		563CA2A6666D569683700057 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 99900FA44A772DC21DC02342 /* Localizable.xcstrings */; };
 		58BF0DEF2CA31C05E34EAA2F /* IndicatorProvisioningClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8B608C313DDB1D03DE2065 /* IndicatorProvisioningClient.swift */; };
 		5A82C89D0431046AC5448FEF /* DevicePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB9E34C60AFB9052BF92535 /* DevicePosition.swift */; };
 		5B81E9AAF3FA44A2C44A8AC3 /* WatchConnectivityManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0556CD2C36C50D0E1A8C7E5C /* WatchConnectivityManagerTests.swift */; };
 		5C605136D2276564A371E014 /* AirQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F278CA7CFB92589946CB293D /* AirQualityTests.swift */; };
+		5D2A4B6FA3FEFC5061A962BE /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 99900FA44A772DC21DC02342 /* Localizable.xcstrings */; };
 		5D5FDFE6BB220D6B49258F63 /* NWSAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1EEA075918E9B4855F9538 /* NWSAlert.swift */; };
 		5FEC68B96E1D1413004B16C4 /* NWSAlertsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 001E46A278CA0FC3F8E454FD /* NWSAlertsClient.swift */; };
 		60AE83324D62AB8587C5B95D /* LocalForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C23658C3036B46C387E1CC /* LocalForecastView.swift */; };
 		610C198A2B7177AE97F70020 /* UnitConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CBCBB122F25739C648642BF /* UnitConversionTests.swift */; };
 		610C8CD7E13B94EAC1404799 /* ForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7197F6F679D50DA5C22643CA /* ForecastView.swift */; };
+		6196C2F48E545B38CCC1DCEE /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */; };
 		620B2A0F6B20B134D2C5F431 /* DevicePositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 729B26F30A8FBAF6C39D984C /* DevicePositionTests.swift */; };
 		6271B330E1E5C76C98444E36 /* Astronomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F20E40A4E5E9038B12A0EC2 /* Astronomy.swift */; };
 		638A664BD4121EA0E1BAF2EB /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF8C650ED07E373F344A26C /* KeychainStore.swift */; };
@@ -142,6 +149,7 @@
 		A3E97ECCDEAA7843CAF3462B /* Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEF3C81FF8B0821DB61BFBE /* Credentials.swift */; };
 		A815BB358769571E637E9BA8 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62553F7F4140EF1A3253ADA9 /* SenseCAPClient.swift */; };
 		A8AA288F79C0295FB9DAE95E /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EF370E9924CDAD89B7CAFE /* AirQualityClient.swift */; };
+		A8D0FEF224280AFD08466827 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */; };
 		A94089D10184FF9388D087BA /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14025465102612087FD665E6 /* Reading.swift */; };
 		A9F3375398A8D45B05D0890C /* UnitConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACBF2A248DACDDB08DBD77A9 /* UnitConversion.swift */; };
 		AB0F511C27099ECB73FB65E5 /* DevicePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D09560D97C1748CFDE56E4EC /* DevicePosition.swift */; };
@@ -286,6 +294,7 @@
 		0869B81E81D908F9243E7FDF /* AddIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddIndicatorView.swift; sourceTree = "<group>"; };
 		09362B1F98DDF28EC1111C41 /* TrendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendTests.swift; sourceTree = "<group>"; };
 		0A30459E1BF0E88D0EE1E069 /* AstronomyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AstronomyTests.swift; sourceTree = "<group>"; };
+		0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		0F71F68AB05CA37E7075FBD4 /* DerivedValuesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DerivedValuesTests.swift; sourceTree = "<group>"; };
 		125DB38080E5E72FAFE433B8 /* WeatherWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherWidget.swift; sourceTree = "<group>"; };
 		14025465102612087FD665E6 /* Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reading.swift; sourceTree = "<group>"; };
@@ -375,6 +384,7 @@
 		96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMeteoForecastClient.swift; sourceTree = "<group>"; };
 		977188432EF5E6FD758B9AB9 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
 		97CD3A6169011E6486152489 /* FeelsLike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeelsLike.swift; sourceTree = "<group>"; };
+		99900FA44A772DC21DC02342 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		9A9FAC949BD871D555C4F43F /* RainAccumulation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RainAccumulation.swift; sourceTree = "<group>"; };
 		9B5D7B3DA5E87499CA5D7411 /* SenseCAPClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPClientTests.swift; sourceTree = "<group>"; };
 		9C4CEB6045C1811427D240E0 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
@@ -444,6 +454,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		045EC3FC2CAE3BDAF589F573 /* Localization */ = {
+			isa = PBXGroup;
+			children = (
+				0C3BD642A91EA9BC35CB4BC9 /* InfoPlist.xcstrings */,
+				99900FA44A772DC21DC02342 /* Localizable.xcstrings */,
+			);
+			path = Localization;
+			sourceTree = "<group>";
+		};
 		174F3EECB4CF7C7A8A00D716 /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -743,6 +762,7 @@
 		CD89590178E5D08F3E86D605 = {
 			isa = PBXGroup;
 			children = (
+				045EC3FC2CAE3BDAF589F573 /* Localization */,
 				8AFB05AA7361FE5B68C6C3CE /* SenseCAP_Weather */,
 				AEA600EE4642B4296A83C9F0 /* SenseCAP_Weather Watch App */,
 				8A7AAD39F0B73D36E60400D1 /* SenseCAP_Weather Watch AppTests */,
@@ -895,6 +915,7 @@
 			buildConfigurationList = 3BA5F9400F841097ADCBB838 /* Build configuration list for PBXNativeTarget "SenseCAP_Weather Widgets" */;
 			buildPhases = (
 				D443FA5C8604C3BB1DD478E3 /* Sources */,
+				8B7A4EEBADEEF65C22E4A0B4 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -912,6 +933,7 @@
 			buildConfigurationList = 1062B92993AC8666D6D25A8A /* Build configuration list for PBXNativeTarget "SenseCAP_Weather Watch Widgets" */;
 			buildPhases = (
 				3F73718AD18815A314647A68 /* Sources */,
+				E451C19D5E2753F240D38884 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -964,7 +986,14 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				de,
 				en,
+				es,
+				fr,
+				it,
+				nl,
+				"pt-BR",
+				"pt-PT",
 			);
 			mainGroup = CD89590178E5D08F3E86D605;
 			minimizedProjectReferenceProxies = 1;
@@ -993,7 +1022,27 @@
 			buildActionMask = 2147483647;
 			files = (
 				F595E251FF8F581C6C51A335 /* Assets.xcassets in Resources */,
+				6196C2F48E545B38CCC1DCEE /* InfoPlist.xcstrings in Resources */,
+				5D2A4B6FA3FEFC5061A962BE /* Localizable.xcstrings in Resources */,
 				1FA8EC2C239263D1338C78BB /* README.md in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8B7A4EEBADEEF65C22E4A0B4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1D6F4574B00A94FB7C504EB8 /* InfoPlist.xcstrings in Resources */,
+				0F66721CB3DC3E10DE6F6C12 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E451C19D5E2753F240D38884 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4734ED8447BD862315956F3E /* InfoPlist.xcstrings in Resources */,
+				47A2523293B0C48056AAF27F /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1002,6 +1051,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				ECB39A16F78E13A4517E85C9 /* Assets.xcassets in Resources */,
+				A8D0FEF224280AFD08466827 /* InfoPlist.xcstrings in Resources */,
+				563CA2A6666D569683700057 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1288,7 +1339,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Widgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1320,7 +1371,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
 				PRODUCT_NAME = SenseCAP_Weather;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1368,7 +1419,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.watchkitapp.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Watch_Widgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1440,7 +1491,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.watchkitapp.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Watch_Widgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1473,7 +1524,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
 				PRODUCT_NAME = SenseCAP_Weather;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1560,12 +1611,14 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
@@ -1587,7 +1640,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "SenseCAP_Weather Watch App/Info.plist";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.watchkitapp";
 				PRODUCT_NAME = SenseCAP_Weather;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1618,7 +1671,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Widgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1645,7 +1698,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "SenseCAP_Weather Watch App/Info.plist";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.watchkitapp";
 				PRODUCT_NAME = SenseCAP_Weather;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1706,11 +1759,13 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;

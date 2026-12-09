@@ -11,6 +11,10 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>SenseCAP_Weather</RootNamespace>
     <AssemblyName>SenseCAP_Weather</AssemblyName>
+    <!-- The app's version, matching the Apple apps' MARKETING_VERSION and
+         the Indicator firmware's PROJECT_VER. Also sets the assembly and
+         file versions (1.0.0.0). -->
+    <Version>1.0.0</Version>
     <OutputType>WinExe</OutputType>
     <!-- The .exe icon, and — because no Window sets its own Icon — the
          default icon WPF shows in every window's title bar and the

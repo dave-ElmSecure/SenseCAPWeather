@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using SenseCAP_Weather.Formatting;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -16,6 +17,7 @@ public partial class HourForecastCard : UserControl
     public HourForecastCard()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         AppSettings.Instance.PropertyChanged += OnSettingsChanged;
         Unloaded += (_, _) => AppSettings.Instance.PropertyChanged -= OnSettingsChanged;
     }
@@ -56,7 +58,7 @@ public partial class HourForecastCard : UserControl
         var windSpeed = ForecastUnitConversion.ConvertWindText(period.WindSpeed, preferences.Speed);
         if (windSpeed != null)
         {
-            WindText.Text = string.Join(" ", new[] { period.WindDirection, windSpeed }.Where(s => s != null));
+            WindText.Text = string.Join(" ", new[] { MeasurementInfo.LocalizedCompassPoint(period.WindDirection), windSpeed }.Where(s => s != null));
             WindText.Visibility = Visibility.Visible;
         }
         else
@@ -67,7 +69,7 @@ public partial class HourForecastCard : UserControl
         var windGust = ForecastUnitConversion.ConvertWindText(period.WindGust, preferences.Speed);
         if (windGust != null)
         {
-            GustText.Text = $"G {windGust}";
+            GustText.Text = Loc.F("G {0}", windGust);
             GustText.Visibility = Visibility.Visible;
         }
         else
@@ -77,7 +79,7 @@ public partial class HourForecastCard : UserControl
 
         if (_aqi is { } aqi)
         {
-            AqiText.Text = $"AQI {aqi}";
+            AqiText.Text = Loc.F("AQI {0}", aqi);
             AqiText.Foreground = new SolidColorBrush(SeverityColor(AQIRiskExtensions.Tier(aqi).SeverityFor()));
             AqiText.Visibility = Visibility.Visible;
         }

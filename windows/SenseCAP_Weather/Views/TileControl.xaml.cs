@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Formatting;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -28,6 +29,7 @@ public partial class TileControl : UserControl
     public TileControl()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         // Re-render on any unit-preference change (Settings) so an
         // already-displayed tile updates immediately with no re-fetch —
         // same reasoning as TileView.swift's own @AppStorage-same-key
@@ -107,7 +109,7 @@ public partial class TileControl : UserControl
 
         if (_feelsLikeC is { } feelsLike)
         {
-            FeelsLikeText.Text = $"Feels like {ReadingFormatter.DisplayString(reading.MeasurementID, feelsLike, reading.Unit, AppSettings.Instance.UnitPreferences)}";
+            FeelsLikeText.Text = Loc.F("Feels like {0}", ReadingFormatter.DisplayString(reading.MeasurementID, feelsLike, reading.Unit, AppSettings.Instance.UnitPreferences));
             FeelsLikeText.Visibility = Visibility.Visible;
         }
         else
@@ -119,7 +121,7 @@ public partial class TileControl : UserControl
         if (reading.MeasurementID == "4104")
         {
             IconRotation.Angle = reading.Value;
-            SubText.Text = MeasurementInfo.CompassLabel(reading.Value);
+            SubText.Text = MeasurementInfo.LocalizedCompassPoint(MeasurementInfo.CompassLabel(reading.Value));
             SubText.Visibility = Visibility.Visible;
             Badge.Visibility = Visibility.Collapsed;
         }

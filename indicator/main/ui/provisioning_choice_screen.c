@@ -1,6 +1,8 @@
 #include "provisioning_choice_screen.h"
 
 #include "lvgl.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // The callback passed to the current/most-recent
 // provisioning_choice_screen_show() call for "Pair with Phone", or NULL
@@ -33,7 +35,7 @@ static void pair_btn_cb(lv_event_t *e)
     lv_obj_add_state(btn, LV_STATE_DISABLED);
     lv_obj_t *label = lv_obj_get_child(btn, 0);
     if (label != NULL) {
-        lv_label_set_text(label, LV_SYMBOL_BLUETOOTH "  Advertising\xE2\x80\xA6");
+        lv_label_set_text_fmt(label, LV_SYMBOL_BLUETOOTH "  %s", tr("Advertising\xE2\x80\xA6"));
     }
     if (s_on_pair != NULL) {
         s_on_pair();
@@ -64,12 +66,12 @@ void provisioning_choice_screen_show(provisioning_choice_pair_cb_t on_pair, prov
     lv_obj_set_style_pad_row(screen, 16, 0);
 
     lv_obj_t *title = lv_label_create(screen);
-    lv_label_set_text(title, "Set Up SenseCAP Indicator");
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_label_set_text(title, tr("Set Up SenseCAP Indicator"));
+    lv_obj_set_style_text_font(title, &sensecap_latin_24, 0);
 
     lv_obj_t *subtitle = lv_label_create(screen);
-    lv_label_set_text(subtitle, "Choose how to set up Wi-Fi and your SenseCAP station");
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, 0);
+    lv_label_set_text(subtitle, tr("Choose how to set up Wi-Fi and your SenseCAP station"));
+    lv_obj_set_style_text_font(subtitle, &sensecap_latin_14, 0);
     lv_obj_set_width(subtitle, lv_pct(80));
     lv_label_set_long_mode(subtitle, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(subtitle, LV_TEXT_ALIGN_CENTER, 0);
@@ -78,14 +80,14 @@ void provisioning_choice_screen_show(provisioning_choice_pair_cb_t on_pair, prov
     lv_obj_set_size(pair_btn, 280, 60);
     lv_obj_add_event_cb(pair_btn, pair_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *pair_label = lv_label_create(pair_btn);
-    lv_label_set_text(pair_label, LV_SYMBOL_BLUETOOTH "  Pair with Phone");
+    lv_label_set_text_fmt(pair_label, LV_SYMBOL_BLUETOOTH "  %s", tr("Pair with Phone"));
     lv_obj_center(pair_label);
 
     lv_obj_t *manual_btn = lv_btn_create(screen);
     lv_obj_set_size(manual_btn, 280, 60);
     lv_obj_add_event_cb(manual_btn, manual_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *manual_label = lv_label_create(manual_btn);
-    lv_label_set_text(manual_label, LV_SYMBOL_EDIT "  Enter Manually");
+    lv_label_set_text_fmt(manual_label, LV_SYMBOL_EDIT "  %s", tr("Enter Manually"));
     lv_obj_center(manual_label);
 
     lv_scr_load(screen);

@@ -30,8 +30,8 @@ struct SunMoonRowView: View {
     /// A rise/set time, or "up"/"down"/"—" when there isn't one today.
     static func clock(_ date: Date?, _ body: Astronomy.RiseSet) -> String {
         if let date { return date.formatted(date: .omitted, time: .shortened) }
-        if body.upAllDay { return "up" }
-        if body.downAllDay { return "down" }
+        if body.upAllDay { return String(localized: "up", comment: "Sun/Moon: above the horizon all day") }
+        if body.downAllDay { return String(localized: "down", comment: "Sun/Moon: below the horizon all day") }
         return "\u{2014}"
     }
 }

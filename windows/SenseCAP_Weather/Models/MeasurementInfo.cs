@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
@@ -21,27 +23,27 @@ public static class MeasurementInfo
     /// <summary>measurement_id -> display metadata, for every sensor type relevant to a weather station. Anything not listed here falls back to <see cref="InfoFor"/>'s generic default.</summary>
     private static readonly Dictionary<string, Info> All = new()
     {
-        ["4097"] = new Info("Temperature", "°C", "🌡️"),
-        ["4098"] = new Info("Humidity", "%", "💧"),
-        ["4099"] = new Info("Light Intensity", "Lux", "☀️"),
-        ["4100"] = new Info("CO2", "ppm", "🫧"),
-        ["4101"] = new Info("Barometric Pressure", "Pa", "🎚️"),
-        ["4102"] = new Info("Soil Temperature", "°C", "🌡️"),
-        ["4103"] = new Info("Soil Moisture", "%", "💧"),
-        ["4104"] = new Info("Wind Direction", "°", "🧭"),
-        ["4105"] = new Info("Wind Speed", "m/s", "💨"),
-        ["4113"] = new Info("Rainfall (hourly)", "mm/hour", "🌧️"),
-        ["4124"] = new Info("Water Temperature", "°C", "🌡️"),
-        ["4190"] = new Info("UV Index", "", "🔆"),
-        ["4191"] = new Info("Peak Wind Gust", "m/s", "💨"),
-        ["4202"] = new Info("Dew Point Temperature", "°C", "🌡️"),
-        ["4203"] = new Info("Temperature", "°C", "🌡️"),
+        ["4097"] = new Info(Loc.T("Temperature"), "°C", "🌡️"),
+        ["4098"] = new Info(Loc.T("Humidity"), "%", "💧"),
+        ["4099"] = new Info(Loc.T("Light Intensity"), "Lux", "☀️"),
+        ["4100"] = new Info(Loc.T("CO2"), "ppm", "🫧"),
+        ["4101"] = new Info(Loc.T("Barometric Pressure"), "Pa", "🎚️"),
+        ["4102"] = new Info(Loc.T("Soil Temperature"), "°C", "🌡️"),
+        ["4103"] = new Info(Loc.T("Soil Moisture"), "%", "💧"),
+        ["4104"] = new Info(Loc.T("Wind Direction"), "°", "🧭"),
+        ["4105"] = new Info(Loc.T("Wind Speed"), "m/s", "💨"),
+        ["4113"] = new Info(Loc.T("Rainfall (hourly)"), "mm/hour", "🌧️"),
+        ["4124"] = new Info(Loc.T("Water Temperature"), "°C", "🌡️"),
+        ["4190"] = new Info(Loc.T("UV Index"), "", "🔆"),
+        ["4191"] = new Info(Loc.T("Peak Wind Gust"), "m/s", "💨"),
+        ["4202"] = new Info(Loc.T("Dew Point Temperature"), "°C", "🌡️"),
+        ["4203"] = new Info(Loc.T("Temperature"), "°C", "🌡️"),
         // Displayed as a rolling 24-hour total (see RainAccumulation.cs),
         // not SenseCAP's own raw value for this measurement_id — which is a
         // running total since the station was last reset, not scoped to any
         // particular window. Label reflects that so a viewer isn't misled
         // into reading it as "since reset".
-        ["4213"] = new Info("Rain (Last 24h)", "mm", "🌧️"),
+        ["4213"] = new Info(Loc.T("Rain (Last 24h)"), "mm", "🌧️"),
     };
 
     /// <summary>Preferred tile order; anything unlisted sorts after these, by measurement_id.</summary>
@@ -68,7 +70,7 @@ public static class MeasurementInfo
     /// <param name="measurementID">SenseCAP measurement_id string to look up.</param>
     /// <returns>The registered <see cref="Info"/> for <paramref name="measurementID"/>, or a generic fallback ("Measurement &lt;id&gt;", no unit, question-mark icon) if it isn't one of the recognized weather-station measurement types.</returns>
     public static Info InfoFor(string measurementID) =>
-        All.TryGetValue(measurementID, out var info) ? info : new Info($"Measurement {measurementID}", "", "❓");
+        All.TryGetValue(measurementID, out var info) ? info : new Info(Loc.F("Measurement {0}", measurementID), "", "❓");
 
     /// <summary>The 16 standard compass-rose point labels, in clockwise order starting at North (index 0).</summary>
     private static readonly IReadOnlyList<string> CompassPoints =
@@ -90,6 +92,18 @@ public static class MeasurementInfo
         return CompassPoints[index];
     }
 
+    /// <summary>
+    /// Translates one of the 16 English compass-point abbreviations (from
+    /// <see cref="CompassLabel"/>, <see cref="WindRose.SectorNames"/>, or an
+    /// NWS forecast's own wind direction) into the UI language — "SW" is
+    /// "SO" in French and "ZW" in Dutch. The English form stays canonical
+    /// everywhere else, so logic and tests don't depend on the language.
+    /// </summary>
+    /// <param name="point">An English compass abbreviation ("N" … "NNW"), or null.</param>
+    /// <returns>Its translation; <paramref name="point"/> unchanged if it isn't one of the 16; null for null.</returns>
+    public static string? LocalizedCompassPoint(string? point) =>
+        point != null && CompassPoints.Contains(point) ? Loc.T(point) : point;
+
     /// <summary>Severity + label per the standard UV Index risk scale.</summary>
     public enum UVRisk
     {
@@ -103,11 +117,11 @@ public static class MeasurementInfo
     /// <summary>Human-readable label for a <see cref="UVRisk"/> tier.</summary>
     public static string Label(this UVRisk risk) => risk switch
     {
-        UVRisk.Low => "Low",
-        UVRisk.Moderate => "Moderate",
-        UVRisk.High => "High",
-        UVRisk.VeryHigh => "Very High",
-        UVRisk.Extreme => "Extreme",
+        UVRisk.Low => Loc.T("Low"),
+        UVRisk.Moderate => Loc.T("Moderate"),
+        UVRisk.High => Loc.T("High"),
+        UVRisk.VeryHigh => Loc.T("Very High"),
+        UVRisk.Extreme => Loc.T("Extreme"),
         _ => throw new ArgumentOutOfRangeException(nameof(risk)),
     };
 

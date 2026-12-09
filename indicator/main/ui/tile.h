@@ -166,17 +166,23 @@ const char *tile_onboard_sensor_id(onboard_sensor_kind_t kind);
 // airQualityTileID on iOS/macOS/Windows.
 #define TILE_AIR_QUALITY_ID "air_quality"
 
-// The Air Quality tile's title (icon glyph + name), as drawn on the tile
-// and listed on Settings → Tile Order. Fixed string.
-#define TILE_AIR_QUALITY_TITLE LV_SYMBOL_WARNING "  Air Quality"
+// The Air Quality tile's title (icon glyph + name, in the UI's language —
+// see format/i18n.h), as drawn on the tile and listed on Settings → Tile
+// Order.
+// Returns: a non-NULL, NUL-terminated string in a static buffer, rebuilt
+// on every call; UI task only.
+const char *tile_air_quality_title(void);
 
 // Title text (icon glyph + label) for one onboard_sensor_kind_t — what
 // tile_create_onboard_sensor() draws, and what Settings → Tile Order lists
 // for a hidden onboard tile (which has no card to read its title from).
 // Every label starts with "Indoor " — see onboard_sensor_kind_t's doc
 // comment for why that prefix matters.
+// The label is in the UI's language (format/i18n.h); the "Indoor " prefix
+// rule above is about the English source text.
 // kind: which onboard reading to title; any onboard_sensor_kind_t value.
-// Returns: a non-NULL, NUL-terminated static string constant.
+// Returns: a non-NULL, NUL-terminated string in a static buffer (one per
+// kind), rebuilt on every call; UI task only.
 const char *tile_onboard_sensor_title(onboard_sensor_kind_t kind);
 
 // Sets (or clears) the Temperature tile's "Feels like …" line and

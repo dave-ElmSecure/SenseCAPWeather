@@ -1,4 +1,5 @@
 using Windows.Devices.Geolocation;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Models;
 
@@ -39,13 +40,13 @@ public sealed class LocationProvider
         }
         catch (Exception ex)
         {
-            throw new LocationException($"Could not determine the current location: {ex.Message}");
+            throw new LocationException(Loc.F("Could not determine the current location: {0}", ex.Message));
         }
 
         if (access != GeolocationAccessStatus.Allowed)
         {
             throw new LocationException(
-                "Location access is denied. Enable it in Windows Settings > Privacy & security > Location (and allow desktop apps) to see the local forecast.");
+                Loc.T("Location access is denied. Enable it in Windows Settings > Privacy & security > Location (and allow desktop apps) to see the local forecast."));
         }
 
         var geolocator = new Geolocator { DesiredAccuracy = PositionAccuracy.Default };
@@ -58,7 +59,7 @@ public sealed class LocationProvider
         }
         catch (Exception ex)
         {
-            throw new LocationException($"Could not determine the current location: {ex.Message}");
+            throw new LocationException(Loc.F("Could not determine the current location: {0}", ex.Message));
         }
     }
 }

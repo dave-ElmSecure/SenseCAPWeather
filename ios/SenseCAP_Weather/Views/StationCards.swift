@@ -6,8 +6,9 @@ import SwiftUI
 
 /// The rounded card container every station card uses: title, then content.
 struct StationCard<Content: View>: View {
-    /// The card's heading.
-    let title: String
+    /// The card's heading — a localization key, so a literal title is
+    /// translated through Localizable.xcstrings.
+    let title: LocalizedStringKey
     /// The card's body.
     @ViewBuilder let content: Content
 
@@ -24,8 +25,9 @@ struct StationCard<Content: View>: View {
 
 /// One label/value row of a card.
 struct CardRow: View {
-    /// Left-hand label.
-    let label: String
+    /// Left-hand label — a localization key, so a literal label is
+    /// translated through Localizable.xcstrings.
+    let label: LocalizedStringKey
     /// Right-hand value.
     let value: String
     /// Optional secondary text after the value (e.g. a record's date).
@@ -60,11 +62,12 @@ enum CardFormat {
         return date.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
-    /// "9h 46m", or "—".
+    /// "9h 46m" (in the user's language), or "—".
     static func duration(_ seconds: TimeInterval?) -> String {
         guard let seconds else { return "\u{2014}" }
         let minutes = Int((seconds / 60).rounded())
-        return "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
+        return String(localized: "\(minutes / 60)h \(String(format: "%02d", minutes % 60))m",
+                      comment: "Day length: hours, then zero-padded minutes, e.g. \"9h 46m\"")
     }
 
     /// A °C value in the chosen unit, e.g. "105.8 °F".
@@ -153,9 +156,9 @@ struct SunMoonCard: View {
     /// A rise/set time, or why there isn't one today.
     private func event(_ body: Astronomy.RiseSet, _ date: Date?) -> String {
         if let date { return CardFormat.clock(date) }
-        if body.upAllDay { return "Up all day" }
-        if body.downAllDay { return "Down all day" }
-        return "None today"
+        if body.upAllDay { return String(localized: "Up all day", comment: "Sun/Moon never sets today") }
+        if body.downAllDay { return String(localized: "Down all day", comment: "Sun/Moon never rises today") }
+        return String(localized: "None today", comment: "No moonrise/moonset today")
     }
 }
 
@@ -184,7 +187,8 @@ struct DerivedCard: View {
                 if let latitude {
                     let doy = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
                     let et0 = DerivedValues.hargreavesET0(minC: range.min, maxC: range.max, latitude: latitude, dayOfYear: doy)
-                    CardRow(label: "ET\u{2080} (Hargreaves)", value: String(format: "%.1f mm/day", et0))
+                    CardRow(label: "ET\u{2080} (Hargreaves)", value: String(localized: "\(String(format: "%.1f", et0)) mm/day",
+                                                                                    comment: "Evapotranspiration, millimetres per day"))
                 }
             }
             if let records, records.dayCount > 0 {
@@ -212,7 +216,8 @@ struct RecordsCard: View {
                     "\(ReadingFormatter.formatValue((speedUnit.convert(metersPerSecond: $0) * 10).rounded() / 10)) \(speedUnit.symbol)"
                 }
                 row("Wettest day", records.wettest) { String(format: "%.1f mm", $0) }
-                Text("Over \(records.dayCount) day\(records.dayCount == 1 ? "" : "s") since \(CardFormat.day(records.since ?? "")).")
+                Text("Over \(records.dayCount) days since \(CardFormat.day(records.since ?? "")).",
+                     comment: "Records card footer; the count is pluralised in Localizable.xcstrings")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Building history from SenseCAP — check back after a few refreshes.")
@@ -222,7 +227,7 @@ struct RecordsCard: View {
     }
 
     /// One record row: value and date, or a dash.
-    private func row(_ label: String, _ entry: StationRecords.Entry?, format: (Double) -> String) -> CardRow {
+    private func row(_ label: LocalizedStringKey, _ entry: StationRecords.Entry?, format: (Double) -> String) -> CardRow {
         guard let entry else { return CardRow(label: label, value: "\u{2014}") }
         return CardRow(label: label, value: format(entry.value), detail: CardFormat.day(entry.day))
     }
@@ -306,12 +311,13 @@ struct WindRoseCard: View {
     /// The rose for the picked range, or nil while it hasn't loaded.
     private var shownRose: WindRose? { range == .day ? rose : fetched[range]?.rose }
 
-    /// The window's name in "No wind readings in the last …".
+    /// The window's name in "No wind readings in the last …", in the
+    /// user's language.
     private var spanName: String {
         switch range {
-        case .day: return "24 hours"
-        case .week: return "7 days"
-        case .month: return "30 days"
+        case .day: return String(localized: "24 hours", comment: "Wind rose window, as in \"the last 24 hours\"")
+        case .week: return String(localized: "7 days", comment: "Wind rose window, as in \"the last 7 days\"")
+        case .month: return String(localized: "30 days", comment: "Wind rose window, as in \"the last 30 days\"")
         }
     }
 
@@ -345,7 +351,11 @@ struct WindRoseCard: View {
                     .accessibilityLabel("Wind rose, last \(spanName)")
                 FlowLegend(labels: bandLabels)
                 let calm = Int((100 * Double(shown.calm) / Double(shown.total)).rounded())
-                Text("\(shown.prevailingSector.map { "Mostly from \(WindRose.sectorNames[$0])" } ?? "Calm") · calm \(calm)%")
+                let prevailing = shown.prevailingSector.map {
+                    String(localized: "Mostly from \(MeasurementInfo.localizedCompassPoint(WindRose.sectorNames[$0]))",
+                           comment: "Wind rose: the prevailing wind's compass direction")
+                } ?? String(localized: "Calm", comment: "Wind rose: no prevailing direction")
+                Text("\(prevailing) · calm \(calm)%", comment: "Wind rose footer: prevailing wind, then the share of calm readings")
                     .font(.caption).foregroundStyle(.secondary)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
@@ -413,7 +423,7 @@ struct WindRoseChart: View {
             for (i, letter) in ["N", "E", "S", "W"].enumerated() {
                 let a = Double(i) * .pi / 2
                 let p = CGPoint(x: c.x + (outer + 9) * sin(a), y: c.y - (outer + 9) * cos(a))
-                context.draw(Text(letter).font(.caption2).foregroundStyle(.secondary), at: p)
+                context.draw(Text(MeasurementInfo.localizedCompassPoint(letter)).font(.caption2).foregroundStyle(.secondary), at: p)
             }
             let peak = Double(rose.sectors.map { $0.reduce(0, +) }.max() ?? 1)
             let width = 360.0 / Double(WindRose.sectorCount)

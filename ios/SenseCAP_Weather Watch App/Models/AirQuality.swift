@@ -45,6 +45,19 @@ enum AQIRisk: String {
         }
     }
 
+    /// The tier's name for display, in the user's language. The raw value
+    /// stays the EPA's English name, matching the web dashboard.
+    var label: String {
+        switch self {
+        case .good: return String(localized: "Good", comment: "Air Quality Index category")
+        case .moderate: return String(localized: "Moderate", comment: "Air Quality Index category")
+        case .unhealthySensitive: return String(localized: "Unhealthy for Sensitive Groups", comment: "Air Quality Index category")
+        case .unhealthy: return String(localized: "Unhealthy", comment: "Air Quality Index category")
+        case .veryUnhealthy: return String(localized: "Very Unhealthy", comment: "Air Quality Index category")
+        case .hazardous: return String(localized: "Hazardous", comment: "Air Quality Index category")
+        }
+    }
+
     /// Classifies a raw AQI value into its EPA tier.
     ///
     /// - Parameter aqi: The U.S. Air Quality Index value to classify.

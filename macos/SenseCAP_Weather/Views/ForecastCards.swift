@@ -30,8 +30,8 @@ struct DayHourlyForecastView: View {
     /// The sheet's navigation title: "Today"/"Tomorrow" or a weekday/date.
     private var dayLabel: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(day.date) { return "Today" }
-        if calendar.isDateInTomorrow(day.date) { return "Tomorrow" }
+        if calendar.isDateInToday(day.date) { return String(localized: "Today") }
+        if calendar.isDateInTomorrow(day.date) { return String(localized: "Tomorrow") }
         return day.date.formatted(.dateTime.weekday(.wide).month().day())
     }
 
@@ -92,12 +92,12 @@ struct HourForecastCard: View {
                     .foregroundStyle(Color.accentColor)
             }
             if let windSpeed = ForecastUnitConversion.convertWindText(period.windSpeed, to: speedUnit) {
-                Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
+                Text([period.windDirection.map(MeasurementInfo.localizedCompassPoint), windSpeed].compactMap { $0 }.joined(separator: " "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             if let windGust = ForecastUnitConversion.convertWindText(period.windGust, to: speedUnit) {
-                Text("G \(windGust)")
+                Text("G \(windGust)", comment: "Hourly forecast card: wind gust, abbreviated")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -132,8 +132,8 @@ struct DayForecastCard: View {
     /// The card's day label: "Today"/"Tomorrow" or an abbreviated weekday.
     private var dayLabel: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(period.date) { return "Today" }
-        if calendar.isDateInTomorrow(period.date) { return "Tomorrow" }
+        if calendar.isDateInToday(period.date) { return String(localized: "Today") }
+        if calendar.isDateInTomorrow(period.date) { return String(localized: "Tomorrow") }
         return period.date.formatted(.dateTime.weekday(.abbreviated))
     }
 
@@ -160,7 +160,7 @@ struct DayForecastCard: View {
             }
             .font(.subheadline)
             if let windSpeed = ForecastUnitConversion.convertWindText(period.windSpeed, to: speedUnit) {
-                Text([period.windDirection, windSpeed].compactMap { $0 }.joined(separator: " "))
+                Text([period.windDirection.map(MeasurementInfo.localizedCompassPoint), windSpeed].compactMap { $0 }.joined(separator: " "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -170,7 +170,7 @@ struct DayForecastCard: View {
                     .foregroundStyle(.tertiary)
             }
             if let aqi {
-                SeverityBadge(text: "AQI \(aqi)", severity: AQIRisk.tier(forAQI: aqi).severity)
+                SeverityBadge(text: String(localized: "AQI \(aqi)", comment: "Air Quality Index value"), severity: AQIRisk.tier(forAQI: aqi).severity)
             }
             Text(period.shortForecast)
                 .font(.caption2)

@@ -146,7 +146,7 @@ struct DashboardView: View {
     private var tileOrderItems: [TileOrderItem] {
         orderedTileIDs.map { id in
             if id == TileOrder.airQualityTileID {
-                return TileOrderItem(id: id, label: "Air Quality", systemImage: "aqi.medium")
+                return TileOrderItem(id: id, label: String(localized: "Air Quality"), systemImage: "aqi.medium")
             }
             let label = readings.first { $0.measurementID == id }?.label ?? MeasurementInfo.info(for: id).label
             return TileOrderItem(id: id, label: label, systemImage: MeasurementInfo.info(for: id).systemImage)
@@ -284,7 +284,7 @@ struct DashboardView: View {
                     HistoryChartView(source: .sensecap(measurementID: reading.measurementID), label: reading.label)
                         .environment(credentialsStore)
                 case .airQuality(let position):
-                    HistoryChartView(source: .airQuality(position), label: "Air Quality")
+                    HistoryChartView(source: .airQuality(position), label: String(localized: "Air Quality"))
                         .environment(credentialsStore)
                 }
             }

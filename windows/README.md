@@ -254,6 +254,35 @@ The Windows-specific parts:
   than about 2 hours; frames still listed keep their layers. The card credits
   both RainViewer and OpenStreetMap.
 
+## Translations
+
+Same languages as the Apple apps — French, German, Spanish, Italian,
+Dutch, and Brazilian and European Portuguese — picked from Windows'
+display language (`CultureInfo.CurrentUICulture`), with English as the
+fallback and no in-app picker.
+
+- `SenseCAP_Weather/Resources/Strings.resx` holds the English strings and
+  `Strings.<culture>.resx` the translations (`fr`, `de`, `es`, `it`, `nl`,
+  `pt-BR`, `pt-PT`); the SDK builds them into satellite assemblies.
+  `Strings.pt.resx` is a copy of `pt-PT`, so any other Portuguese culture
+  gets European Portuguese rather than English.
+- Keys are the English text, with .NET `{0}` placeholders.
+  `Support/Loc.cs`'s `Loc.T("Sunrise")` translates a string and
+  `Loc.F("As of {0}", time)` a format string. Lookups are
+  case-sensitive, so XAML's all-caps headers ("TEMPERATURE") have keys of
+  their own.
+- XAML stays in English: each window and control calls
+  `Loc.TranslateTree(this)` right after `InitializeComponent()`, which
+  translates its titles, text, content, headers and tooltips, keeping any
+  leading emoji or arrow. Text set later from code goes through
+  `Loc.T`/`Loc.F`.
+- To add a string, add the same key to `Strings.resx` and every
+  `Strings.<culture>.resx` (and `Strings.pt.resx`).
+- `SenseCAP_WeatherTests/AssemblyStorageScope.cs` pins the test run's UI
+  culture to en-US, since the tests assert English text.
+- Not translated: National Weather Service forecast and alert text. Dates
+  and times follow the culture; other numbers keep a decimal point.
+
 ## Unit tests
 
 `AstronomyTests`, `DerivedValuesTests`, `WindRoseTests`, `RecordsStoreTests`

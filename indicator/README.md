@@ -517,7 +517,9 @@ credentials AND this app's own SenseCAP credentials
    `IndicatorProvisioningClient.proofOfPossession`), sends this app's
    already-saved SenseCAP credentials (Keychain App ID/API Key,
    `UserDefaults` EUI) to the custom endpoint as JSON
-   (`{device_eui, api_id, api_key}`), and only THEN sends Wi-Fi
+   (`{device_eui, api_id, api_key, language}` — `language` is the app's
+   own UI language, which the Indicator adopts; see "Translations"),
+   and only THEN sends Wi-Fi
    credentials via the SDK's own provisioning call — that order matters,
    since a successful Wi-Fi provision tears down the whole protocomm
    service (custom endpoint included) and reboots the device straight
@@ -951,7 +953,12 @@ the tileview on the root screen, so it stays fixed in place across page
 swipes and tile rebuilds. Format is fixed, not user-configurable —
 requested directly: "The time should be in 24 hour format without
 seconds and the date in mm/dd/yy format" — rendered via
-`strftime(..., "%m/%d/%y %H:%M", ...)`, e.g. `08/25/26 15:47`. An
+`strftime(..., "%m/%d/%y %H:%M", ...)`, e.g. `08/25/26 15:47`. That's
+the English format; a device paired from a phone in another language
+(see "Translations") shows the date in that language's own order instead
+— day first, `25/08/26`, `25.08.26` in German, `25-08-26` in Dutch — via
+`format/i18n.h`'s `i18n_numeric_date_format()`, which the inactivity
+screen's date uses too. An
 `lv_timer` refreshes the label's text every 30 seconds — frequent enough
 that the minute never reads more than half a minute stale, without
 refreshing on every LVGL tick for no visible benefit (seconds aren't
@@ -1205,13 +1212,70 @@ screen back to the first page.
 and memory budget for animated tile layers, so the Radar card isn't ported.
 
 **Host tests.** `host_tests/run.sh` builds `host_tests/test_format.c`
-against the four `format/` modules with the host's C compiler (no ESP-IDF),
+against the `format/` maths modules and `format/i18n.c` with the host's C
+compiler (no ESP-IDF),
 and checks the same reference values as the Swift and C# suites:
 ```
 bash indicator/host_tests/run.sh
 ```
 
 Status: builds clean; **not yet flashed** to hardware.
+
+## Translations
+
+The firmware's text is shown in French, German, Spanish, Italian, Dutch,
+Brazilian or European Portuguese, or English, like the other platforms.
+The Indicator has no system language to follow, so it uses its paired
+phone's: the iOS app adds its own UI language (`"fr"`, `"pt-BR"`, …,
+`Bundle.main.preferredLocalizations.first`) to the credentials JSON it
+sends during BLE pairing, `net/provisioning.c` saves it through
+`storage/language_store.h` and applies it at once, and `app_main.c`
+reloads it at boot before any screen is built. A device set up through
+"Enter Manually", or paired from an app build older than this feature,
+stays in English; re-pairing from the phone changes the language.
+
+- **Lookups.** `format/i18n.h`'s `tr("Sunrise")` returns the current
+  language's text for an English string, or the string itself when there
+  is no entry. printf-style strings are keyed with their specifiers
+  (`tr("Feels like %s")`), and every translation keeps the same
+  specifiers in the same order, since C's printf can't reorder arguments.
+  Labels that live in English data tables (measurement names, moon-phase
+  names, compass points, settings options) are translated where they're
+  displayed, so `format/`'s English output — and the host tests that check
+  it — are unchanged. `create_card()`/`add_row()`/`add_note()` in
+  `ui/station_cards.c` and `add_category()` in `ui/settings_screen.c`
+  translate their text themselves.
+- **The table.** `format/i18n_strings.c` lists every string with its
+  seven translations, sorted by `strcmp()` on the English text, since
+  `tr()` binary-searches it. Its translations were produced alongside
+  the other platforms' (same wording for the same strings), but the file
+  is maintained by hand from here on. To add a string, insert an entry in
+  sorted position; `host_tests/` fails if the table is out of order or a
+  translation's specifiers differ from its key's. Units (`hPa`, `km/h`, …)
+  have no entry and show unchanged.
+- **Dates.** `day_records_format_day()` (the Records and Sun & Moon cards)
+  uses `i18n_format_month_day()`'s own month names ("31 oct.",
+  "31. Okt.", "31 de out."), because newlib's `strftime` `%b` only knows
+  English. The dashboard and inactivity-screen dates, and the station
+  warning's "since" date, use `i18n_numeric_date_format()` (see
+  "Date/time display").
+- **Fonts.** LVGL's built-in Montserrat fonts carry only ASCII, "°", "•"
+  and the `LV_SYMBOL_*` icons, so accented letters would render as
+  blanks. `fonts/sensecap_latin_14.c`/`_24.c` hold just the extra glyphs
+  — Latin-1 Supplement (U+00A0–U+00FF), "œ"/"Œ", en/em dashes, curly
+  quotes, "…" and "−" — drawn from the same Montserrat Medium at the
+  same size and 4 bpp, with the built-in font as their LVGL `fallback`
+  for everything else. They replace `lv_font_montserrat_14`/`_24`
+  everywhere, including as the theme's default font
+  (`board/display_init.c`), and add about 16 KB of flash. The 48 px font
+  stays built-in: it only shows the idle screen's digits. The fonts are
+  generated by `tools/gen_latin_font.py` (needs Pillow; run it with the
+  path to Seeed's checked-out
+  `components/lvgl/scripts/built_in_font/Montserrat-Medium.ttf` and
+  `indicator/main/fonts`). A translation may only use characters those
+  fonts can draw; anything else renders blank.
+- **Not translated:** `ESP_LOG` output (serial console only), and numbers,
+  which keep a decimal point in every language.
 
 ## Layout
 
@@ -1277,6 +1341,8 @@ indicator/
                                   "Brightness and night dimming" above)
       records_store.c/.h       — NVS per-day summaries behind the Records card,
                                   one backfilled per refresh (see "Station cards")
+      language_store.c/.h      — NVS wrapper for the UI language tag sent at
+                                  pairing (see "Translations")
     format/
       measurement.c/.h         — measurement_id -> label/unit/LVGL-symbol table —
                                   mirrors Measurement.swift / _measurements.py
@@ -1295,6 +1361,13 @@ indicator/
       wind_rose.c/.h           — 16-sector × 5-band wind binning (same)
       day_records.c/.h         — per-day summaries and the records computed
                                   from them (same)
+      i18n.c/.h                — tr() lookup, language tags, localized dates
+                                  (see "Translations")
+      i18n_strings.c           — the translation table tr() searches (same)
+    fonts/
+      sensecap_fonts.h         — sensecap_latin_14/24 declarations (same)
+      sensecap_latin_14.c/24.c — generated accented-letter supplements to the
+                                  built-in Montserrat fonts (same)
     ui/
       provisioning_choice_screen.c/.h — first-boot "Pair with Phone" /
                                   "Enter Manually" chooser (see "Credential

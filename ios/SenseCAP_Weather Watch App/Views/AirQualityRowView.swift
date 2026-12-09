@@ -31,7 +31,7 @@ struct AirQualityRowView: View {
                     ExtremesLine(low: "\(Int(extremes.min.rounded()))", high: "\(Int(extremes.max.rounded()))")
                 }
 
-                SeverityBadge(text: risk.rawValue, severity: risk.severity)
+                SeverityBadge(text: risk.label, severity: risk.severity)
 
                 if let pm25 = reading.pm2_5 {
                     Text("PM2.5 \(pm25, specifier: "%.1f") µg/m³")

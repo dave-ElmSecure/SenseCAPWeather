@@ -20,9 +20,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// Human-readable name shown in the theme picker.
     var label: String {
         switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return String(localized: "System", comment: "Appearance option: follow the system light/dark setting")
+        case .light: return String(localized: "Light", comment: "Appearance option: always light mode")
+        case .dark: return String(localized: "Dark", comment: "Appearance option: always dark mode")
         }
     }
 

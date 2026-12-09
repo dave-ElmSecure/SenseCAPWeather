@@ -1,0 +1,198 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        }
+      }
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP Weather"
+          }
+        }
+      }
+    },
+    "NSBluetoothAlwaysUsageDescription" : {
+      "comment" : "Privacy - Bluetooth Always Usage Description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sert à trouver et à jumeler un SenseCAP Indicator par Bluetooth afin de le configurer avec votre réseau Wi-Fi et votre station SenseCAP (Réglages → Ajouter un SenseCAP Indicator)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird verwendet, um einen SenseCAP Indicator per Bluetooth zu finden und zu koppeln, damit er mit deinem WLAN und deiner SenseCAP-Station eingerichtet werden kann (Einstellungen → SenseCAP Indicator hinzufügen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usa para encontrar y vincular un SenseCAP Indicator por Bluetooth y configurarlo con tu red Wi-Fi y tu estación SenseCAP (Ajustes → Añadir SenseCAP Indicator)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve a trovare e abbinare un SenseCAP Indicator via Bluetooth per configurarlo con la tua rete Wi-Fi e la tua stazione SenseCAP (Impostazioni → Aggiungi SenseCAP Indicator)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wordt gebruikt om een SenseCAP Indicator via Bluetooth te vinden en te koppelen, zodat hij met je wifinetwerk en SenseCAP-station kan worden ingesteld (Instellingen → SenseCAP Indicator toevoegen)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usado para encontrar e parear um SenseCAP Indicator por Bluetooth para configurá-lo com sua rede Wi-Fi e sua estação SenseCAP (Ajustes → Adicionar SenseCAP Indicator)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilizado para encontrar e emparelhar um SenseCAP Indicator por Bluetooth, para o configurar com a sua rede Wi-Fi e a sua estação SenseCAP (Definições → Adicionar SenseCAP Indicator)."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Privacy - Location When In Use Usage Description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sert à afficher une prévision locale là où vous vous trouvez — l’onglet des prévisions de la station utilise plutôt la position enregistrée de l’appareil SenseCAP."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird verwendet, um eine lokale Vorhersage für deinen Standort anzuzeigen – der Vorhersage-Tab der Station verwendet stattdessen den registrierten Standort des SenseCAP-Geräts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usa para mostrar un pronóstico local donde te encuentras; la pestaña de pronóstico de la estación usa en su lugar la ubicación registrada del dispositivo SenseCAP."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve a mostrare una previsione locale per il luogo in cui ti trovi; la scheda delle previsioni della stazione usa invece la posizione registrata del dispositivo SenseCAP."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wordt gebruikt om een lokale verwachting te tonen voor waar je bent — het verwachtingstabblad van het station gebruikt in plaats daarvan de geregistreerde locatie van het SenseCAP-apparaat."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usado para mostrar uma previsão local para onde você está — a aba de previsão da estação usa a localização registrada do próprio dispositivo SenseCAP."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilizado para mostrar uma previsão local para onde se encontra — o separador de previsão da estação utiliza a localização registada do próprio dispositivo SenseCAP."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

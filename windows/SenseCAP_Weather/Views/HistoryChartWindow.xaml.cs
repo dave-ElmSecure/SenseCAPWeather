@@ -7,6 +7,7 @@ using System.Windows.Shapes;
 using SenseCAP_Weather.Formatting;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -78,6 +79,7 @@ public partial class HistoryChartWindow : Window
     public HistoryChartWindow(ChartSource source, string label)
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         _source = source;
         Title = label;
         TitleText.Text = label;
@@ -248,7 +250,7 @@ public partial class HistoryChartWindow : Window
             if (_source.IsAirQuality)
             {
                 converted.Add((point.Date, point.Value));
-                _unit = "AQI";
+                _unit = Loc.T("AQI");
             }
             else
             {

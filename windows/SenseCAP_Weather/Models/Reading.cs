@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>
@@ -68,9 +70,9 @@ public static class HistoryRangeExtensions
     /// <summary>Human-readable label shown on the range-selector control.</summary>
     public static string Label(this HistoryRange range) => range switch
     {
-        HistoryRange.Day => "24 Hours",
-        HistoryRange.Week => "1 Week",
-        HistoryRange.Month => "1 Month",
+        HistoryRange.Day => Loc.T("24 Hours"),
+        HistoryRange.Week => Loc.T("1 Week"),
+        HistoryRange.Month => Loc.T("1 Month"),
         _ => throw new ArgumentOutOfRangeException(nameof(range)),
     };
 

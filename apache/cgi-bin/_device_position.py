@@ -23,6 +23,7 @@ import urllib.request
 
 import _cache as cache
 from _common import ApiError
+import _i18n as i18n
 
 # Cache key namespace for this module's view_devices lookups, passed to
 # `_cache.read`/`_cache.write` as the `endpoint` argument. Keeps this
@@ -61,7 +62,7 @@ def get_device_position(device_eui, config):
     latitude, longitude = position.get("latitude"), position.get("longitude")
     if latitude is None or longitude is None:
         raise ApiError(
-            502, f"SenseCAP has no position on file for {device_eui} — set one in the SenseCAP Portal"
+            502, i18n.tf("SenseCAP has no position on file for {0} — set one in the SenseCAP Portal", device_eui)
         )
 
     return latitude, longitude
@@ -124,7 +125,7 @@ def _get_device_record(device_eui, config):
 
     status, body = _fetch_raw(device_eui, config)
     if status != 200:
-        raise ApiError(status, f"SenseCAP returned HTTP {status}")
+        raise ApiError(status, i18n.tf("SenseCAP returned HTTP {0}", status))
     data = json.loads(body)
 
     # Validated *before* the response is cached, not after. SenseCAP reports
@@ -155,11 +156,11 @@ def _validate_device_record(data, device_eui):
             error (`code` != "0"), or carries no device record at all.
     """
     if str(data.get("code")) != "0":
-        raise ApiError(502, data.get("msg") or "SenseCAP returned an error")
+        raise ApiError(502, data.get("msg") or i18n.t("SenseCAP returned an error"))
 
     devices = data.get("data") or []
     if not devices:
-        raise ApiError(502, f"SenseCAP has no device record for {device_eui}")
+        raise ApiError(502, i18n.tf("SenseCAP has no device record for {0}", device_eui))
 
     return devices[0]
 
@@ -202,6 +203,6 @@ def _fetch_raw(device_eui, config):
         # would from a successful request.
         return exc.code, exc.read()
     except TimeoutError as exc:
-        raise ApiError(504, "Timed out waiting for the SenseCAP API") from exc
+        raise ApiError(504, i18n.t("Timed out waiting for the SenseCAP API")) from exc
     except urllib.error.URLError as exc:
-        raise ApiError(502, f"Could not reach the SenseCAP API: {exc.reason}") from exc
+        raise ApiError(502, i18n.tf("Could not reach the SenseCAP API: {0}", exc.reason)) from exc

@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 
 import _cache as cache
+import _i18n as i18n
 from _common import ApiError
 
 # `_cache.read`/`_cache.write` endpoint key for the cached status. Fixed string.
@@ -51,12 +52,12 @@ def parse_station_status(payload):
             device entry).
     """
     if not isinstance(payload, dict):
-        raise ApiError(502, "Unexpected SenseCAP status response")
+        raise ApiError(502, i18n.t("Unexpected SenseCAP status response"))
     if str(payload.get("code")) != "0":
-        raise ApiError(502, payload.get("msg") or "SenseCAP returned an error")
+        raise ApiError(502, payload.get("msg") or i18n.t("SenseCAP returned an error"))
     devices = payload.get("data")
     if not isinstance(devices, list) or not devices or not isinstance(devices[0], dict):
-        raise ApiError(502, "SenseCAP returned no status for this device")
+        raise ApiError(502, i18n.t("SenseCAP returned no status for this device"))
     device = devices[0]
 
     def as_int(name):
@@ -98,9 +99,9 @@ def _fetch_raw(device_eui, config):
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
     except TimeoutError as exc:
-        raise ApiError(504, "Timed out waiting for the SenseCAP API") from exc
+        raise ApiError(504, i18n.t("Timed out waiting for the SenseCAP API")) from exc
     except urllib.error.URLError as exc:
-        raise ApiError(502, f"Could not reach the SenseCAP API: {exc.reason}") from exc
+        raise ApiError(502, i18n.tf("Could not reach the SenseCAP API: {0}", exc.reason)) from exc
 
 
 def fetch_station_status(device_eui, config):
@@ -123,11 +124,11 @@ def fetch_station_status(device_eui, config):
         return json.loads(cached[1])
     status, body = _fetch_raw(device_eui, config)
     if status != 200:
-        raise ApiError(status, f"SenseCAP returned HTTP {status}")
+        raise ApiError(status, i18n.tf("SenseCAP returned HTTP {0}", status))
     try:
         payload = json.loads(body)
     except ValueError as exc:
-        raise ApiError(502, "Unexpected SenseCAP status response") from exc
+        raise ApiError(502, i18n.t("Unexpected SenseCAP status response")) from exc
     result = parse_station_status(payload)
     cache.write(CACHE_ENDPOINT, query, 200, json.dumps(result).encode("utf-8"), round(time.time() * 1000), CACHE_MS)
     return result
@@ -186,10 +187,10 @@ def _ago_text(elapsed_ms):
     days, rem = divmod(minutes, 1440)
     hours, mins = divmod(rem, 60)
     if days:
-        return f"{days} day{'s' if days != 1 else ''}, {hours} hr"
+        return i18n.tf("{0} day, {1} hr" if days == 1 else "{0} days, {1} hr", days, hours)
     if hours:
-        return f"{hours} hr, {mins} min"
-    return f"{mins} min"
+        return i18n.tf("{0} hr, {1} min", hours, mins)
+    return i18n.tf("{0} min", mins)
 
 
 def warning_message(warning, now_ms, since_text=""):
@@ -209,8 +210,9 @@ def warning_message(warning, now_ms, since_text=""):
     kind = warning.get("kind")
     if kind == "stale":
         ago = _ago_text(max(0, now_ms - warning["since_ms"]))
-        return f"No new readings from the station since {since_text} ({ago} ago)."
+        return i18n.tf("No new readings from the station since {0} ({1} ago).", since_text, ago)
     if kind == "offline":
-        return "SenseCAP reports the station as offline."
+        return i18n.t("SenseCAP reports the station as offline.")
     percent = warning.get("percent")
-    return f"The station's battery is low ({percent}%)." if percent is not None else "The station's battery is low."
+    return (i18n.tf("The station's battery is low ({0}%).", percent) if percent is not None
+            else i18n.t("The station's battery is low."))

@@ -3,8 +3,11 @@
 
 Sourced from the "List of Measurement IDs" reference
 (https://sensecap-docs.seeed.cc/measurement_list.html), limited to the
-sensor types relevant to a weather station. Values are (label, unit).
+sensor types relevant to a weather station. Values are (label, unit); labels are English and translated where
+they're displayed (see _i18n.py).
 """
+
+import _i18n as i18n
 
 # Maps a SenseCAP numeric measurement_id (as a string, matching how it
 # appears in API JSON) to a (label, unit) pair used for display. `unit` is
@@ -143,11 +146,11 @@ def uv_risk_tier(value):
     except (TypeError, ValueError):
         return None
     if uv < 3:
-        return ("good", "Low")
+        return ("good", i18n.t("Low"))
     if uv < 6:
-        return ("warning", "Moderate")
+        return ("warning", i18n.t("Moderate"))
     if uv < 8:
-        return ("serious", "High")
+        return ("serious", i18n.t("High"))
     if uv < 11:
-        return ("critical", "Very High")
-    return ("critical", "Extreme")
+        return ("critical", i18n.t("Very High"))
+    return ("critical", i18n.t("Extreme"))

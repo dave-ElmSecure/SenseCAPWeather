@@ -4,6 +4,16 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: en
+
+# Have the Swift compiler extract every String(localized:)/Text("…") key, so
+# `xcodebuild -exportLocalizations` (and Xcode's String Catalog editor) see
+# them all — Xcode turns these on for new projects; XcodeGen doesn't.
+settings:
+  base:
+    SWIFT_EMIT_LOC_STRINGS: "YES"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+
 targets:
   SenseCAP_Weather:
     type: application
@@ -11,6 +21,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: SenseCAP_Weather
+      - path: Localization
     dependencies:
       - target: SenseCAP_Weather Widgets
         embed: true
@@ -26,6 +37,10 @@ targets:
     info:
       path: SenseCAP_Weather/Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSLocationWhenInUseUsageDescription: >-
@@ -41,7 +56,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather
         PRODUCT_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 439DFSB44F
@@ -67,6 +82,7 @@ targets:
       - path: SenseCAP_Weather/Models
       - path: SenseCAP_Weather/Formatting
       - path: SenseCAP_Weather/Networking
+      - path: Localization
     entitlements:
       path: Widgets/SenseCAP_Weather Widgets.entitlements
       properties:
@@ -77,6 +93,10 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
+        # Versions come from the build settings below, so MARKETING_VERSION is
+        # the one place to change them (XcodeGen would otherwise write "1.0").
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleName: SenseCAP Weather
         CFBundleDisplayName: SenseCAP Weather
         NSExtension:
@@ -86,7 +106,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.widgets
         PRODUCT_NAME: SenseCAP_Weather_Widgets
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         # Not generated, so CFBundleName stays "SenseCAP Weather" (see the app target).
         GENERATE_INFOPLIST_FILE: false

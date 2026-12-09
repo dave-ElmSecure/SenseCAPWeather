@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -14,6 +15,7 @@ public partial class AirQualityTileControl : UserControl
     public AirQualityTileControl()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
     }
 
     /// <summary>Sets (or clears) the 24-hour AQI low/high line.</summary>

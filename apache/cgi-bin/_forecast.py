@@ -14,6 +14,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 from _common import ApiError
+import _i18n as i18n
 from _weather_readings import SPEED_CONVERTERS, TEMPERATURE_CONVERTERS, as_float, fahrenheit_to_celsius, mph_to_mps
 
 # Base URL for every National Weather Service API call in this module.
@@ -42,11 +43,11 @@ def _fetch_json(url):
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        raise ApiError(exc.code, f"National Weather Service returned HTTP {exc.code}") from exc
+        raise ApiError(exc.code, i18n.tf("National Weather Service returned HTTP {0}", exc.code)) from exc
     except TimeoutError as exc:
-        raise ApiError(504, "Timed out waiting for the National Weather Service") from exc
+        raise ApiError(504, i18n.t("Timed out waiting for the National Weather Service")) from exc
     except urllib.error.URLError as exc:
-        raise ApiError(502, f"Could not reach the National Weather Service: {exc.reason}") from exc
+        raise ApiError(502, i18n.tf("Could not reach the National Weather Service: {0}", exc.reason)) from exc
 
 
 def _grid_urls(lat, lon):
@@ -73,7 +74,7 @@ def _grid_urls(lat, lon):
     forecast_url = props.get("forecast")
     hourly_url = props.get("forecastHourly")
     if not forecast_url or not hourly_url:
-        raise ApiError(502, "National Weather Service did not return forecast URLs for this location")
+        raise ApiError(502, i18n.t("National Weather Service did not return forecast URLs for this location"))
     return forecast_url, hourly_url
 
 
@@ -168,10 +169,10 @@ def format_day_label(iso_time, tz_name):
         today = datetime.datetime.now(datetime.timezone.utc).date()
     d = local_dt.date()
     if d == today:
-        return "Today"
+        return i18n.t("Today")
     if d == today + datetime.timedelta(days=1):
-        return "Tomorrow"
-    return local_dt.strftime("%a")
+        return i18n.t("Tomorrow")
+    return i18n.weekday_abbr(local_dt)
 
 
 def _convert_forecast_temperature(value, nws_unit, units):

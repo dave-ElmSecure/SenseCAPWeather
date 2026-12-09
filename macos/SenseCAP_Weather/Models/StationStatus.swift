@@ -90,11 +90,13 @@ enum StationHealth {
             let when = Calendar.current.isDate(since, inSameDayAs: now)
                 ? since.formatted(date: .omitted, time: .shortened)
                 : since.formatted(date: .abbreviated, time: .shortened)
-            return "No new readings from the station since \(when) (\(ago) ago)."
+            return String(localized: "No new readings from the station since \(when) (\(ago) ago).",
+                          comment: "Station-health banner. First value: time of the last reading; second: how long ago, e.g. \"2 hr, 10 min\"")
         case .offline:
-            return "SenseCAP reports the station as offline."
+            return String(localized: "SenseCAP reports the station as offline.")
         case .batteryLow(let percent):
-            return percent.map { "The station's battery is low (\($0)%)." } ?? "The station's battery is low."
+            return percent.map { String(localized: "The station's battery is low (\($0)%).") }
+                ?? String(localized: "The station's battery is low.")
         }
     }
 }

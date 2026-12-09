@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -52,6 +54,7 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
         Loaded += async (_, _) => await RefreshAllAsync();
         Unloaded += (_, _) =>
         {
@@ -438,7 +441,7 @@ public partial class DashboardView : UserControl
         {
             var latest = readings.Max(r => r.Time);
             _latestReadingTime = latest;
-            AsOfText.Text = $"As of {latest.ToLocalTime():f}";
+            AsOfText.Text = Loc.F("As of {0}", latest.ToLocalTime().ToString("f", CultureInfo.CurrentCulture));
             AsOfText.Visibility = Visibility.Visible;
             EmptyText.Visibility = Visibility.Collapsed;
         }
@@ -460,7 +463,7 @@ public partial class DashboardView : UserControl
         }
         var tile = new AirQualityTileControl { Margin = new Thickness(6), Width = 170 };
         tile.SetReading(reading);
-        tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForAirQuality(position), "Air Quality");
+        tile.Clicked += (_, _) => OpenHistoryChart(ChartSource.ForAirQuality(position), Loc.T("Air Quality"));
         TilesPanel.Children.Add(tile);
         ApplyTileOrder();
     }
@@ -515,7 +518,7 @@ public partial class DashboardView : UserControl
             var id = TileID(tile);
             if (id == TileOrder.AirQualityTileID)
             {
-                return new TileOrderItem(id, "Air Quality", "🫁", hidden.Contains(id));
+                return new TileOrderItem(id, Loc.T("Air Quality"), "🫁", hidden.Contains(id));
             }
             var info = MeasurementInfo.InfoFor(id);
             return new TileOrderItem(id, (tile as TileControl)?.Label ?? info.Label, info.Icon, hidden.Contains(id));
@@ -551,8 +554,8 @@ public partial class DashboardView : UserControl
             _pendingCredentialsReset = false;
             var result = MessageBox.Show(
                 Window.GetWindow(this),
-                "This clears your saved device EUI and API credentials. You'll be asked for them again.",
-                "Change Device / Credentials",
+                Loc.T("This clears your saved device EUI and API credentials. You'll be asked for them again."),
+                Loc.T("Change Device / Credentials"),
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Warning);
             if (result == MessageBoxResult.OK)

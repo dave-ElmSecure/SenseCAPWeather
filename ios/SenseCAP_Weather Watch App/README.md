@@ -376,6 +376,13 @@ where "the same app on another of your platforms" was the point — and,
 unlike macOS, this one actually *is* declared as belonging to the iOS app,
 via embedding (see "Embedded target" above) rather than independence.
 
+## Translations
+
+The watch app and its complications use the iOS app's String Catalog
+(`ios/Localization/Localizable.xcstrings`, compiled into every target)
+and follow the watch's own language setting. See
+[ios/README.md](../README.md)'s "Translations".
+
 ## Unit tests
 
 The sibling `../SenseCAP_Weather Watch AppTests/` directory (built as the

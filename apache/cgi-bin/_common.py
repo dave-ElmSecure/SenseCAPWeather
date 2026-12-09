@@ -350,12 +350,20 @@ def respond_html(status, html_str):
         html_str: complete HTML document to write as the response body.
 
     Returns:
-        None. Writes the CGI "Status:"/"Content-Type:" header block
-        followed by the UTF-8-encoded `html_str` directly to stdout, then
-        flushes.
+        None. Writes the CGI "Status:"/"Content-Type:"/"Content-Language:"
+        header block followed by the UTF-8-encoded `html_str` directly to
+        stdout, then flushes. The page is in the visitor's language
+        (`_i18n.language()`, from their Accept-Language header), so the
+        response says so and sends `Vary: Accept-Language` to keep a cache
+        from serving one visitor's language to another.
     """
+    import _i18n  # here rather than at the top: only the HTML pages need it
+
     status_text = STATUS_TEXT.get(status, "")
-    header = f"Status: {status} {status_text}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
+    header = (
+        f"Status: {status} {status_text}\r\nContent-Type: text/html; charset=utf-8\r\n"
+        f"Content-Language: {_i18n.language()}\r\nVary: Accept-Language\r\n\r\n"
+    )
     sys.stdout.buffer.write(header.encode("utf-8"))
     sys.stdout.buffer.write(html_str.encode("utf-8"))
     sys.stdout.buffer.flush()

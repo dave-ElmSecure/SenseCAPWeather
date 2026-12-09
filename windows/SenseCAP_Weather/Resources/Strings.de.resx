@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- German translations. Keys are the English text; see Support/Loc.cs. -->
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="(hidden)" xml:space="preserve"><value>(ausgeblendet)</value></data>
+  <data name="1 Month" xml:space="preserve"><value>1 Monat</value></data>
+  <data name="1 Week" xml:space="preserve"><value>1 Woche</value></data>
+  <data name="24 Hours" xml:space="preserve"><value>24 Stunden</value></data>
+  <data name="24 hours" xml:space="preserve"><value>24 Stunden</value></data>
+  <data name="30 days" xml:space="preserve"><value>30 Tage</value></data>
+  <data name="7 days" xml:space="preserve"><value>7 Tage</value></data>
+  <data name="7-Day Forecast" xml:space="preserve"><value>7-Tage-Vorhersage</value></data>
+  <data name="API Key" xml:space="preserve"><value>API-Schlüssel</value></data>
+  <data name="APPEARANCE" xml:space="preserve"><value>DARSTELLUNG</value></data>
+  <data name="AQI" xml:space="preserve"><value>LQI</value></data>
+  <data name="AQI {0}" xml:space="preserve"><value>LQI {0}</value></data>
+  <data name="Across {0} day since {1}, kept on this PC." xml:space="preserve"><value>Über {0} Tag seit {1}, auf diesem PC gespeichert.</value></data>
+  <data name="Across {0} days since {1}, kept on this PC." xml:space="preserve"><value>Über {0} Tage seit {1}, auf diesem PC gespeichert.</value></data>
+  <data name="Air Quality" xml:space="preserve"><value>Luftqualität</value></data>
+  <data name="Application ID" xml:space="preserve"><value>Anwendungs-ID</value></data>
+  <data name="Area: {0}" xml:space="preserve"><value>Gebiet: {0}</value></data>
+  <data name="As of {0}" xml:space="preserve"><value>Stand: {0}</value></data>
+  <data name="Barometric Pressure" xml:space="preserve"><value>Luftdruck</value></data>
+  <data name="CO2" xml:space="preserve"><value>CO2</value></data>
+  <data name="Calm" xml:space="preserve"><value>Windstill</value></data>
+  <data name="Celsius (°C)" xml:space="preserve"><value>Celsius (°C)</value></data>
+  <data name="Change Device / Credentials" xml:space="preserve"><value>Gerät / Zugangsdaten ändern</value></data>
+  <data name="Change over the last 3 hours" xml:space="preserve"><value>Änderung in den letzten 3 Stunden</value></data>
+  <data name="Clear" xml:space="preserve"><value>Klar</value></data>
+  <data name="Connect your Sense CAP weather station" xml:space="preserve"><value>Verbinde deine SenseCAP-Wetterstation</value></data>
+  <data name="Could not determine the current location: {0}" xml:space="preserve"><value>Der aktuelle Standort konnte nicht ermittelt werden: {0}</value></data>
+  <data name="Could not parse SenseCAP's response: {0}" xml:space="preserve"><value>Die Antwort von SenseCAP konnte nicht gelesen werden: {0}</value></data>
+  <data name="Could not reach Open-Meteo: {0}" xml:space="preserve"><value>Open-Meteo nicht erreichbar: {0}</value></data>
+  <data name="Could not reach SenseCAP: {0}" xml:space="preserve"><value>SenseCAP nicht erreichbar: {0}</value></data>
+  <data name="Could not reach the National Weather Service: {0}" xml:space="preserve"><value>National Weather Service nicht erreichbar: {0}</value></data>
+  <data name="Couldn't check National Weather Service alerts: {0}" xml:space="preserve"><value>Warnungen des National Weather Service konnten nicht geprüft werden: {0}</value></data>
+  <data name="Couldn’t load that range: no SenseCAP credentials." xml:space="preserve"><value>Dieser Zeitraum kann nicht geladen werden: keine SenseCAP-Zugangsdaten.</value></data>
+  <data name="Couldn’t load the last {0} right now." xml:space="preserve"><value>Die letzten {0} können gerade nicht geladen werden.</value></data>
+  <data name="DEVICE" xml:space="preserve"><value>GERÄT</value></data>
+  <data name="Dark" xml:space="preserve"><value>Dunkel</value></data>
+  <data name="Dashboard" xml:space="preserve"><value>Übersicht</value></data>
+  <data name="Degree days use a 65 °F base; ET₀ is the Hargreaves estimate from the day's temperature range." xml:space="preserve"><value>Gradtage verwenden eine Basis von 65 °F; ET₀ ist die Hargreaves-Schätzung aus der Temperaturspanne des Tages.</value></data>
+  <data name="Device EUI" xml:space="preserve"><value>Geräte-EUI</value></data>
+  <data name="Dew Point Temperature" xml:space="preserve"><value>Taupunkt</value></data>
+  <data name="Done" xml:space="preserve"><value>Fertig</value></data>
+  <data name="Down all day" xml:space="preserve"><value>Den ganzen Tag unter dem Horizont</value></data>
+  <data name="Drizzle" xml:space="preserve"><value>Nieselregen</value></data>
+  <data name="E" xml:space="preserve"><value>O</value></data>
+  <data name="ENE" xml:space="preserve"><value>ONO</value></data>
+  <data name="ESE" xml:space="preserve"><value>OSO</value></data>
+  <data name="Extreme" xml:space="preserve"><value>Extrem</value></data>
+  <data name="Fahrenheit (°F)" xml:space="preserve"><value>Fahrenheit (°F)</value></data>
+  <data name="Feels like {0}" xml:space="preserve"><value>Gefühlt {0}</value></data>
+  <data name="Fill in all three fields." xml:space="preserve"><value>Fülle alle drei Felder aus.</value></data>
+  <data name="First Quarter" xml:space="preserve"><value>Erstes Viertel</value></data>
+  <data name="Fog" xml:space="preserve"><value>Nebel</value></data>
+  <data name="Forecast" xml:space="preserve"><value>Vorhersage</value></data>
+  <data name="Forecast unavailable: {0}" xml:space="preserve"><value>Vorhersage nicht verfügbar: {0}</value></data>
+  <data name="Found in the SenseCAP Portal under your device, and under Security → Access API keys." xml:space="preserve"><value>Zu finden im SenseCAP-Portal unter deinem Gerät sowie unter Sicherheit → API-Zugangsschlüssel.</value></data>
+  <data name="Freezing Drizzle" xml:space="preserve"><value>Gefrierender Nieselregen</value></data>
+  <data name="Freezing Rain" xml:space="preserve"><value>Gefrierender Regen</value></data>
+  <data name="From {0}" xml:space="preserve"><value>Ab {0}</value></data>
+  <data name="Full Moon" xml:space="preserve"><value>Vollmond</value></data>
+  <data name="G {0}" xml:space="preserve"><value>B {0}</value></data>
+  <data name="Get Started" xml:space="preserve"><value>Los geht’s</value></data>
+  <data name="Good" xml:space="preserve"><value>Gut</value></data>
+  <data name="Gusts {0}" xml:space="preserve"><value>Böen {0}</value></data>
+  <data name="Hazardous" xml:space="preserve"><value>Gefährlich</value></data>
+  <data name="Hectopascals (hPa)" xml:space="preserve"><value>Hektopascal (hPa)</value></data>
+  <data name="Hide" xml:space="preserve"><value>Ausblenden</value></data>
+  <data name="High" xml:space="preserve"><value>Hoch</value></data>
+  <data name="Highest ({0})" xml:space="preserve"><value>Höchstwert ({0})</value></data>
+  <data name="History" xml:space="preserve"><value>Verlauf</value></data>
+  <data name="Hourly Forecast" xml:space="preserve"><value>Stündliche Vorhersage</value></data>
+  <data name="Humidity" xml:space="preserve"><value>Luftfeuchtigkeit</value></data>
+  <data name="Inches of Mercury (inHg)" xml:space="preserve"><value>Zoll Quecksilbersäule (inHg)</value></data>
+  <data name="Issued by {0}" xml:space="preserve"><value>Herausgegeben von {0}</value></data>
+  <data name="Kept on this PC." xml:space="preserve"><value>Auf diesem PC gespeichert.</value></data>
+  <data name="Kilometers/Hour (km/h)" xml:space="preserve"><value>Kilometer/Stunde (km/h)</value></data>
+  <data name="Knots (kn)" xml:space="preserve"><value>Knoten (kn)</value></data>
+  <data name="Last 24 hours: low / high" xml:space="preserve"><value>Letzte 24 Stunden: Tief / Hoch</value></data>
+  <data name="Last Quarter" xml:space="preserve"><value>Letztes Viertel</value></data>
+  <data name="Light" xml:space="preserve"><value>Hell</value></data>
+  <data name="Light Intensity" xml:space="preserve"><value>Lichtstärke</value></data>
+  <data name="Loading…" xml:space="preserve"><value>Wird geladen …</value></data>
+  <data name="Local Forecast" xml:space="preserve"><value>Lokale Vorhersage</value></data>
+  <data name="Location access is denied. Enable it in Windows Settings &gt; Privacy &amp; security &gt; Location (and allow desktop apps) to see the local forecast." xml:space="preserve"><value>Der Standortzugriff wurde verweigert. Aktiviere ihn unter Windows-Einstellungen &gt; Datenschutz und Sicherheit &gt; Position (und erlaube Desktop-Apps), um die lokale Vorhersage zu sehen.</value></data>
+  <data name="Low" xml:space="preserve"><value>Niedrig</value></data>
+  <data name="Lowest ({0})" xml:space="preserve"><value>Tiefstwert ({0})</value></data>
+  <data name="Mainly Clear" xml:space="preserve"><value>Überwiegend klar</value></data>
+  <data name="Max" xml:space="preserve"><value>Max.</value></data>
+  <data name="Measurement {0}" xml:space="preserve"><value>Messwert {0}</value></data>
+  <data name="Meters/Second (m/s)" xml:space="preserve"><value>Meter/Sekunde (m/s)</value></data>
+  <data name="Miles/Hour (mph)" xml:space="preserve"><value>Meilen/Stunde (mph)</value></data>
+  <data name="Millimeters of Mercury (mmHg)" xml:space="preserve"><value>Millimeter Quecksilbersäule (mmHg)</value></data>
+  <data name="Min" xml:space="preserve"><value>Min.</value></data>
+  <data name="Minor" xml:space="preserve"><value>Gering</value></data>
+  <data name="Mixed" xml:space="preserve"><value>Wechselhaft</value></data>
+  <data name="Moderate" xml:space="preserve"><value>Mäßig</value></data>
+  <data name="Move Down" xml:space="preserve"><value>Nach unten</value></data>
+  <data name="Move Up" xml:space="preserve"><value>Nach oben</value></data>
+  <data name="N" xml:space="preserve"><value>N</value></data>
+  <data name="NE" xml:space="preserve"><value>NO</value></data>
+  <data name="NNE" xml:space="preserve"><value>NNO</value></data>
+  <data name="NNW" xml:space="preserve"><value>NNW</value></data>
+  <data name="NW" xml:space="preserve"><value>NW</value></data>
+  <data name="National Weather Service did not return forecast URLs for this location." xml:space="preserve"><value>Der National Weather Service hat für diesen Standort keine Vorhersage-URLs geliefert.</value></data>
+  <data name="National Weather Service returned HTTP {0}." xml:space="preserve"><value>Der National Weather Service hat HTTP {0} geliefert.</value></data>
+  <data name="National Weather Service returned an unexpected response shape." xml:space="preserve"><value>Der National Weather Service hat eine unerwartete Antwort geliefert.</value></data>
+  <data name="New Moon" xml:space="preserve"><value>Neumond</value></data>
+  <data name="No Forecast Available" xml:space="preserve"><value>Keine Vorhersage verfügbar</value></data>
+  <data name="No data available for this range." xml:space="preserve"><value>Für diesen Zeitraum sind keine Daten verfügbar.</value></data>
+  <data name="No hourly forecast is available for this day." xml:space="preserve"><value>Für diesen Tag ist keine stündliche Vorhersage verfügbar.</value></data>
+  <data name="No new readings from the station since {0} ({1} ago)." xml:space="preserve"><value>Keine neuen Messwerte von der Station seit {0} (vor {1}).</value></data>
+  <data name="No readings available yet." xml:space="preserve"><value>Noch keine Messwerte verfügbar.</value></data>
+  <data name="No wind readings in the last {0}." xml:space="preserve"><value>Keine Windmesswerte in den letzten {0}.</value></data>
+  <data name="Open-Meteo returned HTTP {0}." xml:space="preserve"><value>Open-Meteo hat HTTP {0} geliefert.</value></data>
+  <data name="Open-Meteo returned an unexpected response shape." xml:space="preserve"><value>Open-Meteo hat eine unerwartete Antwort geliefert.</value></data>
+  <data name="Overcast" xml:space="preserve"><value>Bedeckt</value></data>
+  <data name="PRESSURE" xml:space="preserve"><value>LUFTDRUCK</value></data>
+  <data name="Partly Cloudy" xml:space="preserve"><value>Teilweise bewölkt</value></data>
+  <data name="Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Peak Wind Gust" xml:space="preserve"><value>Stärkste Böe</value></data>
+  <data name="Play" xml:space="preserve"><value>Abspielen</value></data>
+  <data name="Radar" xml:space="preserve"><value>Radar</value></data>
+  <data name="Radar unavailable right now." xml:space="preserve"><value>Radar ist gerade nicht verfügbar.</value></data>
+  <data name="Rain" xml:space="preserve"><value>Regen</value></data>
+  <data name="Rain (Last 24h)" xml:space="preserve"><value>Regen (letzte 24 Std.)</value></data>
+  <data name="Rain Showers" xml:space="preserve"><value>Regenschauer</value></data>
+  <data name="Rainfall (hourly)" xml:space="preserve"><value>Niederschlag (stündlich)</value></data>
+  <data name="Reset" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="Restore the default order and show every tile" xml:space="preserve"><value>Standardreihenfolge wiederherstellen und alle Kacheln zeigen</value></data>
+  <data name="S" xml:space="preserve"><value>S</value></data>
+  <data name="SE" xml:space="preserve"><value>SO</value></data>
+  <data name="SENSECAP API CREDENTIALS" xml:space="preserve"><value>SENSECAP-API-ZUGANGSDATEN</value></data>
+  <data name="SSE" xml:space="preserve"><value>SSO</value></data>
+  <data name="SSW" xml:space="preserve"><value>SSW</value></data>
+  <data name="SW" xml:space="preserve"><value>SW</value></data>
+  <data name="SenseCAP Weather" xml:space="preserve"><value>SenseCAP Weather</value></data>
+  <data name="SenseCAP has no device record for {0}" xml:space="preserve"><value>SenseCAP hat keinen Geräteeintrag für {0}</value></data>
+  <data name="SenseCAP has no position on file for this device — set one in the SenseCAP Portal" xml:space="preserve"><value>SenseCAP hat keine Position für dieses Gerät gespeichert – lege eine im SenseCAP-Portal fest</value></data>
+  <data name="SenseCAP reports the station as offline." xml:space="preserve"><value>SenseCAP meldet die Station als offline.</value></data>
+  <data name="SenseCAP returned HTTP {0}." xml:space="preserve"><value>SenseCAP hat HTTP {0} geliefert.</value></data>
+  <data name="SenseCAP returned an error" xml:space="preserve"><value>SenseCAP hat einen Fehler gemeldet</value></data>
+  <data name="SenseCAP returned an unexpected response shape." xml:space="preserve"><value>SenseCAP hat eine unerwartete Antwort geliefert.</value></data>
+  <data name="Settings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="Severe" xml:space="preserve"><value>Schwer</value></data>
+  <data name="Show" xml:space="preserve"><value>Einblenden</value></data>
+  <data name="Show the full National Weather Service alert" xml:space="preserve"><value>Vollständige Warnung des National Weather Service anzeigen</value></data>
+  <data name="Show the whole range" xml:space="preserve"><value>Gesamten Zeitraum anzeigen</value></data>
+  <data name="Smoots/Fortnight (s/f)" xml:space="preserve"><value>Smoots/vierzehn Tage (s/f)</value></data>
+  <data name="Snow" xml:space="preserve"><value>Schnee</value></data>
+  <data name="Snow Grains" xml:space="preserve"><value>Schneegriesel</value></data>
+  <data name="Snow Showers" xml:space="preserve"><value>Schneeschauer</value></data>
+  <data name="Soil Moisture" xml:space="preserve"><value>Bodenfeuchte</value></data>
+  <data name="Soil Temperature" xml:space="preserve"><value>Bodentemperatur</value></data>
+  <data name="Strongest gust ({0})" xml:space="preserve"><value>Stärkste Böe ({0})</value></data>
+  <data name="System" xml:space="preserve"><value>System</value></data>
+  <data name="TEMPERATURE" xml:space="preserve"><value>TEMPERATUR</value></data>
+  <data name="TILE ORDER" xml:space="preserve"><value>KACHELREIHENFOLGE</value></data>
+  <data name="Temperature" xml:space="preserve"><value>Temperatur</value></data>
+  <data name="The dashboard's tiles will appear here once its readings have loaded." xml:space="preserve"><value>Die Kacheln der Übersicht erscheinen hier, sobald ihre Messwerte geladen sind.</value></data>
+  <data name="The station's battery is low ({0}%)." xml:space="preserve"><value>Der Akku der Station ist schwach ({0} %).</value></data>
+  <data name="The station's battery is low." xml:space="preserve"><value>Der Akku der Station ist schwach.</value></data>
+  <data name="This clears your saved device EUI and API credentials. You'll be asked for them again." xml:space="preserve"><value>Dadurch werden die gespeicherte Geräte-EUI und die API-Zugangsdaten gelöscht. Du wirst erneut danach gefragt.</value></data>
+  <data name="Thunderstorm" xml:space="preserve"><value>Gewitter</value></data>
+  <data name="Thunderstorm, Hail" xml:space="preserve"><value>Gewitter, Hagel</value></data>
+  <data name="Today" xml:space="preserve"><value>Heute</value></data>
+  <data name="Tomorrow" xml:space="preserve"><value>Morgen</value></data>
+  <data name="Total for period shown" xml:space="preserve"><value>Summe im angezeigten Zeitraum</value></data>
+  <data name="UV Index" xml:space="preserve"><value>UV-Index</value></data>
+  <data name="Unhealthy" xml:space="preserve"><value>Ungesund</value></data>
+  <data name="Unhealthy for Sensitive Groups" xml:space="preserve"><value>Ungesund für empfindliche Gruppen</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Unbekannt</value></data>
+  <data name="Until {0}" xml:space="preserve"><value>Bis {0}</value></data>
+  <data name="Up all day" xml:space="preserve"><value>Den ganzen Tag über dem Horizont</value></data>
+  <data name="Verifying..." xml:space="preserve"><value>Wird überprüft …</value></data>
+  <data name="Very High" xml:space="preserve"><value>Sehr hoch</value></data>
+  <data name="Very Unhealthy" xml:space="preserve"><value>Sehr ungesund</value></data>
+  <data name="W" xml:space="preserve"><value>W</value></data>
+  <data name="WIND SPEED" xml:space="preserve"><value>WINDGESCHWINDIGKEIT</value></data>
+  <data name="WNW" xml:space="preserve"><value>WNW</value></data>
+  <data name="WSW" xml:space="preserve"><value>WSW</value></data>
+  <data name="Waning Crescent" xml:space="preserve"><value>Abnehmende Sichel</value></data>
+  <data name="Waning Gibbous" xml:space="preserve"><value>Abnehmender Mond</value></data>
+  <data name="Water Temperature" xml:space="preserve"><value>Wassertemperatur</value></data>
+  <data name="Waxing Crescent" xml:space="preserve"><value>Zunehmende Sichel</value></data>
+  <data name="Waxing Gibbous" xml:space="preserve"><value>Zunehmender Mond</value></data>
+  <data name="Weather data by RainViewer · Map © OpenStreetMap contributors" xml:space="preserve"><value>Wetterdaten von RainViewer · Karte © OpenStreetMap-Mitwirkende</value></data>
+  <data name="Wettest day ({0})" xml:space="preserve"><value>Nassester Tag ({0})</value></data>
+  <data name="What to do" xml:space="preserve"><value>Was zu tun ist</value></data>
+  <data name="Wind Direction" xml:space="preserve"><value>Windrichtung</value></data>
+  <data name="Wind Rose" xml:space="preserve"><value>Windrose</value></data>
+  <data name="Wind Speed" xml:space="preserve"><value>Windgeschwindigkeit</value></data>
+  <data name="Zoom in" xml:space="preserve"><value>Vergrößern</value></data>
+  <data name="Zoom out" xml:space="preserve"><value>Verkleinern</value></data>
+  <data name="at {0}" xml:space="preserve"><value>bei {0}</value></data>
+  <data name="{0} alert: {1}" xml:space="preserve"><value>Warnung ({0}): {1}</value></data>
+  <data name="{0} day, {1} hr" xml:space="preserve"><value>{0} T., {1} Std.</value></data>
+  <data name="{0} h {1} min" xml:space="preserve"><value>{0} Std. {1} Min.</value></data>
+  <data name="{0} hr, {1} min" xml:space="preserve"><value>{0} Std., {1} Min.</value></data>
+  <data name="{0} in 3h" xml:space="preserve"><value>{0} in 3 Std.</value></data>
+  <data name="{0} min" xml:space="preserve"><value>{0} Min.</value></data>
+  <data name="{0} mm/day" xml:space="preserve"><value>{0} mm/Tag</value></data>
+  <data name="{0}, {1}% lit" xml:space="preserve"><value>{0}, {1} % beleuchtet</value></data>
+</root>

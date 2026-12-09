@@ -1,5 +1,6 @@
 using System.Globalization;
 using SenseCAP_Weather.Formatting;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Models;
 
@@ -113,6 +114,6 @@ public static class Trend
         // the last also catches a change that only rounds to zero.
         var format = to.Unit == "inHg" ? "+0.00;−0.00;0.00" : "+0.0;−0.0;0.0";
         var number = (to.Value - from.Value).ToString(format, CultureInfo.InvariantCulture);
-        return to.Unit.Length == 0 ? $"{number} in 3h" : $"{number} {to.Unit} in 3h";
+        return Loc.F("{0} in 3h", to.Unit.Length == 0 ? number : $"{number} {to.Unit}");
     }
 }

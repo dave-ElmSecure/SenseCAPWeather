@@ -10,6 +10,8 @@
 #include "../storage/brightness_store.h"
 #include "night_dim.h"
 #include "../format/unit_preferences.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // The two Appearance options, in the fixed order their buttons are
 // created in — index i's button corresponds to kAppearanceValues[i]/
@@ -351,8 +353,8 @@ static void add_category(lv_obj_t *parent, const char *category_label, const cha
     lv_obj_set_flex_flow(section, LV_FLEX_FLOW_COLUMN);
 
     lv_obj_t *label = lv_label_create(section);
-    lv_label_set_text(label, category_label);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_label_set_text(label, tr(category_label));
+    lv_obj_set_style_text_font(label, &sensecap_latin_14, 0);
 
     lv_obj_t *btn_row = lv_obj_create(section);
     lv_obj_set_size(btn_row, lv_pct(100), LV_SIZE_CONTENT);
@@ -362,7 +364,7 @@ static void add_category(lv_obj_t *parent, const char *category_label, const cha
 
     for (size_t i = 0; i < option_count; i++) {
         lv_obj_t *btn = lv_btn_create(btn_row);
-        lv_label_set_text(lv_label_create(btn), option_labels[i]);
+        lv_label_set_text(lv_label_create(btn), tr(option_labels[i])); // units and percentages have no entry and stay as-is
         lv_obj_add_event_cb(btn, click_cb, LV_EVENT_CLICKED, NULL);
 
         // Explicit LV_STATE_CHECKED styling — see select_button()'s doc
@@ -407,10 +409,10 @@ void settings_screen_show(void)
 
     lv_obj_t *back_btn = lv_btn_create(header);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(back_btn), LV_SYMBOL_LEFT " Back");
+    lv_label_set_text_fmt(lv_label_create(back_btn), LV_SYMBOL_LEFT " %s", tr("Back"));
 
     lv_obj_t *title_label = lv_label_create(header);
-    lv_label_set_text(title_label, "Settings");
+    lv_label_set_text(title_label, tr("Settings"));
 
     add_category(s_screen, "Appearance", kAppearanceLabels, APPEARANCE_OPTION_COUNT, s_appearance_buttons,
                  appearance_btn_cb);
@@ -434,11 +436,11 @@ void settings_screen_show(void)
     lv_obj_set_style_border_width(order_section, 0, 0);
     lv_obj_set_flex_flow(order_section, LV_FLEX_FLOW_COLUMN);
     lv_obj_t *order_label = lv_label_create(order_section);
-    lv_label_set_text(order_label, "Dashboard");
-    lv_obj_set_style_text_font(order_label, &lv_font_montserrat_14, 0);
+    lv_label_set_text(order_label, tr("Dashboard"));
+    lv_obj_set_style_text_font(order_label, &sensecap_latin_14, 0);
     lv_obj_t *order_btn = lv_btn_create(order_section);
     lv_obj_add_event_cb(order_btn, tile_order_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(order_btn), "Tile Order " LV_SYMBOL_RIGHT);
+    lv_label_set_text_fmt(lv_label_create(order_btn), "%s " LV_SYMBOL_RIGHT, tr("Tile Order"));
 
     // Sync each category's button styling to the currently-saved
     // preference — without this, a returning user would see no option

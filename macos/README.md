@@ -231,6 +231,16 @@ differences:
   the file, API key included. The app's own copy of the credentials stays in
   the keychain.
 
+## Translations
+
+Same languages and approach as the iOS app (see
+[ios/README.md](../ios/README.md)'s "Translations"), following the Mac's
+language setting: `macos/Localization/Localizable.xcstrings` and
+`InfoPlist.xcstrings` hold the app's and widget's strings, a copy of the
+iOS catalog plus the macOS-only "Dashboard" tab title. As with the shared
+Swift files, keep the two catalogs in step when a string changes in both
+apps.
+
 ## Unit tests
 
 `AstronomyTests`, `DerivedValuesTests`, `WindRoseTests` and

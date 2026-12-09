@@ -15,6 +15,7 @@ import time
 from zoneinfo import ZoneInfo
 
 import _astronomy as astronomy
+import _i18n as i18n
 import _derived as derived
 import _wind_rose as wind_rose
 from _weather_readings import SPEED_CONVERTERS, format_reading
@@ -58,6 +59,9 @@ def format_clock(epoch_s, tz_name):
     if epoch_s is None:
         return "—"
     local = datetime.datetime.fromtimestamp(round(epoch_s / 60) * 60, _zone(tz_name))
+    if i18n.language() != "en":
+        # Every other supported language writes clock times on the 24-hour clock.
+        return f"{local.hour}:{local.minute:02d}"
     return f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
 
 
@@ -74,7 +78,7 @@ def format_day(date_text):
         d = datetime.date.fromisoformat(date_text)
     except (TypeError, ValueError):
         return date_text
-    return d.strftime(f"%b {d.day}, %Y")
+    return i18n.full_date(d)
 
 
 def format_duration(seconds):
@@ -89,41 +93,41 @@ def format_duration(seconds):
     if seconds is None:
         return "—"
     minutes = round(seconds / 60)
-    return f"{minutes // 60}h {minutes % 60:02d}m"
+    return i18n.tf("{0}h {1}m", minutes // 60, f"{minutes % 60:02d}")
 
 
 def _row(label, value, title=None):
     """One label/value line of a card.
 
     Args:
-        label: left-hand text (escaped here).
+        label: left-hand English text (translated and escaped here).
         value: right-hand HTML (already escaped by the caller).
-        title: optional hover text.
+        title: optional English hover text (translated here).
 
     Returns:
         A `<div class="card-row">` string.
     """
-    tip = f' title="{html.escape(title)}"' if title else ""
-    return f'<div class="card-row"{tip}><span>{html.escape(label)}</span><span>{value}</span></div>'
+    tip = f' title="{html.escape(i18n.t(title))}"' if title else ""
+    return f'<div class="card-row"{tip}><span>{html.escape(i18n.t(label))}</span><span>{value}</span></div>'
 
 
 def _card(title, body, extra_class=""):
     """Wraps a card body in its section and heading.
 
     Args:
-        title: card heading text.
+        title: card heading, in English (translated here).
         body: inner HTML.
         extra_class: additional class names.
 
     Returns:
         A `<section class="card ...">` string.
     """
-    return f'<section class="card {extra_class}"><h3>{html.escape(title)}</h3>{body}</section>'
+    return f'<section class="card {extra_class}"><h3>{html.escape(i18n.t(title))}</h3>{body}</section>'
 
 
 def _unavailable(title, reason):
-    """A card that just explains why it has nothing to show."""
-    return _card(title, f'<p class="card-note">{html.escape(reason)}</p>')
+    """A card that just explains why it has nothing to show (both in English; translated here)."""
+    return _card(title, f'<p class="card-note">{html.escape(i18n.t(reason))}</p>')
 
 
 def moon_svg(elongation, size=44):
@@ -182,10 +186,10 @@ def render_sun_moon_card(lat, lon, tz_name, now_s=None):
         if body[key] is not None:
             return html.escape(format_clock(body[key], tz_name))
         if body["up_all_day"]:
-            return stuck_up
+            return html.escape(i18n.t(stuck_up))
         if body["down_all_day"]:
-            return stuck_down
-        return "None today"
+            return html.escape(i18n.t(stuck_down))
+        return html.escape(i18n.t("None today"))
 
     rows = [
         _row("Sunrise", event(sun, "rise", "Up all day", "Down all day")),
@@ -198,9 +202,11 @@ def render_sun_moon_card(lat, lon, tz_name, now_s=None):
     next_new = datetime.datetime.fromtimestamp(s["next_new_s"], _zone(tz_name)).date().isoformat()
     phase_html = (
         f'<div class="moon-phase">{moon_svg(phase["elongation"])}'
-        f'<div><div class="moon-name">{html.escape(phase["name"])}</div>'
-        f'<div class="card-note">{round(phase["illumination"] * 100)}% lit · '
-        f'full {html.escape(format_day(next_full))} · new {html.escape(format_day(next_new))}</div></div></div>'
+        f'<div><div class="moon-name">{html.escape(i18n.t(phase["name"]))}</div>'
+        f'<div class="card-note">'
+        + html.escape(i18n.tf("{0}% lit · full {1} · new {2}", round(phase["illumination"] * 100),
+                              format_day(next_full), format_day(next_new)))
+        + '</div></div></div>'
     )
     return _card(title, "".join(rows) + phase_html)
 
@@ -260,7 +266,7 @@ def render_derived_card(values, extremes, lat, units, records=None, now_s=None, 
         if lat is not None:
             day_of_year = datetime.datetime.fromtimestamp(now_s, _zone(tz_name)).timetuple().tm_yday
             et0 = derived.hargreaves_et0(low_high[0], low_high[1], lat, day_of_year)
-            rows.append(_row("ET₀ (Hargreaves)", f"{et0:.1f} mm/day",
+            rows.append(_row("ET₀ (Hargreaves)", html.escape(i18n.tf("{0} mm/day", f"{et0:.1f}")),
                              "Reference evapotranspiration from the last 24 hours' temperature range"))
     if records and records.get("day_count"):
         rows.append(_row("Deg. days this month", _degree_days_text(records["month_hdd"], records["month_cdd"], units),
@@ -296,8 +302,8 @@ def render_records_card(records, units):
         _row("Top gust", line("gust", lambda v: html.escape(format_reading("4191", v, "m/s", units)))),
         _row("Wettest day", line("wettest", lambda v: f"{v:.1f} mm")),
     ]
-    note = (f'<p class="card-note">Over {records["day_count"]} day{"s" if records["day_count"] != 1 else ""} '
-            f'since {html.escape(format_day(records["since"]))}.</p>')
+    over = "Over {0} day since {1}." if records["day_count"] == 1 else "Over {0} days since {1}."
+    note = f'<p class="card-note">{html.escape(i18n.tf(over, records["day_count"], format_day(records["since"])))}</p>'
     return _card(title, "".join(rows) + note)
 
 
@@ -336,12 +342,13 @@ def render_wind_rose_body(rose, units, range_key="24h"):
         HTML: the SVG and its summary line, or a note.
     """
     if not rose or not rose.get("total"):
-        span = {"24h": "24 hours", "7d": "7 days", "30d": "30 days"}.get(range_key, range_key)
-        return f'<p class="card-note">No wind readings in the last {html.escape(span)}.</p>'
+        span = i18n.t({"24h": "24 hours", "7d": "7 days", "30d": "30 days"}.get(range_key, range_key))
+        return f'<p class="card-note">{html.escape(i18n.tf("No wind readings in the last {0}.", span))}</p>'
     prevailing = wind_rose.prevailing_sector(rose)
     calm_pct = round(100 * rose["calm"] / rose["total"])
-    summary = (f"Mostly from {wind_rose.SECTOR_NAMES[prevailing]}" if prevailing is not None else "Calm") + \
-        f" · calm {calm_pct}%"
+    prevailing_text = (i18n.tf("Mostly from {0}", i18n.t(wind_rose.SECTOR_NAMES[prevailing]))
+                       if prevailing is not None else i18n.t("Calm"))
+    summary = i18n.tf("{0} · calm {1}%", prevailing_text, calm_pct)
     return wind_rose.render_svg(rose, speed_band_labels(units)) + f'<p class="card-note">{html.escape(summary)}</p>'
 
 
@@ -362,10 +369,10 @@ def render_wind_rose_card(rose, units, device_eui=""):
     """
     buttons = "".join(
         f'<button type="button" class="range-btn{" active" if key == "24h" else ""}" data-rose-range="{key}">'
-        f'{html.escape(label)}</button>'
+        f'{html.escape(i18n.t(label))}</button>'
         for key, label in wind_rose.RANGE_LABELS.items()
     )
-    config = json.dumps({"deviceEui": device_eui})
+    config = json.dumps({"deviceEui": device_eui, "failed": i18n.t("Couldn’t load that range right now.")})
     script = f"""<script>
 (function () {{
   // Swaps in wind_rose.py's rose for the picked range; remembers the pick.
@@ -382,7 +389,7 @@ def render_wind_rose_card(rose, units, device_eui=""):
     fetch('wind_rose.py?device_eui=' + encodeURIComponent(CFG.deviceEui) + '&range=' + encodeURIComponent(range))
       .then(function (r) {{ if (!r.ok) {{ throw new Error(r.status); }} return r.text(); }})
       .then(function (html) {{ if (mine === request) {{ body.innerHTML = html; }} }})
-      .catch(function () {{ if (mine === request) {{ body.innerHTML = '<p class="card-note">Couldn\u2019t load that range right now.</p>'; }} }})
+      .catch(function () {{ if (mine === request) {{ var p = document.createElement('p'); p.className = 'card-note'; p.textContent = CFG.failed; body.replaceChildren(p); }} }})
       .then(function () {{ if (mine === request) {{ body.style.opacity = ''; }} }});
   }}
   buttons.forEach(function (b) {{ b.addEventListener('click', function () {{ pick(b.dataset.roseRange); }}); }});
@@ -391,7 +398,7 @@ def render_wind_rose_card(rose, units, device_eui=""):
   if (saved && saved !== '24h' && card.querySelector('[data-rose-range="' + saved + '"]')) {{ pick(saved); }}
 }})();
 </script>"""
-    return (f'<section class="card card-rose"><h3>Wind Rose</h3>'
+    return (f'<section class="card card-rose"><h3>{html.escape(i18n.t("Wind Rose"))}</h3>'
             f'<div class="rose-ranges">{buttons}</div>'
             f'<div class="rose-body">{render_wind_rose_body(rose, units)}</div></section>{script}')
 
@@ -410,10 +417,15 @@ def render_radar_section(lat, lon):
     """
     if lat is None or lon is None:
         return ""
-    config = json.dumps({"lat": lat, "lon": lon, "mapsUrl": RAINVIEWER_MAPS_URL, "maxZoom": RAINVIEWER_MAX_ZOOM})
+    config = json.dumps({
+        "lat": lat, "lon": lon, "mapsUrl": RAINVIEWER_MAPS_URL, "maxZoom": RAINVIEWER_MAX_ZOOM,
+        # The script's own text, translated server-side.
+        "pause": i18n.t("Pause"), "play": i18n.t("Play"), "unavailable": i18n.t("Radar unavailable right now."),
+        "credit": i18n.t("Weather data by RainViewer"),
+    })
     return f"""<section class="card radar-card">
-<div class="radar-head"><h3>Radar</h3>
-<div class="radar-controls"><button type="button" class="zoom-btn" id="radarPlay">Pause</button>
+<div class="radar-head"><h3>{html.escape(i18n.t("Radar"))}</h3>
+<div class="radar-controls"><button type="button" class="zoom-btn" id="radarPlay">{html.escape(i18n.t("Pause"))}</button>
 <span class="card-note" id="radarTime"></span></div></div>
 <div id="radarMap" class="radar-map"></div>
 <p class="card-note" id="radarStatus" hidden></p>
@@ -447,7 +459,7 @@ def render_radar_section(lat, lon):
     // Colour scheme 2, smoothed, with snow shown — RainViewer's documented defaults.
     var layer = L.tileLayer(host + frame.path + '/256/{{z}}/{{x}}/{{y}}/2/1_1.png', {{
       opacity: 0, maxNativeZoom: CFG.maxZoom, maxZoom: 10, zIndex: 10,
-      attribution: 'Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>'
+      attribution: CFG.credit.replace('RainViewer', '<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>')
     }});
     layer.ready = false;
     layer.on('loading', function () {{ layer.ready = false; }});
@@ -504,7 +516,7 @@ def render_radar_section(lat, lon):
   }}
   function setPlaying(on) {{
     playing = on;
-    playBtn.textContent = on ? 'Pause' : 'Play';
+    playBtn.textContent = on ? CFG.pause : CFG.play;
     clearInterval(timer);
     timer = on ? setInterval(step, STEP_MS) : null;
     if (!on) {{ showNewestReady(); }}
@@ -515,7 +527,7 @@ def render_radar_section(lat, lon):
     // A failed reload keeps the frames already on screen.
     setInterval(function () {{ load().catch(function () {{}}); }}, RELOAD_MS);
   }}).catch(function () {{
-    statusEl.textContent = 'Radar unavailable right now.';
+    statusEl.textContent = CFG.unavailable;
     statusEl.hidden = false;
     playBtn.hidden = true;
   }});

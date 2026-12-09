@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using SenseCAP_Weather.Models;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Networking;
 
@@ -39,18 +40,18 @@ public sealed class SenseCAPException : Exception
     }
 
     public static SenseCAPException Http(int statusCode, string? message) =>
-        new(SenseCAPErrorKind.Http, message ?? $"SenseCAP returned HTTP {statusCode}.", statusCode);
+        new(SenseCAPErrorKind.Http, message ?? Loc.F("SenseCAP returned HTTP {0}.", statusCode), statusCode);
 
     public static SenseCAPException Network(Exception inner) =>
-        new(SenseCAPErrorKind.Network, $"Could not reach SenseCAP: {inner.Message}", inner: inner);
+        new(SenseCAPErrorKind.Network, Loc.F("Could not reach SenseCAP: {0}", inner.Message), inner: inner);
 
     public static SenseCAPException Decoding(Exception inner) =>
-        new(SenseCAPErrorKind.Decoding, $"Could not parse SenseCAP's response: {inner.Message}", inner: inner);
+        new(SenseCAPErrorKind.Decoding, Loc.F("Could not parse SenseCAP's response: {0}", inner.Message), inner: inner);
 
     public static SenseCAPException Api(string message) => new(SenseCAPErrorKind.Api, message);
 
     public static SenseCAPException MalformedResponse() =>
-        new(SenseCAPErrorKind.MalformedResponse, "SenseCAP returned an unexpected response shape.");
+        new(SenseCAPErrorKind.MalformedResponse, Loc.T("SenseCAP returned an unexpected response shape."));
 }
 
 /// <summary>
@@ -121,7 +122,7 @@ public sealed class SenseCAPClient
         }
         if (decoded.Code != "0")
         {
-            throw SenseCAPException.Api(decoded.Msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(decoded.Msg ?? Loc.T("SenseCAP returned an error"));
         }
 
         var readings = new List<Reading>();
@@ -234,20 +235,20 @@ public sealed class SenseCAPClient
             var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
                 ? msgElement.GetString()
                 : null;
-            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(msg ?? Loc.T("SenseCAP returned an error"));
         }
 
         if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Array
             || dataElement.GetArrayLength() == 0)
         {
-            throw SenseCAPException.Api($"SenseCAP has no device record for {deviceEUI}");
+            throw SenseCAPException.Api(Loc.F("SenseCAP has no device record for {0}", deviceEUI));
         }
         var first = dataElement[0];
         if (!first.TryGetProperty("position", out var positionElement) || positionElement.ValueKind != JsonValueKind.Object
             || !positionElement.TryGetProperty("latitude", out var latElement) || !latElement.TryGetDouble(out var latitude)
             || !positionElement.TryGetProperty("longitude", out var lonElement) || !lonElement.TryGetDouble(out var longitude))
         {
-            throw SenseCAPException.Api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal");
+            throw SenseCAPException.Api(Loc.T("SenseCAP has no position on file for this device — set one in the SenseCAP Portal"));
         }
 
         // An unset name isn't an error, unlike an unset position — the
@@ -322,7 +323,7 @@ public sealed class SenseCAPClient
             var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
                 ? msgElement.GetString()
                 : null;
-            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(msg ?? Loc.T("SenseCAP returned an error"));
         }
 
         // Shape: data.list = [ [[channel_index, measurement_id], ...],
@@ -481,7 +482,7 @@ public sealed class SenseCAPClient
         if (codeElement.GetString() != "0")
         {
             var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String ? msgElement.GetString() : null;
-            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(msg ?? Loc.T("SenseCAP returned an error"));
         }
         var result = new Dictionary<string, List<HistoryPoint>>();
         if (!root.TryGetProperty("data", out var dataElement) || dataElement.ValueKind != JsonValueKind.Object
@@ -562,7 +563,7 @@ public sealed class SenseCAPClient
             var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
                 ? msgElement.GetString()
                 : null;
-            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(msg ?? Loc.T("SenseCAP returned an error"));
         }
 
         var result = new Dictionary<string, ValueRange>();
@@ -676,7 +677,7 @@ public sealed class SenseCAPClient
             var msg = root.TryGetProperty("msg", out var msgElement) && msgElement.ValueKind == JsonValueKind.String
                 ? msgElement.GetString()
                 : null;
-            throw SenseCAPException.Api(msg ?? "SenseCAP returned an error");
+            throw SenseCAPException.Api(msg ?? Loc.T("SenseCAP returned an error"));
         }
         if (!root.TryGetProperty("data", out var devices) || devices.ValueKind != JsonValueKind.Array
             || devices.GetArrayLength() == 0 || devices[0].ValueKind != JsonValueKind.Object)

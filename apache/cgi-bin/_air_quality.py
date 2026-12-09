@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import _cache as cache
 from _common import ApiError
+import _i18n as i18n
 
 # Open-Meteo air-quality API base URL used by every request in this module.
 API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -56,12 +57,13 @@ def aqi_tier(aqi):
     Returns:
         A `(severity, label)` tuple — severity is one of "good", "warning",
         "serious", "critical" (used to color the reading in the UI); label
-        is the matching EPA category name (e.g. "Moderate", "Hazardous").
+        is the matching EPA category name (e.g. "Moderate", "Hazardous"),
+        in the visitor's language.
     """
     for max_aqi, severity, label in _AQI_TIERS:
         if aqi <= max_aqi:
-            return severity, label
-    return "critical", "Hazardous"
+            return severity, i18n.t(label)
+    return "critical", i18n.t("Hazardous")
 
 
 def _fetch_raw(query):
@@ -85,11 +87,11 @@ def _fetch_raw(query):
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as exc:
-        raise ApiError(exc.code, f"Open-Meteo returned HTTP {exc.code}") from exc
+        raise ApiError(exc.code, i18n.tf("Open-Meteo returned HTTP {0}", exc.code)) from exc
     except TimeoutError as exc:
-        raise ApiError(504, "Timed out waiting for Open-Meteo") from exc
+        raise ApiError(504, i18n.t("Timed out waiting for Open-Meteo")) from exc
     except urllib.error.URLError as exc:
-        raise ApiError(502, f"Could not reach Open-Meteo: {exc.reason}") from exc
+        raise ApiError(502, i18n.tf("Could not reach Open-Meteo: {0}", exc.reason)) from exc
 
 
 def _fetch(query):
@@ -166,7 +168,7 @@ def get_air_quality(lat, lon):
     current = data.get("current") or {}
     aqi = current.get("us_aqi")
     if aqi is None:
-        raise ApiError(502, "Open-Meteo did not return an AQI value for this location")
+        raise ApiError(502, i18n.t("Open-Meteo did not return an AQI value for this location"))
 
     return {
         "aqi": aqi,
@@ -247,7 +249,7 @@ def get_air_quality_history(lat, lon, range_key):
         if start_ms <= point_ms <= now_ms:
             points.append([point_ms, value])
 
-    return {"label": "Air Quality", "unit": "AQI", "points": points}
+    return {"label": i18n.t("Air Quality"), "unit": i18n.t("AQI"), "points": points}
 
 
 def get_air_quality_forecast(lat, lon, tz_name="UTC"):

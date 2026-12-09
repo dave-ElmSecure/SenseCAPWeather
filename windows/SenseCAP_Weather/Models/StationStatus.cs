@@ -1,3 +1,5 @@
+using SenseCAP_Weather.Support;
+
 namespace SenseCAP_Weather.Models;
 
 /// <summary>The station's own health as SenseCAP reports it (<c>view_device_running_status</c>), for the dashboard's warning banner. Port of StationStatus.swift.</summary>
@@ -68,17 +70,17 @@ public static class StationHealth
                 var since = warning.Since ?? now;
                 var ago = now - since;
                 var agoText = ago.TotalDays >= 1
-                    ? $"{(int)ago.TotalDays} day, {ago.Hours} hr"
-                    : ago.TotalHours >= 1 ? $"{(int)ago.TotalHours} hr, {ago.Minutes} min" : $"{ago.Minutes} min";
+                    ? Loc.F("{0} day, {1} hr", (int)ago.TotalDays, ago.Hours)
+                    : ago.TotalHours >= 1 ? Loc.F("{0} hr, {1} min", (int)ago.TotalHours, ago.Minutes) : Loc.F("{0} min", ago.Minutes);
                 var local = since.ToLocalTime();
                 var when = local.Date == now.ToLocalTime().Date ? local.ToString("t") : local.ToString("g");
-                return $"No new readings from the station since {when} ({agoText} ago).";
+                return Loc.F("No new readings from the station since {0} ({1} ago).", when, agoText);
             case StationWarningKind.Offline:
-                return "SenseCAP reports the station as offline.";
+                return Loc.T("SenseCAP reports the station as offline.");
             default:
                 return warning.BatteryPercent is { } percent
-                    ? $"The station's battery is low ({percent}%)."
-                    : "The station's battery is low.";
+                    ? Loc.F("The station's battery is low ({0}%).", percent)
+                    : Loc.T("The station's battery is low.");
         }
     }
 }

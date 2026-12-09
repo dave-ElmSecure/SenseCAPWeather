@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SenseCAP_Weather.Models;
 using SenseCAP_Weather.Networking;
+using SenseCAP_Weather.Support;
 
 namespace SenseCAP_Weather.Views;
 
@@ -16,6 +17,7 @@ public partial class OnboardingView : UserControl
     public OnboardingView()
     {
         InitializeComponent();
+        Loc.TranslateTree(this);
     }
 
     private async void SubmitButton_Click(object sender, RoutedEventArgs e)
@@ -25,12 +27,12 @@ public partial class OnboardingView : UserControl
         var apiKey = ApiKeyBox.Password.Trim();
         if (deviceEUI.Length == 0 || apiID.Length == 0 || apiKey.Length == 0)
         {
-            ShowError("Fill in all three fields.");
+            ShowError(Loc.T("Fill in all three fields."));
             return;
         }
 
         SubmitButton.IsEnabled = false;
-        SubmitButton.Content = "Verifying...";
+        SubmitButton.Content = Loc.T("Verifying...");
         ErrorText.Visibility = Visibility.Collapsed;
 
         var credentials = new Credentials(deviceEUI, apiID, apiKey);
@@ -47,7 +49,7 @@ public partial class OnboardingView : UserControl
         finally
         {
             SubmitButton.IsEnabled = true;
-            SubmitButton.Content = "Get Started";
+            SubmitButton.Content = Loc.T("Get Started");
         }
     }
 

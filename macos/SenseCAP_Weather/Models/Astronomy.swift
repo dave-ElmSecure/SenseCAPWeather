@@ -27,10 +27,13 @@ enum Astronomy {
     static let bisectSteps = 5
 
     /// The eight moon-phase names, each covering a 45° slice of elongation
-    /// centred on 0°, 45°, 90°, … (so "Full Moon" spans 157.5°–202.5°).
+    /// centred on 0°, 45°, 90°, … (so "Full Moon" spans 157.5°–202.5°),
+    /// translated into the user's language (see Localizable.xcstrings).
     static let phaseNames = [
-        "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
-        "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent",
+        String(localized: "New Moon"), String(localized: "Waxing Crescent"),
+        String(localized: "First Quarter"), String(localized: "Waxing Gibbous"),
+        String(localized: "Full Moon"), String(localized: "Waning Gibbous"),
+        String(localized: "Last Quarter"), String(localized: "Waning Crescent"),
     ]
 
     /// One body's rise and set within a day.

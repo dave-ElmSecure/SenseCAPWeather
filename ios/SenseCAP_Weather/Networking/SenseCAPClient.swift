@@ -19,15 +19,15 @@ enum SenseCAPError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .http(let code, let message):
-            return message ?? "SenseCAP returned HTTP \(code)."
+            return message ?? String(localized: "SenseCAP returned HTTP \(code).")
         case .network(let error):
-            return "Could not reach SenseCAP: \(error.localizedDescription)"
+            return String(localized: "Could not reach SenseCAP: \(error.localizedDescription)")
         case .decoding(let error):
-            return "Could not parse SenseCAP's response: \(error.localizedDescription)"
+            return String(localized: "Could not parse SenseCAP's response: \(error.localizedDescription)")
         case .api(let message):
             return message
         case .malformedResponse:
-            return "SenseCAP returned an unexpected response shape."
+            return String(localized: "SenseCAP returned an unexpected response shape.")
         }
     }
 }
@@ -92,7 +92,7 @@ actor SenseCAPClient {
             throw SenseCAPError.decoding(error)
         }
         guard decoded.code == "0" else {
-            throw SenseCAPError.api(decoded.msg ?? "SenseCAP returned an error")
+            throw SenseCAPError.api(decoded.msg ?? String(localized: "SenseCAP returned an error"))
         }
 
         var readings: [Reading] = []
@@ -441,14 +441,14 @@ actor SenseCAPClient {
             let devices = root["data"] as? [[String: Any]],
             let first = devices.first
         else {
-            throw SenseCAPError.api("SenseCAP has no device record for \(deviceEUI)")
+            throw SenseCAPError.api(String(localized: "SenseCAP has no device record for \(deviceEUI)"))
         }
         guard
             let position = first["position"] as? [String: Any],
             let latitude = position["latitude"] as? Double,
             let longitude = position["longitude"] as? Double
         else {
-            throw SenseCAPError.api("SenseCAP has no position on file for this device — set one in the SenseCAP Portal")
+            throw SenseCAPError.api(String(localized: "SenseCAP has no position on file for this device — set one in the SenseCAP Portal"))
         }
 
         // An unset name isn't an error, unlike an unset position — the

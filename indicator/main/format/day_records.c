@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "derived.h"
+#include "format/i18n.h"
 
 // Seconds per day. Fixed.
 #define DAY_S 86400LL
@@ -99,8 +100,7 @@ void day_records_format_day(int32_t day, int32_t today, char *out, size_t out_si
     struct tm tm, now_tm;
     gmtime_r(&ts, &tm);
     gmtime_r(&now_ts, &now_tm);
-    strftime(out, out_size, tm.tm_year == now_tm.tm_year ? "%b %e" : "%b %e, %Y", &tm);
-    // %e pads single digits with a space ("Jun  3"); collapse it.
-    char *dbl = strstr(out, "  ");
-    if (dbl) memmove(dbl, dbl + 1, strlen(dbl));
+    // In the UI's language (format/i18n.c), not strftime's English-only %b.
+    i18n_format_month_day(tm.tm_mon, tm.tm_mday, tm.tm_year == now_tm.tm_year ? -1 : tm.tm_year + 1900, out,
+                          out_size);
 }

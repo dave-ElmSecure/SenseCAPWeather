@@ -33,12 +33,14 @@ struct DerivedRowView: View {
                 if let range = temperatureRange {
                     let dd = DerivedValues.degreeDays(minC: range.min, maxC: range.max)
                     let scale = temperatureUnit == .fahrenheit ? 1.8 : 1.0
-                    Text(String(format: "HDD %.1f · CDD %.1f", dd.heating * scale, dd.cooling * scale))
+                    Text("HDD \(String(format: "%.1f", dd.heating * scale)) · CDD \(String(format: "%.1f", dd.cooling * scale))",
+                         comment: "Heating and cooling degree days, abbreviated")
                         .font(.caption2)
                     if let latitude {
                         let doy = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
-                        Text(String(format: "ET\u{2080} %.1f mm/day",
-                                    DerivedValues.hargreavesET0(minC: range.min, maxC: range.max, latitude: latitude, dayOfYear: doy)))
+                        let et0 = DerivedValues.hargreavesET0(minC: range.min, maxC: range.max, latitude: latitude, dayOfYear: doy)
+                        Text("ET\u{2080} \(String(format: "%.1f", et0)) mm/day",
+                             comment: "Reference evapotranspiration, millimetres per day")
                             .font(.caption2)
                     }
                 }

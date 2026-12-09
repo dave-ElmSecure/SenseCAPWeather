@@ -17,6 +17,8 @@ import json
 import math
 import time
 
+import _i18n as i18n
+
 # Compass sectors: 16, 22.5° each, sector 0 centred on north.
 SECTOR_COUNT = 16
 
@@ -214,7 +216,7 @@ def render_svg(rose, band_labels, size=220):
     for i, name in enumerate(("N", "E", "S", "W")):
         a = math.radians(i * 90)
         x, y = cx + (outer + 10) * math.sin(a), cy - (outer + 10) * math.cos(a)
-        parts.append(f'<text class="rose-label" x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle">{name}</text>')
+        parts.append(f'<text class="rose-label" x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle">{html.escape(i18n.t(name))}</text>')
     for index, bands in enumerate(rose["sectors"]):
         a0, a1 = index * width - width / 2 + 1.5, index * width + width / 2 - 1.5
         r = inner
@@ -223,7 +225,7 @@ def render_svg(rose, band_labels, size=220):
                 continue
             r_next = r + (outer - inner) * count / peak
             parts.append(f'<path d="{_wedge(cx, cy, r, r_next, a0, a1)}" fill="{BAND_COLORS[band]}">'
-                         f'<title>{SECTOR_NAMES[index]}: {html.escape(band_labels[band])}, {count}</title></path>')
+                         f'<title>{html.escape(i18n.t(SECTOR_NAMES[index]))}: {html.escape(band_labels[band])}, {count}</title></path>')
             r = r_next
     parts.append("</svg>")
     legend = "".join(

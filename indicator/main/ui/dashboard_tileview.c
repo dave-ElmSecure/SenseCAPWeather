@@ -14,6 +14,8 @@
 #include "../format/station_health.h"
 #include "../sensor/onboard_sensor.h"
 #include "../storage/tile_order_store.h"
+#include "format/i18n.h"
+#include "fonts/sensecap_fonts.h"
 
 // 3x3 grid of tiles per screen, swipe left/right (LV_DIR_HOR, same as the
 // old one-tile-per-page layout) between pages of 9. Requested directly:
@@ -201,8 +203,10 @@ static void update_datetime_label(lv_timer_t *timer)
     time_t now = local_time_now();
     struct tm now_tm;
     localtime_r(&now, &now_tm);
+    char pattern[16]; // the language's numeric date (see format/i18n.h), then the time
+    snprintf(pattern, sizeof(pattern), "%s %%H:%%M", i18n_numeric_date_format(true));
     char text[16]; // "mm/dd/yy HH:MM" is 14 chars + NUL, with headroom
-    strftime(text, sizeof(text), "%m/%d/%y %H:%M", &now_tm);
+    strftime(text, sizeof(text), pattern, &now_tm);
     lv_label_set_text(s_datetime_label, text);
     update_station_warnings(); // same cadence — see that function's doc comment
 }
@@ -537,10 +541,10 @@ static void rebuild_tiles(void)
             switch (entry->kind) {
             case TILE_KIND_READING:
                 snprintf(listed->title, sizeof(listed->title), "%s  %s", measurement_lv_symbol(entry->id),
-                         s_cached_readings[entry->index].label);
+                         tr(s_cached_readings[entry->index].label));
                 break;
             case TILE_KIND_AIR_QUALITY:
-                snprintf(listed->title, sizeof(listed->title), "%s", TILE_AIR_QUALITY_TITLE);
+                snprintf(listed->title, sizeof(listed->title), "%s", tile_air_quality_title());
                 break;
             case TILE_KIND_ONBOARD:
             default:
@@ -639,7 +643,7 @@ lv_obj_t *dashboard_tileview_create(void)
     lv_obj_set_style_bg_opa(datetime_box, LV_OPA_70, 0);
     lv_obj_align(datetime_box, LV_ALIGN_TOP_LEFT, 4, 4);
     s_datetime_label = lv_label_create(datetime_box);
-    lv_obj_set_style_text_font(s_datetime_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(s_datetime_label, &sensecap_latin_14, 0);
     lv_timer_create(update_datetime_label, DATETIME_LABEL_REFRESH_MS, NULL);
 
     // Floating station-warning banner, bottom-center — same "sibling of
@@ -656,7 +660,7 @@ lv_obj_t *dashboard_tileview_create(void)
     lv_obj_set_style_bg_opa(s_warning_box, LV_OPA_90, 0);
     lv_obj_align(s_warning_box, LV_ALIGN_BOTTOM_MID, 0, -4);
     s_warning_label = lv_label_create(s_warning_box);
-    lv_obj_set_style_text_font(s_warning_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(s_warning_label, &sensecap_latin_14, 0);
     lv_obj_set_style_text_color(s_warning_label, lv_color_hex(0x1A1A19), 0);
     lv_obj_add_flag(s_warning_box, LV_OBJ_FLAG_HIDDEN);
 

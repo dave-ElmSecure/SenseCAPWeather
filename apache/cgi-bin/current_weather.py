@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 # etc.) importable regardless of the CGI process's working directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as common
+import _i18n as i18n
 from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, get_air_quality_history, nearest_hourly_aqi
 from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
@@ -59,10 +60,12 @@ from _weather_readings import (
 # chart modal markup, and the client-side JS that drives it (chart
 # rendering, tile click handling, range-button switching). Doubled `{{`/`}}`
 # throughout the CSS/JS are literal braces escaped for `str.format`; the
-# only real substitution points are `{page_title}`, `{body}`,
-# `{device_eui_json}`, `{tz_name_json}`, filled in by render_page() below.
+# only real substitution points are `{lang}`, `{page_title}`, `{units_row}`,
+# `{body}`, `{device_eui_json}`, `{tz_name_json}`, `{i18n_json}` (the
+# script's own translated text) and `{t[...]}` (the chart dialog's
+# translated text, from _template_text()), filled in by render_page() below.
 PAGE_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -316,29 +319,29 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="chartTitle">
     <div class="modal-header">
       <h2 id="chartTitle">&nbsp;</h2>
-      <button type="button" class="modal-close" id="chartClose" aria-label="Close">&times;</button>
+      <button type="button" class="modal-close" id="chartClose" aria-label="{t[close]}">&times;</button>
     </div>
-    <div class="range-row" role="tablist" aria-label="Time range">
-      <button type="button" class="range-btn" data-range="24h" role="tab">24 Hours</button>
-      <button type="button" class="range-btn" data-range="7d" role="tab">1 Week</button>
-      <button type="button" class="range-btn" data-range="30d" role="tab">1 Month</button>
+    <div class="range-row" role="tablist" aria-label="{t[time_range]}">
+      <button type="button" class="range-btn" data-range="24h" role="tab">{t[h24]}</button>
+      <button type="button" class="range-btn" data-range="7d" role="tab">{t[week]}</button>
+      <button type="button" class="range-btn" data-range="30d" role="tab">{t[month]}</button>
     </div>
     <div class="chart-extremes" id="chartExtremes" hidden>
-      <div class="ext-min"><div class="ext-title">&darr; Min</div><div class="ext-value" id="chartMin"></div></div>
-      <div class="zoom-controls" role="group" aria-label="Zoom">
-        <button type="button" class="zoom-btn" id="zoomLeft" aria-label="Scroll earlier" title="Scroll earlier">&#9664;</button>
-        <button type="button" class="zoom-btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
-        <button type="button" class="zoom-btn" id="zoomIn" aria-label="Zoom in" title="Zoom in (or drag across the chart)">+</button>
-        <button type="button" class="zoom-btn" id="zoomRight" aria-label="Scroll later" title="Scroll later">&#9654;</button>
-        <button type="button" class="zoom-btn" id="zoomReset" title="Show the whole range">Reset</button>
+      <div class="ext-min"><div class="ext-title">&darr; {t[min]}</div><div class="ext-value" id="chartMin"></div></div>
+      <div class="zoom-controls" role="group" aria-label="{t[zoom]}">
+        <button type="button" class="zoom-btn" id="zoomLeft" aria-label="{t[earlier]}" title="{t[earlier]}">&#9664;</button>
+        <button type="button" class="zoom-btn" id="zoomOut" aria-label="{t[zoom_out]}" title="{t[zoom_out]}">&minus;</button>
+        <button type="button" class="zoom-btn" id="zoomIn" aria-label="{t[zoom_in]}" title="{t[zoom_in_drag]}">+</button>
+        <button type="button" class="zoom-btn" id="zoomRight" aria-label="{t[later]}" title="{t[later]}">&#9654;</button>
+        <button type="button" class="zoom-btn" id="zoomReset" title="{t[whole_range]}">{t[reset]}</button>
       </div>
-      <div class="ext-max"><div class="ext-title">&uarr; Max</div><div class="ext-value" id="chartMax"></div></div>
+      <div class="ext-max"><div class="ext-title">&uarr; {t[max]}</div><div class="ext-value" id="chartMax"></div></div>
     </div>
     <div class="chart-rain-total" id="chartRainTotal" hidden>
-      <span class="ext-title">&#128167; Total for period shown</span><span class="ext-value" id="chartRainTotalValue"></span>
+      <span class="ext-title">&#128167; {t[total]}</span><span class="ext-value" id="chartRainTotalValue"></span>
     </div>
     <div class="chart-body" id="chartBody">
-      <div class="chart-status" id="chartStatus">Loading&hellip;</div>
+      <div class="chart-status" id="chartStatus">{t[loading]}</div>
       <svg id="chartSvg" viewBox="0 0 640 280" aria-hidden="true"></svg>
       <div class="chart-tooltip" id="chartTooltip">
         <div class="tt-time"></div>
@@ -355,6 +358,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   // don't need a round trip back to the server to learn them.
   var DEVICE_EUI = {device_eui_json};
   var TZ_NAME = {tz_name_json};
+  // The script's own text, translated server-side (see _i18n.py).
+  var I18N = {i18n_json};
   // Logical SVG coordinate space for the chart; the viewBox uses these same
   // dimensions, so CSS can scale the rendered element to any size while the
   // math below stays in fixed units.
@@ -777,7 +782,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     var hadData = svg.dataset.hasData === '1';
     svg.style.opacity = hadData ? '0.35' : '0';
     statusEl.hidden = false;
-    statusEl.textContent = 'Loading…';
+    statusEl.textContent = I18N.loading;
 
     var url = currentChartSource === 'air-quality'
       ? 'air_quality_history.py?device_eui=' + encodeURIComponent(DEVICE_EUI) + '&range=' + encodeURIComponent(currentRange)
@@ -790,14 +795,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     }}).then(function (result) {{
       if (token !== requestToken) return; // a newer request superseded this one
       if (!result.ok || result.json.error) {{
-        throw new Error(result.json.error || 'Request failed');
+        throw new Error(result.json.error || I18N.requestFailed);
       }}
       var points = result.json.points || [];
       if (points.length === 0) {{
         extremesEl.hidden = true;
         rainTotalEl.hidden = true;
         statusEl.hidden = false;
-        statusEl.textContent = 'No data available for this range.';
+        statusEl.textContent = I18N.noData;
         svg.style.opacity = '0';
         svg.dataset.hasData = '';
         return;
@@ -816,7 +821,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       extremesEl.hidden = true;
       rainTotalEl.hidden = true;
       statusEl.hidden = false;
-      statusEl.textContent = 'Could not load history: ' + err.message;
+      statusEl.textContent = I18N.loadFailed.replace('{{0}}', err.message);
       svg.style.opacity = '0';
       svg.dataset.hasData = '';
     }});
@@ -923,7 +928,7 @@ def render_extremes_line(low, high):
         escaped and a title/aria-label spelling out what they are.
     """
     low, high = html.escape(low), html.escape(high)
-    label = f"24-hour low {low}, high {high}"
+    label = html.escape(i18n.tf("24-hour low {0}, high {1}", low, high))
     return (
         f'<div class="tile-extremes" title="{label}" aria-label="{label}">'
         f"&darr; {low}&nbsp;&nbsp; &uarr; {high}</div>"
@@ -947,7 +952,7 @@ def render_trend_line(direction, text):
         title/aria-label.
     """
     text = html.escape(text)
-    label = f"{direction.capitalize()}, {text}"
+    label = html.escape(i18n.tf("{0}, {1}", i18n.t(direction.capitalize()), text))
     return (
         f'<div class="tile-trend" title="{label}" aria-label="{label}">'
         f"{TREND_ARROWS.get(direction, '')} {text}</div>"
@@ -1003,7 +1008,7 @@ def render_tile(r):
     if measurement_id == "4104":  # Wind Direction: rotate the compass needle
         compass = degrees_to_compass(r["value"])
         icon = render_icon(icon_key, rotation=as_float(r["value"]))
-        sub = f'<div class="tile-sub">{html.escape(compass)}</div>' if compass else ""
+        sub = f'<div class="tile-sub">{html.escape(i18n.t(compass))}</div>' if compass else ""
         value = html.escape(r["display"])
         extra = ""
     elif measurement_id == "4190":  # UV Index: add a risk-tier badge
@@ -1024,7 +1029,7 @@ def render_tile(r):
     trend = render_trend_line(*trend_display) if trend_display else ""
     feels_like_display = r.get("feels_like_display")
     feels = (
-        f'<div class="tile-feels">Feels like {html.escape(feels_like_display)}</div>' if feels_like_display else ""
+        f'<div class="tile-feels">{html.escape(i18n.tf("Feels like {0}", feels_like_display))}</div>' if feels_like_display else ""
     )
 
     return (
@@ -1070,6 +1075,7 @@ def render_air_quality_tile(lat, lon):
     value = html.escape(str(aq["aqi"]))
     severity, label = aqi_tier(aq["aqi"])
     badge = f'<span class="badge {severity}">{html.escape(label)}</span>'
+    air_quality = html.escape(i18n.t("Air Quality"))
     sub = f'<div class="tile-sub">PM2.5 {aq["pm2_5"]:g} µg/m³</div>' if aq.get("pm2_5") is not None else ""
     # 24-hour AQI low/high — optional: a failed history fetch just leaves
     # the line off rather than dropping the tile.
@@ -1083,9 +1089,9 @@ def render_air_quality_tile(lat, lon):
 
     return (
         '<div class="tile" role="button" tabindex="0" '
-        'data-measurement-id="air_quality" data-label="Air Quality" data-chart-source="air-quality">'
+        f'data-measurement-id="air_quality" data-label="{air_quality}" data-chart-source="air-quality">'
         f'<div class="tile-icon">{icon}</div>'
-        '<div class="tile-label">Air Quality</div>'
+        f'<div class="tile-label">{air_quality}</div>'
         f'<div class="tile-value">{value}</div>'
         f"{extremes}{badge}{sub}"
         "</div>"
@@ -1149,7 +1155,7 @@ def _wind_text(entry):
         no direction was reported. Caller is expected to have already
         checked `entry["wind_speed"]` is truthy.
     """
-    direction = entry.get("wind_direction") or ""
+    direction = i18n.t(entry.get("wind_direction") or "")  # compass points are translated, e.g. "NW" -> "NO"
     return f'{direction} {entry["wind_speed"]}'.strip()
 
 
@@ -1175,13 +1181,13 @@ def render_hour_card(h, tz_name, aqi_hourly):
     temp = html.escape(f'{h["temperature"]}°{h["unit"]}') if h["temperature"] is not None else "—"
     pop = f'<div class="h-pop">{h["pop"]}%</div>' if h["pop"] else ""
     wind = f'<div class="h-wind">{html.escape(_wind_text(h))}</div>' if h.get("wind_speed") else ""
-    gust = f'<div class="h-gust">G {html.escape(h["wind_gust"])}</div>' if h.get("wind_gust") else ""
+    gust = f'<div class="h-gust">{html.escape(i18n.tf("G {0}", h["wind_gust"]))}</div>' if h.get("wind_gust") else ""
 
     aqi = None
     epoch_ms = _nws_time_to_epoch_ms(h["time"])
     if epoch_ms is not None:
         aqi = nearest_hourly_aqi(aqi_hourly, epoch_ms)
-    aqi_html = f'<div class="h-aqi" style="color: var(--{aqi_tier(aqi)[0]})">AQI {aqi}</div>' if aqi is not None else ""
+    aqi_html = f'<div class="h-aqi" style="color: var(--{aqi_tier(aqi)[0]})">{html.escape(i18n.tf("AQI {0}", aqi))}</div>' if aqi is not None else ""
 
     return (
         '<div class="hour-card">'
@@ -1221,14 +1227,14 @@ def render_day_card(d, tz_name, aqi_daily):
     lo = f'{d["low"]}°' if d["low"] is not None else "—"
     desc = html.escape(d["short_forecast"])
     wind = f'<div class="d-wind">{html.escape(_wind_text(d))}</div>' if d.get("wind_speed") else ""
-    gust = f'<div class="d-gust">Gusts {html.escape(d["wind_gust"])}</div>' if d.get("wind_gust") else ""
+    gust = f'<div class="d-gust">{html.escape(i18n.tf("Gusts {0}", d["wind_gust"]))}</div>' if d.get("wind_gust") else ""
 
     aqi_html = ""
     local_date = _nws_time_to_local_date(d["date"], tz_name)
     aqi = aqi_daily.get(local_date) if local_date else None
     if aqi is not None:
         severity, _ = aqi_tier(aqi)
-        aqi_html = f'<span class="badge {severity}">AQI {aqi}</span>'
+        aqi_html = f'<span class="badge {severity}">{html.escape(i18n.tf("AQI {0}", aqi))}</span>'
 
     return (
         '<div class="day-card">'
@@ -1268,15 +1274,16 @@ def render_forecast_section(lat, lon, tz_name, units, position_error=None):
         fetch(es) failed.
     """
     if lat is None or lon is None:
-        message = position_error or "No device position available."
-        return f'<div class="forecast-section"><p class="forecast-error">Forecast unavailable: {html.escape(message)}</p></div>'
+        message = position_error or i18n.t("No device position available.")
+        return ('<div class="forecast-section"><p class="forecast-error">'
+                f'{html.escape(i18n.tf("Forecast unavailable: {0}", message))}</p></div>')
     try:
         hourly = get_hourly_forecast(lat, lon, units, hours=24)
         daily = get_daily_forecast(lat, lon, units, days=7)
     except common.ApiError as exc:
         message = exc.message
     except Exception as exc:  # pragma: no cover - defensive fallback
-        message = f"Unexpected error: {exc}"
+        message = i18n.tf("Unexpected error: {0}", exc)
     else:
         # AQI forecast has its own, separate failure mode (Open-Meteo down,
         # or its shorter ~4-5 day horizon not covering every period here) —
@@ -1288,11 +1295,11 @@ def render_forecast_section(lat, lon, tz_name, units, position_error=None):
             aqi_forecast = {"hourly": {}, "daily": {}}
 
         parts = ['<div class="forecast-section">']
-        parts.append("<h2>24-Hour Forecast</h2>")
+        parts.append(f"<h2>{html.escape(i18n.t('24-Hour Forecast'))}</h2>")
         parts.append('<div class="hourly-row">')
         parts.extend(render_hour_card(h, tz_name, aqi_forecast["hourly"]) for h in hourly)
         parts.append("</div>")
-        parts.append("<h2>7-Day Forecast</h2>")
+        parts.append(f"<h2>{html.escape(i18n.t('7-Day Forecast'))}</h2>")
         parts.append('<div class="daily-grid">')
         parts.extend(render_day_card(d, tz_name, aqi_forecast["daily"]) for d in daily)
         parts.append("</div>")
@@ -1337,7 +1344,7 @@ def render_units_row(units):
         return f'<select data-unit-cookie="{cookie_name}">{options}</select>'
 
     temperature = render_select(
-        "unit_temperature", [("celsius", "Celsius (°C)"), ("fahrenheit", "Fahrenheit (°F)")], units["temperature"]
+        "unit_temperature", [("celsius", i18n.t("Celsius (°C)")), ("fahrenheit", i18n.t("Fahrenheit (°F)"))], units["temperature"]
     )
     pressure = render_select(
         "unit_pressure", [("inHg", "inHg"), ("mmHg", "mmHg"), ("hPa", "hPa")], units["pressure"]
@@ -1345,18 +1352,35 @@ def render_units_row(units):
     speed = render_select(
         "unit_speed",
         [
-            ("metersPerSecond", "m/s"), ("knots", "Knots"), ("mph", "mph"), ("kph", "km/h"),
-            ("smootsPerFortnight", "Smoots/Fortnight (s/f)"),
+            ("metersPerSecond", "m/s"), ("knots", i18n.t("Knots")), ("mph", "mph"), ("kph", "km/h"),
+            ("smootsPerFortnight", i18n.t("Smoots/Fortnight (s/f)")),
         ],
         units["speed"],
     )
     return (
         '<div class="unit-row">'
-        f"<label>Temperature {temperature}</label>"
-        f"<label>Pressure {pressure}</label>"
-        f"<label>Wind Speed {speed}</label>"
+        f"<label>{html.escape(i18n.t('Temperature'))} {temperature}</label>"
+        f"<label>{html.escape(i18n.t('Pressure'))} {pressure}</label>"
+        f"<label>{html.escape(i18n.t('Wind Speed'))} {speed}</label>"
         "</div>"
     )
+
+
+def _template_text():
+    """The chart dialog's static text in PAGE_TEMPLATE, translated and
+    HTML-escaped, keyed by the `{t[...]}` names the template uses.
+
+    Returns:
+        A dict of short key -> escaped text in the visitor's language.
+    """
+    english = {
+        "close": "Close", "time_range": "Time range", "h24": "24 Hours", "week": "1 Week", "month": "1 Month",
+        "min": "Min", "max": "Max", "zoom": "Zoom", "earlier": "Scroll earlier", "later": "Scroll later",
+        "zoom_out": "Zoom out", "zoom_in": "Zoom in", "zoom_in_drag": "Zoom in (or drag across the chart)",
+        "whole_range": "Show the whole range", "reset": "Reset", "total": "Total for period shown",
+        "loading": "Loading…",
+    }
+    return {key: html.escape(i18n.t(text)) for key, text in english.items()}
 
 
 def render_page(
@@ -1409,12 +1433,12 @@ def render_page(
     if error:
         body = f'<p class="error">{html.escape(error)}</p>'
     elif not readings:
-        body = "<p>No readings available for this device yet.</p>"
+        body = f"<p>{html.escape(i18n.t('No readings available for this device yet.'))}</p>"
     else:
         parts = []
         latest = latest_time(readings)
         if latest:
-            parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
+            parts.append(f'<p class="updated">{html.escape(i18n.tf("As of {0}", format_time(latest, tz_name)))}</p>')
         parts.append(warnings_html)
         parts.append(alerts_html)
         parts.append('<div class="grid">')
@@ -1432,6 +1456,14 @@ def render_page(
     page_title = "SenseCAP Weather" + (f" - {device_name}" if device_name else "")
 
     return PAGE_TEMPLATE.format(
+        lang=i18n.html_lang(),
+        t=_template_text(),
+        i18n_json=json.dumps({
+            "loading": i18n.t("Loading…"),
+            "requestFailed": i18n.t("Request failed"),
+            "noData": i18n.t("No data available for this range."),
+            "loadFailed": i18n.t("Could not load history: {0}"),
+        }),
         body=body,
         units_row=render_units_row(units),
         device_eui_json=json.dumps(device_eui),
@@ -1614,7 +1646,7 @@ def main():
             except common.ApiError as exc:
                 position_error = exc.message
             except Exception as exc:  # pragma: no cover - defensive fallback
-                position_error = f"Unexpected error: {exc}"
+                position_error = i18n.tf("Unexpected error: {0}", exc)
             try:
                 device_name = get_device_name(device_eui, config)
             except Exception:
@@ -1641,7 +1673,7 @@ def main():
     except Exception as exc:  # pragma: no cover - defensive fallback
         # Anything unforeseen: don't crash the CGI process silently, render
         # a generic 500 error page with the exception text for debugging.
-        common.respond_html(500, render_page([], tz_name, device_eui, error=f"Unexpected error: {exc}", units=units))
+        common.respond_html(500, render_page([], tz_name, device_eui, error=i18n.tf("Unexpected error: {0}", exc), units=units))
 
 
 if __name__ == "__main__":
