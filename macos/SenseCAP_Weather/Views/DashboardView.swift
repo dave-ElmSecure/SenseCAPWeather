@@ -67,6 +67,9 @@ struct DashboardView: View {
     @State private var errorMessage: String?
     /// Which tile's history chart sheet is open, or nil.
     @State private var selectedTile: SelectedTile?
+    /// The id of the dashboard section scrolled to the top, if any; set only
+    /// by ScreenshotMode (to `"cards"`, the station cards).
+    @State private var scrollTargetID: String?
     /// Whether the Settings sheet (Appearance/Units/Change Device) is open —
     /// see SettingsView.swift.
     @State private var showingSettings = false
@@ -199,8 +202,16 @@ struct DashboardView: View {
 
                     tileGrid
                     stationCards
+                        .id("cards")
                 }
                 .padding()
+                .scrollTargetLayout()
+            }
+            .scrollPosition(id: $scrollTargetID, anchor: .top)
+            // App Store screenshots only (Debug builds, see ScreenshotMode):
+            // once readings arrive, scroll to the station cards or open a chart.
+            .onChange(of: readings.isEmpty) { _, isEmpty in
+                if !isEmpty { applyScreenshotMode() }
             }
             .navigationTitle("SenseCAP Weather")
             .navigationSubtitle(deviceName ?? "")
@@ -247,6 +258,23 @@ struct DashboardView: View {
                             }
                         }
                     }
+    }
+
+    /// Applies ScreenshotMode's scroll target and chart, if set (they're nil
+    /// outside Debug builds). Called once the first readings have loaded,
+    /// since the chart needs its reading and the cards need laying out.
+    private func applyScreenshotMode() {
+        if let target = ScreenshotMode.scrollTarget {
+            // A moment's delay lets the cards below the tiles lay out first.
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                scrollTargetID = target
+            }
+        }
+        if let id = ScreenshotMode.chartMeasurementID,
+           let reading = readings.first(where: { $0.measurementID == id }) {
+            selectedTile = .reading(reading)
+        }
     }
 
     /// Sun & Moon, Derived, Records and Wind Rose cards, then the Radar card.
@@ -320,6 +348,9 @@ struct DashboardView: View {
     /// Shares the current credentials, units and station position with the
     /// widgets (see WidgetConfig.swift), reloading them when that changed.
     private func updateWidgets() {
+        // Screenshot runs (Debug only) leave the real widgets' config alone,
+        // since it would otherwise pick up ScreenshotMode's stand-in position.
+        guard ScreenshotMode.credentials == nil else { return }
         guard let credentials = credentialsStore.credentials else { return }
         if WidgetConfigStore.save(credentials: credentials, position: devicePosition) {
             WidgetCenter.shared.reloadAllTimelines()

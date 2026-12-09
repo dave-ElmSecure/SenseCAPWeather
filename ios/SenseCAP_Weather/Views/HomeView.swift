@@ -11,7 +11,7 @@ import SwiftUI
 struct HomeView: View {
     /// Which page of the pager is currently showing (0 = dashboard,
     /// 1 = station forecast, 2 = local forecast).
-    @State private var selectedPage = 0
+    @State private var selectedPage = ScreenshotMode.page ?? 0
 
     var body: some View {
         TabView(selection: $selectedPage) {

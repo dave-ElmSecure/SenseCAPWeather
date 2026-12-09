@@ -43,7 +43,9 @@ final class CredentialsStore {
     /// Creates the store, loading any previously-saved credentials from
     /// UserDefaults/Keychain immediately.
     init() {
-        credentials = Self.load()
+        // ScreenshotMode's credentials (Debug builds only, and only when the
+        // screenshot script sets them) are used in memory, never saved.
+        credentials = ScreenshotMode.credentials ?? Self.load()
     }
 
     /// Whether credentials have been received from the phone and are on file.

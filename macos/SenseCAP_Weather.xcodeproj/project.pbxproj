@@ -15,6 +15,7 @@
 		083D453BF4FAC5910DC0A4C4 /* WindRoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43EC4FCA4852D8F451533F8 /* WindRoseTests.swift */; };
 		08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */; };
 		097BEE2637C3060EEB7C1931 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58532B53BD5FF330DAB42506 /* ReadingTests.swift */; };
+		0BFEF378C6959CDA894C5FD0 /* ScreenshotMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59017E55788AFE801093EB61 /* ScreenshotMode.swift */; };
 		0F66721CB3DC3E10DE6F6C12 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 99900FA44A772DC21DC02342 /* Localizable.xcstrings */; };
 		12BB51C11AF813EC38A1CC88 /* Severity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373871EAE1CCF4F42AF687B2 /* Severity.swift */; };
 		143EB9CD0088C9162C569439 /* WindRose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2140FC64F76DC2404152C572 /* WindRose.swift */; };
@@ -119,6 +120,7 @@
 		DF2AFC9A6EE24E0D8E3533B4 /* Forecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4454A4445ECCCD16437047F /* Forecast.swift */; };
 		DFAAB201CAFE7EF77A602900 /* FeelsLike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB75318A299DEAD50842680 /* FeelsLike.swift */; };
 		E571BB1A0CAB79CFA265A87B /* DerivedValuesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB03D2688B4C86B46032B9A9 /* DerivedValuesTests.swift */; };
+		E644AC14CF34BBF68EB8E74E /* ScreenshotMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59017E55788AFE801093EB61 /* ScreenshotMode.swift */; };
 		ECB39A16F78E13A4517E85C9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 66A21DB4B7B54A44D93B45E6 /* Assets.xcassets */; };
 		EFCCC186EC539E95DFE862ED /* AirQualityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443D0BDDAC9128B054FAF227 /* AirQualityClient.swift */; };
 		F0444B313D23179D59EADDAF /* NWSClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */; };
@@ -190,6 +192,7 @@
 		4F807CB4271DDB1A69629D28 /* SenseCAP_Weather Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "SenseCAP_Weather Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		52AF11DCD8624574C9207363 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		58532B53BD5FF330DAB42506 /* ReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTests.swift; sourceTree = "<group>"; };
+		59017E55788AFE801093EB61 /* ScreenshotMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotMode.swift; sourceTree = "<group>"; };
 		5A7BFA9295B63890C7A74D3B /* RadarCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarCard.swift; sourceTree = "<group>"; };
 		5C6F933E061A7B7A65CC9408 /* HistoryChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryChartView.swift; sourceTree = "<group>"; };
 		5E1C9D51C2916BBE7E5B8D37 /* NWSClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSClientTests.swift; sourceTree = "<group>"; };
@@ -408,6 +411,7 @@
 				9A9FAC949BD871D555C4F43F /* RainAccumulation.swift */,
 				14025465102612087FD665E6 /* Reading.swift */,
 				33B9983A37CE9385349D34FD /* RecordsStore.swift */,
+				59017E55788AFE801093EB61 /* ScreenshotMode.swift */,
 				373871EAE1CCF4F42AF687B2 /* Severity.swift */,
 				B88E6A0CD8815B95CD77A799 /* StationStatus.swift */,
 				69261C361E77862ABFBEC18B /* TileOrder.swift */,
@@ -659,6 +663,7 @@
 				1D2104DE632E0E4F3B393E7E /* RainViewerClient.swift in Sources */,
 				B696BCB68C8FAE47C2CB5705 /* Reading.swift in Sources */,
 				3454D9BB2BDA4A9184C176FF /* RecordsStore.swift in Sources */,
+				E644AC14CF34BBF68EB8E74E /* ScreenshotMode.swift in Sources */,
 				1BD083901CF7B36C1BB7F262 /* SenseCAPClient.swift in Sources */,
 				D41F336932A0EA8CCBBF4413 /* SenseCAPModels.swift in Sources */,
 				9ADA05E7C24AEEF9E9C7B92F /* SenseCAP_WeatherApp.swift in Sources */,
@@ -741,6 +746,7 @@
 				4A4E36E235DE8AF18825588D /* RainViewerClient.swift in Sources */,
 				A94089D10184FF9388D087BA /* Reading.swift in Sources */,
 				3B623E3AC9A7F0F69F966B49 /* RecordsStore.swift in Sources */,
+				0BFEF378C6959CDA894C5FD0 /* ScreenshotMode.swift in Sources */,
 				743898275B4AE0358FDF6E56 /* SenseCAPClient.swift in Sources */,
 				74C49800CE2B262A766D3679 /* SenseCAPModels.swift in Sources */,
 				12BB51C11AF813EC38A1CC88 /* Severity.swift in Sources */,

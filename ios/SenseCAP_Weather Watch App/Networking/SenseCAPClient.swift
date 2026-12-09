@@ -450,7 +450,8 @@ actor SenseCAPClient {
     ///   including when SenseCAP has no position on file.
     func fetchDeviceInfo() async throws -> DeviceInfo {
         let data = try await postFetch(endpoint: "view_devices", jsonBody: ["device_euis": [credentials.deviceEUI]])
-        return try Self.parseDeviceInfo(from: data, deviceEUI: credentials.deviceEUI)
+        // ScreenshotMode can swap in another position/name (Debug builds only).
+        return ScreenshotMode.deviceInfo(overriding: try Self.parseDeviceInfo(from: data, deviceEUI: credentials.deviceEUI))
     }
 
     /// Parses a `view_devices` response body into a `DeviceInfo` — pulled
