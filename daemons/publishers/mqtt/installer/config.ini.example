@@ -1,0 +1,45 @@
+[mqtt]
+# The MQTT broker Home Assistant's MQTT integration is connected to. With
+# Mosquitto on the same machine as Home Assistant Container, that's
+# "localhost". Use the broker's LAN name or address if it's elsewhere.
+host = localhost
+
+# 1883 is MQTT's standard plain port. Leave blank to use 1883, or 8883
+# when tls = true.
+port = 1883
+
+# true to connect over TLS (the broker's certificate is verified against
+# the system's trusted CAs and must match "host"). Most brokers on a home
+# LAN use plain MQTT.
+tls = false
+
+# The broker login for this publisher. Leave both blank only if the broker
+# allows anonymous clients. The password is never written to the log.
+username = YOUR_MQTT_USERNAME
+password = YOUR_MQTT_PASSWORD
+
+# MQTT client identifier. Must not be shared with any other client of the
+# same broker.
+client_id = sensecap-mqtt-publisher
+
+[home_assistant]
+# Home Assistant's MQTT discovery prefix. Leave as "homeassistant" unless
+# you changed it in Home Assistant's MQTT integration options.
+discovery_prefix = homeassistant
+
+# State is published on <topic_prefix>/<device EUI>/state.
+topic_prefix = sensecap
+
+# The device name shown in Home Assistant. Entity ids are built from it,
+# e.g. sensor.sensecap_weather_station_temperature.
+device_name = SenseCAP Weather Station
+
+# Seconds without a new reading before Home Assistant shows the
+# measurements as unavailable. The station reports every 5 minutes. 0
+# turns this off; otherwise the minimum is 600.
+expire_after_seconds = 1800
+
+[publisher]
+# How often, in seconds, to check /var/tmp/SenseCAP.data for a reading
+# newer than the last one published. Minimum 10.
+check_interval_seconds = 60

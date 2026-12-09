@@ -13,6 +13,7 @@ This directory contains Ubuntu 26 daemons used to poll the SenseCAP portal and t
 - [`publishers/weathercloud/`](publishers/weathercloud/README.md) — publishes new readings to [Weathercloud](https://weathercloud.net) via its device upload API, in tenths of metric units, keeping to Weathercloud's 10-minute minimum for free accounts. Implemented, not yet tested against a live station.
 - [`publishers/openweathermap/`](publishers/openweathermap/README.md) — publishes new readings to [OpenWeatherMap](https://openweathermap.org/stations) via its Weather Stations API 3.0, registering the station on first run. Implemented, not yet tested against a live station.
 - [`publishers/awekas/`](publishers/awekas/README.md) — publishes new readings to [AWEKAS](https://www.awekas.at) via its semicolon-separated upload format. Implemented, not yet tested against a live station.
+- [`publishers/mqtt/`](publishers/mqtt/README.md) — publishes new readings to an MQTT broker in [Home Assistant](https://www.home-assistant.io)'s MQTT discovery format, so the station appears in Home Assistant as a device with one entity per measurement. Uses its own standard-library MQTT 3.1.1 client. Implemented, not yet tested against a live Home Assistant.
 - [`notifier/`](notifier/README.md) — not a publisher: watches the same file and sends a push notification through [ntfy](https://ntfy.sh) when the station stops reporting, goes offline, or its battery runs low. Implemented.
 
 Further weather-aggregator pusher daemons (if any) would live alongside these under `publishers/`.
@@ -34,13 +35,13 @@ It needs no sudo. It exits 0 when the poller and every installed publisher are O
 
 ## Unit tests
 
-Each of `include/`, `poller/`, `notifier/`, and the seven `publishers/*/` directories
+Each of `include/`, `poller/`, `notifier/`, and the eight `publishers/*/` directories
 has its own `tests/` directory (stdlib `unittest`, no
 third-party test packages), importing that component's `src/` the same way
 the daemon itself does. Network calls are stubbed via
 `unittest.mock.patch`/`mock.patch.object`, and file-based state (data files,
 status files, log files) is exercised against `tempfile.TemporaryDirectory()`
-rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all ten suites:
+rather than the real `/var/log`/`/var/tmp`/`/etc` paths. Run all eleven suites:
 ```
 python3 -m unittest discover -s daemons/include/tests -v
 python3 -m unittest discover -s daemons/poller/tests -v
@@ -51,5 +52,6 @@ python3 -m unittest discover -s daemons/publishers/windy/tests -v
 python3 -m unittest discover -s daemons/publishers/weathercloud/tests -v
 python3 -m unittest discover -s daemons/publishers/openweathermap/tests -v
 python3 -m unittest discover -s daemons/publishers/awekas/tests -v
+python3 -m unittest discover -s daemons/publishers/mqtt/tests -v
 python3 -m unittest discover -s daemons/notifier/tests -v
 ```
