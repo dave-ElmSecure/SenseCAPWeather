@@ -208,6 +208,19 @@ offline, or battery low. The banner is re-checked every minute by a
 `DispatcherTimer`. See [`ios/README.md`](../ios/README.md)'s "Trends and
 feels-like" and "Station warnings" sections.
 
+## NWS alerts
+
+National Weather Service alerts for the station's SenseCAP position appear
+as banners under the station warnings, with the same rules, colours and
+"couldn't check" note as iOS (see [`ios/README.md`](../ios/README.md)'s
+"NWS alerts"). `Models/NWSAlert.cs` and `Networking/NWSAlertsClient.cs`
+are ports of the Swift files. The banners and the detail window are built
+in code in `Views/NWSAlertViews.cs`, like `StationCards.cs`. Clicking a
+banner opens `NWSAlertWindow`, a dialog with the alert's full text.
+`DashboardView.xaml.cs`'s `RefreshPositionDependentsAsync()` fetches the
+station's position, then checks the alerts and the Air Quality tile
+together.
+
 ## Station cards
 
 Below the tiles, `Views/StationCards.cs` builds the same five cards as the

@@ -7,7 +7,10 @@ Watches the data file the SenseCAP Poller writes (``/var/tmp/SenseCAP.data``
 notification through ntfy (https://ntfy.sh, or a self-hosted server) when
 the station stops reporting, SenseCAP says it's offline, or its battery is
 low — and, optionally, again when each of those clears. The rules are in
-``alerts.py``; this module is the check loop around them.
+``alerts.py``; this module is the check loop around them. When the
+``[nws]`` section enables it, the same loop also checks National Weather
+Service alerts for the station's position every few minutes and announces
+new and ended ones (see ``nws_watch.py``).
 
 Like the publishers, a check is a cheap local file read on a fixed
 interval. Unlike them it doesn't care whether the reading is new: it
@@ -17,7 +20,8 @@ exactly what it is there to notice.
 What has already been announced is persisted in
 ``<status dir>/sensecap-notifier.alerts.json``, so a restart doesn't
 re-send an alert for a problem it already reported, and a failed send is
-retried on the next check.
+retried on the next check. The NWS alerts already announced are kept the
+same way in ``<status dir>/sensecap-notifier.nws.json``.
 
 Run directly from the command line (``python3 notifier.py``) for local/
 foreground use, or under systemd (``installer/sensecap-notifier.service``),
@@ -42,6 +46,7 @@ sys.path.insert(0, _INCLUDE_SRC_DIR)
 import alerts  # noqa: E402  (see sys.path setup above)
 import config  # noqa: E402
 import ntfy_client  # noqa: E402
+import nws_watch  # noqa: E402
 import daemon_logging  # noqa: E402
 import daemon_status  # noqa: E402
 
@@ -120,7 +125,7 @@ def _read_data_file():
 
 
 def _state_path():
-    """Returns the path of the persisted alert state.
+    """Returns the path of the persisted station-alert state.
 
     Returns:
         str: ``<status_dir()>/<DAEMON_NAME>.alerts.json``.
@@ -128,28 +133,41 @@ def _state_path():
     return os.path.join(status_dir(), f"{DAEMON_NAME}.alerts.json")
 
 
-def _read_state():
-    """Loads the persisted alert state.
+def _nws_state_path():
+    """Returns the path of the persisted NWS-alert state (see ``nws_watch``).
 
     Returns:
-        dict: The state dict ``alerts.plan`` takes, or ``{}`` if the file is
-        missing or corrupt (a first run; at worst one alert is repeated).
+        str: ``<status_dir()>/<DAEMON_NAME>.nws.json``.
+    """
+    return os.path.join(status_dir(), f"{DAEMON_NAME}.nws.json")
+
+
+def _read_state(path=None):
+    """Loads a persisted state file.
+
+    Args:
+        path (str | None): The file; None = :func:`_state_path`.
+
+    Returns:
+        dict: The saved state, or ``{}`` if the file is missing or corrupt
+        (a first run; at worst one notification is repeated).
     """
     try:
-        with open(_state_path(), encoding="utf-8") as handle:
+        with open(path or _state_path(), encoding="utf-8") as handle:
             state = json.load(handle)
         return state if isinstance(state, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def _write_state(state):
-    """Atomically persists the alert state (temp file + ``os.replace``).
+def _write_state(state, path=None):
+    """Atomically persists a state file (temp file + ``os.replace``).
 
     Args:
         state (dict): The state to save.
+        path (str | None): The file; None = :func:`_state_path`.
     """
-    path = _state_path()
+    path = path or _state_path()
     fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".notifier-state-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -198,6 +216,46 @@ def _run_one_check(cfg, logger, status_tracker, state, started_at, now=None):
     logger.info(f"Checked {DATA_FILE_PATH}: active conditions: {', '.join(active) or 'none'}")
     if new_state != state:
         _write_state(new_state)
+    return new_state
+
+
+def _run_nws_check(cfg, logger, status_tracker, state, now=None):
+    """Checks the National Weather Service alerts once and sends what's due.
+
+    A failed fetch leaves the state alone (so nothing is wrongly announced
+    as ended) and is retried at the next NWS check; a failed send is
+    retried the same way, since only delivered notifications are recorded.
+
+    Args:
+        cfg (dict): As returned by ``config.load_config()``, with ``nws_alerts`` on.
+        logger (daemon_logging.DailyRotatingLogger): Logger for this check.
+        status_tracker (daemon_status.StatusTracker): Updated by each request.
+        state (dict): NWS state from the previous check (see ``nws_watch``).
+        now (float | None): Current epoch seconds; None = ``time.time()``.
+
+    Returns:
+        dict: The new NWS state (also written to disk when it changed).
+    """
+    now = time.time() if now is None else now
+    try:
+        current = nws_watch.fetch(cfg, logger, status_tracker, now)
+    except nws_watch.FetchError as exc:
+        logger.warning(f"Could not check National Weather Service alerts; will retry: {exc}")
+        return state
+    notes, new_state = nws_watch.plan(state, current, cfg["nws_ended_notices"])
+    for note in notes:
+        try:
+            ntfy_client.send(cfg, logger, status_tracker, note["title"], note["message"],
+                             note["tags"], note["priority"])
+        except ntfy_client.NtfyError as exc:
+            logger.warning(f"Could not send the NWS {note['kind']} notification; will retry: {exc}")
+            continue
+        nws_watch.record_sent(new_state, note)
+        logger.success(f"Sent NWS {note['kind']} notification: {note['title']}")
+    events = ", ".join(alert["event"] for alert in current) or "none"
+    logger.info(f"Checked NWS alerts: in force: {events}")
+    if new_state != state:
+        _write_state(new_state, _nws_state_path())
     return new_state
 
 
@@ -279,13 +337,20 @@ def main(argv=None):
     logger.info(
         f"Configured for ntfy server {cfg['server']} (topic masked), stale after "
         f"{cfg['stale_minutes']} min, remind every {cfg['remind_hours']} h, check every "
-        f"{cfg['check_interval_seconds']} s, watching {DATA_FILE_PATH}"
+        f"{cfg['check_interval_seconds']} s, watching {DATA_FILE_PATH}; NWS alerts "
+        + (f"every {cfg['nws_check_minutes']} min" if cfg["nws_alerts"] else "off")
     )
     _install_signal_handlers()
     state = _read_state()
+    nws_state = _read_state(_nws_state_path()) if cfg["nws_alerts"] else {}
+    #: Epoch seconds of the last NWS check; 0 = check on the first pass.
+    last_nws_check = 0.0
     try:
         while True:
             state = _run_one_check(cfg, logger, status_tracker, state, started_at)
+            if cfg["nws_alerts"] and time.time() - last_nws_check >= cfg["nws_check_minutes"] * 60:
+                last_nws_check = time.time()
+                nws_state = _run_nws_check(cfg, logger, status_tracker, nws_state)
             if args.once:
                 break
             _sleep_for(cfg["check_interval_seconds"])

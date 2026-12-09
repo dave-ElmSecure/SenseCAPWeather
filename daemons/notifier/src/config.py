@@ -52,6 +52,15 @@ DEFAULT_CHECK_INTERVAL_SECONDS = 60
 #: fat-fingered value turning into a busy loop (a check is a local file read).
 MIN_CHECK_INTERVAL_SECONDS = 10
 
+#: Minutes between National Weather Service alert checks, when the
+#: ``[nws]`` section doesn't override it. NWS refreshes alerts within a
+#: minute or two of issuing them; 5 minutes is prompt without being a load.
+DEFAULT_NWS_CHECK_MINUTES = 5
+
+#: Floor under ``[nws] check_minutes`` — NWS asks clients not to poll the
+#: same alert query more often than about once a minute.
+MIN_NWS_CHECK_MINUTES = 2
+
 
 class ConfigError(Exception):
     """Raised for any problem loading or validating the config file."""
@@ -114,6 +123,33 @@ def _bool_option(section, name, default, path):
         raise ConfigError(f"{path}: {name} must be yes or no, got {section.get(name)!r}") from exc
 
 
+def _coordinate(section, name, limit, path):
+    """Reads a required latitude or longitude.
+
+    Args:
+        section (configparser.SectionProxy): The ``[nws]`` section.
+        name (str): ``"latitude"`` or ``"longitude"``.
+        limit (float): Largest magnitude allowed: 90 or 180.
+        path (str): Config file path, for error messages.
+
+    Returns:
+        float: The value, within -`limit`..`limit`.
+
+    Raises:
+        ConfigError: If it's missing, not a number, or out of range.
+    """
+    raw = section.get(name, "").strip()
+    if not raw:
+        raise ConfigError(f"{path}: [nws] is enabled but {name} is missing")
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"{path}: {name} must be a number, got {raw!r}") from exc
+    if not -limit <= value <= limit:
+        raise ConfigError(f"{path}: {name} ({value}) must be between -{limit} and {limit}")
+    return value
+
+
 def load_config(path=None):
     """Loads, validates, and returns this daemon's configuration.
 
@@ -135,6 +171,13 @@ def load_config(path=None):
             ``recovery_notices`` (bool): Also notify when a problem clears.
             ``remind_hours`` (int): >= 0; 0 = never repeat.
             ``check_interval_seconds`` (int): >= :data:`MIN_CHECK_INTERVAL_SECONDS`.
+            ``nws_alerts`` (bool): Whether to announce National Weather
+                Service alerts. False when there's no ``[nws]`` section,
+                so configs written before it existed keep working.
+            ``nws_latitude``/``nws_longitude`` (float | None): The station's
+                position, -90..90 / -180..180; None when ``nws_alerts`` is off.
+            ``nws_check_minutes`` (int): >= :data:`MIN_NWS_CHECK_MINUTES`.
+            ``nws_ended_notices`` (bool): Also notify when an alert ends.
 
     Raises:
         ConfigError: If the file or a required section/key is missing, or
@@ -166,7 +209,20 @@ def load_config(path=None):
             f"{resolved_path}: priority must be one of {', '.join(PRIORITIES)}, got {priority!r}"
         )
 
+    nws = parser["nws"] if "nws" in parser else parser[configparser.DEFAULTSECT]
+    nws_alerts = _bool_option(nws, "enabled", False, resolved_path)
+    latitude = longitude = None
+    if nws_alerts:
+        latitude = _coordinate(nws, "latitude", 90, resolved_path)
+        longitude = _coordinate(nws, "longitude", 180, resolved_path)
+
     return {
+        "nws_alerts": nws_alerts,
+        "nws_latitude": latitude,
+        "nws_longitude": longitude,
+        "nws_check_minutes": _int_option(nws, "check_minutes", DEFAULT_NWS_CHECK_MINUTES,
+                                         MIN_NWS_CHECK_MINUTES, resolved_path),
+        "nws_ended_notices": _bool_option(nws, "ended", True, resolved_path),
         "server": ntfy.get("server", DEFAULT_SERVER).strip().rstrip("/") or DEFAULT_SERVER,
         "topic": topic,
         "token": ntfy.get("token", "").strip() or None,

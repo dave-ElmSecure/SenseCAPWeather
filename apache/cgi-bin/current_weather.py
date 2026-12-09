@@ -12,7 +12,9 @@ sourced from Open-Meteo (SenseCAP has no air-quality sensor on this device
 either) — see _air_quality.py. Both the forecast and the Air Quality tile
 need a location, which comes from the station's own registered position on
 SenseCAP (Device Management API's view_devices) — see _device_position.py —
-rather than from config.ini. The page title/heading is "SenseCAP Weather"
+rather than from config.ini. That same position is used to show any National
+Weather Service alerts in force (watches, warnings, advisories) as banners
+above the tiles — see _nws_alerts.py. The page title/heading is "SenseCAP Weather"
 plus " - <device name>" when SenseCAP has a name on file for the device
 (same view_devices call, see _device_position.py's get_device_name()); the
 suffix is just omitted otherwise. See _weather_readings.py for the data
@@ -37,6 +39,7 @@ import _common as common
 from _air_quality import aqi_tier, get_air_quality, get_air_quality_forecast, get_air_quality_history, nearest_hourly_aqi
 from _device_position import get_device_name, get_device_position
 from _forecast import format_day_label, format_hour_label, get_daily_forecast, get_hourly_forecast
+from _nws_alerts import build_alerts_html
 from _measurements import degrees_to_compass, ICON_KEYS, uv_risk_tier
 from _weather_icons import render_icon
 from _dashboard_cards import (
@@ -122,6 +125,27 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   /* Station warnings (no new readings, offline, low battery), under "As of". */
   .station-warning {{ color: var(--warning-ink); font-size: 0.9em; margin: -1em 0 1.5em; }}
   .station-warning p {{ margin: 0 0 0.3em; }}
+  /* National Weather Service alerts (see _nws_alerts.py), above the tiles.
+     Each is a <details> banner with a severity-coloured left edge. */
+  .nws-alerts {{ display: flex; flex-direction: column; gap: 8px; margin: 0 0 1.5em; }}
+  .nws-alert {{
+    background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--alert-colour);
+    border-radius: 10px; padding: 10px 14px;
+  }}
+  .nws-alert summary {{ cursor: pointer; font-weight: 600; list-style-position: outside; }}
+  .nws-alert .alert-icon {{ color: var(--alert-colour); }}
+  .nws-alert .alert-until {{ font-weight: 400; color: var(--ink-secondary); font-size: 0.9em; }}
+  .nws-alert .alert-body {{ font-size: 0.9em; margin-top: 8px; }}
+  .nws-alert .alert-body p {{ margin: 0 0 0.6em; }}
+  .nws-alert .alert-body h4 {{ margin: 0.8em 0 0.3em; font-size: 1em; }}
+  .nws-alert .alert-headline {{ font-weight: 600; }}
+  .nws-alert .alert-meta {{ color: var(--ink-secondary); }}
+  .alert-extreme {{ --alert-colour: #8e24aa; }}
+  .alert-severe {{ --alert-colour: var(--critical); }}
+  .alert-moderate {{ --alert-colour: var(--serious); }}
+  .alert-minor {{ --alert-colour: var(--warning); }}
+  .alert-unknown {{ --alert-colour: var(--ink-muted); }}
+  .alert-error {{ color: var(--ink-muted); font-size: 0.85em; margin: -1em 0 1.5em; }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }}
   .tile {{
     background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
@@ -1337,7 +1361,7 @@ def render_units_row(units):
 
 def render_page(
     readings, tz_name="UTC", device_eui="", forecast_html="", air_quality_html="", error=None, device_name=None, units=None,
-    warnings_html="", cards_html="",
+    warnings_html="", cards_html="", alerts_html="",
 ):
     """Render the full HTML dashboard page.
 
@@ -1372,6 +1396,9 @@ def render_page(
         cards_html: pre-rendered Sun & Moon/Derived/Records/Wind Rose/Radar
             cards from `build_cards_html`, shown between the tile grid and
             the forecast. Defaults to "".
+        alerts_html: pre-rendered National Weather Service alerts from
+            `_nws_alerts.build_alerts_html`, shown under the station
+            warnings, above the tiles. Defaults to "".
 
     Returns:
         A complete HTML document as a string, ready to hand to
@@ -1389,6 +1416,7 @@ def render_page(
         if latest:
             parts.append(f'<p class="updated">As of {html.escape(format_time(latest, tz_name))}</p>')
         parts.append(warnings_html)
+        parts.append(alerts_html)
         parts.append('<div class="grid">')
         parts.extend(render_tile(r) for r in readings)
         parts.append(air_quality_html)
@@ -1544,7 +1572,7 @@ def main():
 
     Loads config, parses the query string, resolves the device EUI, fetches
     the current readings plus (best-effort) the device's position/name,
-    renders the forecast and Air Quality sections, and writes the rendered
+    renders the forecast, NWS alerts and Air Quality sections, and writes the rendered
     HTML dashboard as the HTTP response — either the successful page, a
     structured error page for a known `common.ApiError`, or a generic 500
     error page for anything unexpected. Takes no arguments and returns
@@ -1593,6 +1621,7 @@ def main():
                 device_name = None  # page title just omits the " - <name>" suffix
 
         forecast_html = render_forecast_section(lat, lon, tz_name, units, position_error) if not error else ""
+        alerts_html = build_alerts_html(lat, lon, tz_name) if not error else ""
         air_quality_html = render_air_quality_tile(lat, lon) if not error else ""
         cards_html = (
             build_cards_html(readings, summary, config, device_eui, lat, lon, tz_name, units) if not error else ""
@@ -1602,7 +1631,7 @@ def main():
             render_page(
                 readings, tz_name, device_eui, forecast_html, air_quality_html,
                 error=error, device_name=device_name, units=units, warnings_html=warnings_html,
-                cards_html=cards_html,
+                cards_html=cards_html, alerts_html=alerts_html,
             ),
         )
     except common.ApiError as exc:

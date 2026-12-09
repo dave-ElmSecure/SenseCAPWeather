@@ -169,6 +169,15 @@ Same as iOS: `Models/Trend.swift`, `Models/FeelsLike.swift`, and
 and the orange warning banner. See [`ios/README.md`](../ios/README.md)'s
 "Trends and feels-like" and "Station warnings" sections.
 
+## NWS alerts
+
+Same as iOS (see [`ios/README.md`](../ios/README.md)'s "NWS alerts"):
+`Models/NWSAlert.swift` and `Views/NWSAlertViews.swift` are identical
+copies, and `Networking/NWSAlertsClient.swift` differs only in its
+User-Agent (`SenseCAP_WeatherApp-macOS`, like `NWSClient.swift`). Clicking
+a banner opens the alert in a sheet, which `NWSAlertDetailView` gives a
+minimum size on macOS, since a macOS sheet otherwise sizes to its content.
+
 ## Display theme
 
 Same `AppTheme`/`@AppStorage("appTheme")`/`.id(theme)` mechanism as iOS

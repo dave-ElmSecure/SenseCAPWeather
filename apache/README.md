@@ -12,8 +12,9 @@ returning its JSON responses unmodified.
   fetch, labels, unit conversion, and icons behind the two human-readable
   weather pages), `_device_position.py` (the station's location, from
   SenseCAP itself — see "Station location" below), `_forecast.py` (National
-  Weather Service forecast), and `_air_quality.py` (Open-Meteo air quality)
-  — see below for both. `_astronomy.py`, `_derived.py`, `_records.py` and
+  Weather Service forecast), `_nws_alerts.py` (National Weather Service
+  watches, warnings and advisories), and `_air_quality.py` (Open-Meteo air
+  quality) — see below for all three. `_astronomy.py`, `_derived.py`, `_records.py` and
   `_wind_rose.py` compute the dashboard's extra cards, and
   `_dashboard_cards.py` renders them (see "Sun & Moon, Derived, Records,
   Wind Rose and Radar" below).
@@ -203,6 +204,30 @@ palette as the Air Quality tile's badge — see below), from
 This AQI-forecast fetch has its own independent failure mode from the NWS
 one: if Open-Meteo is down but NWS isn't, the weather forecast still
 renders normally, just without any AQI figures.
+
+## NWS alerts (current_weather.py / current_weather_txt.py)
+
+Both pages show every National Weather Service alert in force for the
+station's SenseCAP position (watches, warnings, advisories and statements)
+above the readings, one expandable banner each, from
+`https://api.weather.gov/alerts/active?point=<lat>,<lon>&status=actual`.
+The banner's colour follows NWS's severity: purple for Extreme, red for
+Severe, orange for Moderate, yellow for Minor, grey for Unknown. Its title
+is the event and when it ends; expanding it (a native `<details>`, no
+JavaScript) shows the headline, start and end times, affected area,
+description, what to do, and the issuing office.
+
+`_nws_alerts.py` applies the rules every platform shares: cancellations and
+alerts that have already ended are dropped, alerts with the same event and
+headline are shown once (NWS repeats an alert for overlapping zones), the
+rest are sorted most severe first and then by start time, and NWS's
+hard-wrapped text is re-flowed into paragraphs.
+
+No position on file, or a position outside NWS coverage (NWS answers HTTP
+400), shows no alerts section at all. Any other failure (NWS unreachable or
+erroring) shows a one-line "Couldn't check National Weather Service alerts"
+note instead, so a missing banner is never mistaken for "no alerts".
+Alerts aren't cached: they're fetched on every page load, like the forecast.
 
 ## Air Quality (current_weather.py only)
 

@@ -125,7 +125,8 @@ clear saved credentials and go through onboarding again.
 - `Connectivity/WatchConnectivityManager.swift` — pushes this app's saved
   credentials to the paired Apple Watch app over `WatchConnectivity`
   whenever they change (see "Apple Watch companion" below).
-- `Views/` — `OnboardingView`, `HomeView` (the swipeable three-page pager —
+- `Views/` — `NWSAlertViews` (the NWS alert banners and detail sheet — see
+  "NWS alerts" below), `OnboardingView`, `HomeView` (the swipeable three-page pager —
   see "Forecast" and "Local forecast" below), `DashboardView` (tile grid,
   pull-to-refresh, 5-minute auto-refresh matching SenseCAP's own update
   cadence), `TileView`, `AirQualityTileView`, `SeverityBadge` (shared
@@ -486,6 +487,36 @@ The online, battery and report-interval values come from SenseCAP's
 `view_device_running_status` (`SenseCAPClient.fetchStationStatus()`),
 fetched alongside the readings on each refresh. If that request fails, the
 staleness check still works, because it needs only the readings.
+
+## NWS alerts
+
+Below the station warnings, each National Weather Service alert in force
+at the station's SenseCAP position (watches, warnings, advisories,
+statements) gets a banner. A coloured edge shows its severity: purple
+Extreme, red Severe, orange Moderate, yellow Minor, grey Unknown. The
+banner gives the event name and when it ends; tapping it opens a sheet
+with the headline, start and end times, the area, the full description,
+"What to do", and the issuing office. It mirrors the web dashboard's
+banners (see [apache/README.md](../apache/README.md)'s "NWS alerts").
+
+- `Networking/NWSAlertsClient.swift` asks
+  `https://api.weather.gov/alerts/active?point=<lat>,<lon>&status=actual`
+  (free, no key, the same User-Agent as `NWSClient`), with the point
+  rounded to 4 decimal places.
+- `Models/NWSAlert.swift`'s `NWSAlert.normalize()` applies the rules every
+  platform shares: cancellations, alerts with no event name, and alerts
+  already past their end (`ends`, else `expires`) are dropped; repeats of
+  the same event and headline count once; the rest are sorted most severe
+  first, then by start time. `NWSAlert.reflow()` joins NWS's hard-wrapped
+  text back into paragraphs.
+- `Views/NWSAlertViews.swift` has the banner, the section and the detail sheet.
+
+The dashboard fetches the station's position once per refresh
+(`refreshPositionDependents()`), then checks the alerts and the Air Quality
+tile side by side. NWS covers the US only: a position outside it (NWS
+answers HTTP 400) simply has no alerts. Any other failure keeps the banners
+already shown and adds a grey "Couldn't check National Weather Service
+alerts" line, so a missing banner is never mistaken for "no alerts".
 
 ## Unit preferences
 

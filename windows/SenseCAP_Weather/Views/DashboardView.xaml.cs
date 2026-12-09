@@ -12,6 +12,10 @@ public partial class DashboardView : UserControl
 {
     /// <summary>Fetches Open-Meteo air-quality data.</summary>
     private readonly AirQualityClient _airQualityClient = new();
+    /// <summary>Fetches National Weather Service alerts for the station's position.</summary>
+    private readonly NWSAlertsClient _alertsClient = new();
+    /// <summary>The NWS alerts last shown, most severe first — kept when a check fails.</summary>
+    private IReadOnlyList<NWSAlert> _nwsAlerts = [];
     // SenseCAP only refreshes "latest telemetry" every ~5 minutes; matches
     // the cadence the Apache backend's own cache uses (see _cache.py).
     /// <summary>Fires every 5 minutes to trigger a background refresh, matching how often SenseCAP's own "latest telemetry" data actually changes.</summary>
@@ -95,8 +99,8 @@ public partial class DashboardView : UserControl
             var readingsTask = RefreshReadingsAsync(cts.Token);
             var extremesTask = RefreshDailyExtremesAsync(cts.Token);
             var statusTask = RefreshStationStatusAsync(cts.Token);
-            var airQualityTask = RefreshAirQualityAsync(cts.Token);
-            await Task.WhenAll(readingsTask, extremesTask, statusTask, airQualityTask);
+            var positionedTask = RefreshPositionDependentsAsync(cts.Token);
+            await Task.WhenAll(readingsTask, extremesTask, statusTask, positionedTask);
             await RefreshRecordsAsync(cts.Token);
             if (!cts.Token.IsCancellationRequested)
             {
@@ -224,40 +228,98 @@ public partial class DashboardView : UserControl
         return Value("4097") is { } air ? FeelsLike.TemperatureC(air, Value("4098"), Value("4105")) : null;
     }
 
-    /// <summary>Never surfaces an error to the UI — mirrors render_air_quality_tile() on the web (no tile at all on any failure, including no position on file for this device). A single missing tile is low-friction enough not to need its own error banner on top of the SenseCAP one.</summary>
-    private async Task RefreshAirQualityAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Fetches the station's name and position from SenseCAP, then refreshes
+    /// the two things that need the position — the NWS alerts and the Air
+    /// Quality tile — side by side. Mirrors DashboardView.swift's
+    /// <c>refreshPositionDependents()</c>. If the position can't be fetched,
+    /// the Air Quality tile is removed and the alerts are left as they were.
+    /// </summary>
+    /// <param name="cancellationToken">Cancelled when a newer refresh supersedes this one.</param>
+    private async Task RefreshPositionDependentsAsync(CancellationToken cancellationToken)
     {
         if (Client is not { } client)
         {
             return;
         }
+        DeviceInfo info;
         try
         {
-            var info = await client.FetchDeviceInfoAsync(cancellationToken);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-            // Set as soon as we have it, before the Open-Meteo call below —
-            // a transient Air Quality failure shouldn't blank out a device
-            // name the title already has.
-            _stationPosition = info.Position;
-            DeviceNameText.Text = info.Name;
-            DeviceNameText.Visibility = string.IsNullOrEmpty(info.Name) ? Visibility.Collapsed : Visibility.Visible;
+            info = await client.FetchDeviceInfoAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;  // Superseded by a newer refresh.
+        }
+        catch
+        {
+            _devicePosition = null;
+            RemoveAirQualityTile();
+            return;
+        }
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        // Set as soon as we have it, before the Open-Meteo call — a transient
+        // Air Quality failure shouldn't blank out a device name the title
+        // already has.
+        _stationPosition = info.Position;
+        DeviceNameText.Text = info.Name;
+        DeviceNameText.Visibility = string.IsNullOrEmpty(info.Name) ? Visibility.Collapsed : Visibility.Visible;
+        await Task.WhenAll(RefreshAlertsAsync(info.Position, cancellationToken), RefreshAirQualityAsync(info.Position, cancellationToken));
+    }
 
-            var reading = await _airQualityClient.FetchCurrentAsync(info.Position.Latitude, info.Position.Longitude, cancellationToken);
+    /// <summary>
+    /// Fetches the NWS alerts for the station's position and shows them as
+    /// banners. On failure keeps the alerts already shown and adds a
+    /// "couldn't check" note, mirroring _nws_alerts.py's build_alerts_html();
+    /// a position outside NWS coverage simply has no alerts. Never throws.
+    /// </summary>
+    /// <param name="position">The station's SenseCAP position.</param>
+    /// <param name="cancellationToken">Cancelled when a newer refresh supersedes this one.</param>
+    private async Task RefreshAlertsAsync(DevicePosition position, CancellationToken cancellationToken)
+    {
+        string? error = null;
+        try
+        {
+            _nwsAlerts = await _alertsClient.FetchActiveAsync(position.Latitude, position.Longitude, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;  // Superseded by a newer refresh — leave the banners as they are.
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        NWSAlertViews.Fill(AlertsPanel, _nwsAlerts, error, Window.GetWindow(this));
+    }
+
+    /// <summary>Never surfaces an error to the UI — mirrors render_air_quality_tile() on the web (no tile at all on any failure). A single missing tile is low-friction enough not to need its own error banner on top of the SenseCAP one.</summary>
+    /// <param name="position">The station's SenseCAP position.</param>
+    /// <param name="cancellationToken">Cancelled when a newer refresh supersedes this one.</param>
+    private async Task RefreshAirQualityAsync(DevicePosition position, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var reading = await _airQualityClient.FetchCurrentAsync(position.Latitude, position.Longitude, cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
-            _devicePosition = info.Position;
+            _devicePosition = position;
             AddAirQualityTile(reading);
 
             // The 24-hour low/high line is optional — a failed history
             // fetch just leaves it off rather than dropping the tile.
             try
             {
-                var history = await _airQualityClient.FetchHistoryAsync(info.Position.Latitude, info.Position.Longitude, HistoryRange.Day, cancellationToken);
+                var history = await _airQualityClient.FetchHistoryAsync(position.Latitude, position.Longitude, HistoryRange.Day, cancellationToken);
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     TilesPanel.Children.OfType<AirQualityTileControl>().FirstOrDefault()?.SetExtremes(ValueRange.Of(history.Select(point => point.Value)));

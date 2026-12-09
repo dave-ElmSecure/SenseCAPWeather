@@ -35,6 +35,24 @@ recovery = yes
 # 0 = notify once only.
 remind_hours = 12
 
+[nws]
+# National Weather Service alerts (US only): send a notification when NWS
+# issues a watch, warning or advisory for the station's location, and
+# (if `ended` is yes) when it ends. Its priority follows its severity:
+# Extreme = max, Severe = high, Moderate = default, Minor = low.
+enabled = no
+
+# The station's position, decimal degrees (west longitudes negative).
+# Required when enabled. The SenseCAP portal shows it on the device page.
+latitude =
+longitude =
+
+# Minutes between NWS checks (minimum 2).
+check_minutes = 5
+
+# Also notify when an alert ends or is cancelled (yes/no).
+ended = yes
+
 [notifier]
 # How often, in seconds, to re-check /var/tmp/SenseCAP.data (minimum 10).
 check_interval_seconds = 60
