@@ -178,7 +178,7 @@ already-onboarded iPhone app pushes its credentials to the watch over
   delivers the most recent context whenever the two devices next sync,
   rather than needing both apps open at once.
 - The watch app's `WKCompanionAppBundleIdentifier` Info.plist key
-  (`org.davemercer.sensecap-weather`, set in `ios/project.yml`'s watch
+  (`org.davemercer.sensecap-weather.ios`, set in `ios/project.yml`'s watch
   target) is what `WCSession` actually uses to match the watch app to its
   iPhone companion at runtime — embedding (see "Embedded target" above)
   gets the watch app *installed* alongside the iOS app, but it's this key,

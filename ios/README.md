@@ -82,9 +82,15 @@ device-specific settings are SDK-conditional (`[sdk=iphoneos*]` /
 The project is set up for App Store Connect builds (TestFlight and the App
 Store) alongside the ad-hoc builds above; nothing about day-to-day signing
 changes. One App Store Connect app record covers the iOS app, its watch app
-and both widget extensions, and, since the Mac app shares the bundle ID
-`org.davemercer.sensecap-weather`, the Mac app too (add macOS as a platform
-on the same record: universal purchase).
+and both widget extensions, all under bundle ID
+`org.davemercer.sensecap-weather.ios` (the watch app and widgets are
+`.ios.watchkitapp`, `.ios.widgets` and `.ios.watchkitapp.widgets`). The Mac
+app is a separate record with its own ID, `org.davemercer.sensecap-weather`,
+which is registered in the developer account as macOS-only, so the two
+can't share one record (no universal purchase). The keychain access group
+the iOS targets share keeps its original name,
+`org.davemercer.sensecap-weather.shared`, so credentials saved before the
+iOS ID changed are still found.
 
 What's in place:
 
@@ -119,7 +125,7 @@ xcodebuild -exportArchive -archivePath build/SenseCAP_Weather-iOS.xcarchive \
   -exportOptionsPlist ios/ExportOptions-AppStore.plist \
   -exportPath build/AppStore-iOS -allowProvisioningUpdates
 ```
-Then upload `build/AppStore-iOS/SenseCAP_Weather.ipa` with Apple's
+Then upload `build/AppStore-iOS/SenseCAP Weather.ipa` with Apple's
 Transporter app, or set `destination` to `upload` in the export options to
 send it straight to App Store Connect. Every upload needs a new build
 number: raise `CURRENT_PROJECT_VERSION` in `project.yml` (all targets
@@ -127,9 +133,10 @@ together; it feeds every Info.plist's `CFBundleVersion`) and regenerate.
 
 Still to do in App Store Connect, which needs your account:
 
-- **Create the app record** for bundle ID `org.davemercer.sensecap-weather`
-  (register the App IDs first if the export hasn't already), with a
-  privacy policy URL, which every app needs.
+- **Create the app record** for bundle ID
+  `org.davemercer.sensecap-weather.ios` (register the four App IDs above
+  first if the export can't), with a privacy policy URL, which every app
+  needs.
 - **App Privacy:** "Data Not Collected" matches the manifest. The app sends
   the station's or your location to the NWS and Open-Meteo to fetch
   forecasts, but nothing reaches a server of ours; confirm you're happy

@@ -243,10 +243,11 @@ apps.
 
 ## App Store and TestFlight
 
-The Mac app ships on the same App Store Connect record as the iOS app
-(same bundle ID, `org.davemercer.sensecap-weather`; add macOS as a platform
-for universal purchase). See [ios/README.md](../ios/README.md)'s "App Store
-and TestFlight" for the shared checklist (privacy policy, App Privacy,
+The Mac app has its own App Store Connect record, for bundle ID
+`org.davemercer.sensecap-weather` (registered as a macOS-only App ID; the
+iOS app uses `org.davemercer.sensecap-weather.ios`, so the two are separate
+listings, not a universal purchase). See [ios/README.md](../ios/README.md)'s
+"App Store and TestFlight" for the checklist both records need (privacy policy, App Privacy,
 export compliance, review credentials, the "SenseCAP" name).
 
 What's in place for the Mac:
