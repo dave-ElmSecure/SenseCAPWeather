@@ -252,11 +252,20 @@ fi
 # Install the site config, with paths rewritten to INSTALL_DIR
 # ---------------------------------------------------------------------------
 log "Installing weatherstation.conf ..."
-sed -e "s#\"/Users/dmercer/src/WeatherStation/apache/cgi-bin\"#\"$CGI_DIR\"#g" \
-    -e "s#/Users/dmercer/src/WeatherStation/apache/cgi-bin#$CGI_DIR#g" \
-    -e "s#\"/Users/dmercer/src/WeatherStation/apache/config\"#\"$CONFIG_DIR\"#g" \
-    -e "s#/Users/dmercer/src/WeatherStation/apache/config#$CONFIG_DIR#g" \
+# The checked-in conf carries whatever developer-machine paths it was last
+# edited with (e.g. /Users/<you>/src/<repo>/apache/cgi-bin/), so match any
+# quoted path ending in /apache/cgi-bin or /apache/config, keeping a
+# trailing slash (ScriptAlias's target has one). Matching one hard-coded
+# checkout path broke silently once the repo was renamed: the conf kept its
+# macOS paths and every request got a 403.
+sed -E -e "s#\"[^\" ]*/apache/cgi-bin(/?)\"#\"$CGI_DIR\\1\"#g" \
+       -e "s#\"[^\" ]*/apache/config(/?)\"#\"$CONFIG_DIR\\1\"#g" \
     "$SOURCE_DIR/apache/conf/weatherstation.conf" > /etc/apache2/conf-available/weatherstation.conf
+# Refuse to reload Apache with a conf that still points anywhere else.
+if grep -E '^[^#]*(ScriptAlias|<Directory)' /etc/apache2/conf-available/weatherstation.conf \
+        | grep -v -e "\"$CGI_DIR/\?\"" -e "\"$CONFIG_DIR\"" | grep -q .; then
+    die "weatherstation.conf still has paths outside $INSTALL_DIR after rewriting — check apache/conf/weatherstation.conf."
+fi
 
 a2enconf weatherstation >/dev/null
 
