@@ -65,7 +65,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather
-        PRODUCT_NAME: SenseCAP_Weather
+        # The bundle's file name ("SenseCAP Weather.app") is what Finder,
+        # Spotlight and the widget gallery show: macOS ignores
+        # CFBundleDisplayName when it doesn't match the file name.
+        PRODUCT_NAME: SenseCAP Weather
+        # Keeps `@testable import SenseCAP_Weather` working in the tests.
+        PRODUCT_MODULE_NAME: SenseCAP_Weather
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -137,6 +142,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.sensecap-weather.tests
+        # XcodeGen derives the test host from the target name, but the app's
+        # PRODUCT_NAME is "SenseCAP Weather" (see the app target).
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SenseCAP Weather.app/Contents/MacOS/SenseCAP Weather"
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 439DFSB44F
