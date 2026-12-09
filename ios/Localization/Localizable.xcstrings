@@ -1095,6 +1095,52 @@
         }
       }
     },
+    "Application ID and API Key" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identifiant d’application et clé d’API"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anwendungs-ID und API-Schlüssel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID de aplicación y clave de API"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID applicazione e chiave API"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applicatie-ID en API-sleutel"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID do aplicativo e chave da API"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID da aplicação e chave da API"
+          }
+        }
+      }
+    },
     "Area: %@" : {
       "localizations" : {
         "fr" : {
@@ -1229,6 +1275,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pressão atmosférica"
+          }
+        }
+      }
+    },
+    "Before you start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant de commencer"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bevor du beginnst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de empezar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima di iniziare"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voordat je begint"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de começar"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de começar"
           }
         }
       }
@@ -1646,6 +1738,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ligue a sua estação meteorológica SenseCAP"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ga door"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
           }
         }
       }
@@ -4061,6 +4199,52 @@
         }
       }
     },
+    "How do I find these?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où les trouver ?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo finde ich diese Angaben?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde los encuentro?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dove li trovo?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waar vind ik deze?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde encontro essas informações?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde encontro estes dados?"
+          }
+        }
+      }
+    },
     "Humidity" : {
       "localizations" : {
         "fr" : {
@@ -6244,6 +6428,52 @@
         }
       }
     },
+    "Open the SenseCAP Portal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le portail SenseCAP"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP-Portal öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir el portal de SenseCAP"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri il portale SenseCAP"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SenseCAP-portaal openen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir o portal SenseCAP"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir o portal SenseCAP"
+          }
+        }
+      }
+    },
     "Open-Meteo returned HTTP %lld." : {
       "localizations" : {
         "fr" : {
@@ -7942,6 +8172,52 @@
         }
       }
     },
+    "See your SenseCAP weather station's live readings, with forecasts, weather alerts, air quality and radar." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultez les relevés en direct de votre station météo SenseCAP, avec les prévisions, les alertes météo, la qualité de l’air et le radar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sieh dir die aktuellen Messwerte deiner SenseCAP-Wetterstation an, mit Vorhersagen, Wetterwarnungen, Luftqualität und Radar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta las lecturas en directo de tu estación meteorológica SenseCAP, con previsiones, avisos meteorológicos, calidad del aire y radar."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta le letture in tempo reale della tua stazione meteo SenseCAP, con previsioni, allerte meteo, qualità dell’aria e radar."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekijk de actuele metingen van je SenseCAP-weerstation, met verwachtingen, weerswaarschuwingen, luchtkwaliteit en radar."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veja as leituras em tempo real da sua estação meteorológica SenseCAP, com previsões, alertas do tempo, qualidade do ar e radar."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veja as leituras em tempo real da sua estação meteorológica SenseCAP, com previsões, avisos meteorológicos, qualidade do ar e radar."
+          }
+        }
+      }
+    },
     "SenseCAP API Credentials" : {
       "localizations" : {
         "fr" : {
@@ -8445,6 +8721,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra o alerta completo do National Weather Service"
+          }
+        }
+      }
+    },
+    "Sign in to the SenseCAP Portal and open \"Security → Access API keys\". Choose \"Create Access Key\", then copy its \"API ID\" (the Application ID here) and its \"Access API key\" (the API Key)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous au portail SenseCAP et ouvrez « Security → Access API keys ». Choisissez « Create Access Key », puis copiez son « API ID » (l’identifiant d’application ici) et sa « Access API key » (la clé d’API)."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melde dich im SenseCAP-Portal an und öffne „Security → Access API keys“. Wähle „Create Access Key“ und kopiere dann die „API ID“ (hier die Anwendungs-ID) und den „Access API key“ (den API-Schlüssel)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia sesión en el portal de SenseCAP y abre «Security → Access API keys». Elige «Create Access Key» y copia su «API ID» (aquí, el ID de aplicación) y su «Access API key» (la clave de API)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi al portale SenseCAP e apri «Security → Access API keys». Scegli «Create Access Key», poi copia il suo «API ID» (qui l’ID applicazione) e la sua «Access API key» (la chiave API)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log in op het SenseCAP-portaal en open ‘Security → Access API keys’. Kies ‘Create Access Key’ en kopieer de ‘API ID’ (hier de applicatie-ID) en de ‘Access API key’ (de API-sleutel)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entre no portal SenseCAP e abra “Security → Access API keys”. Escolha “Create Access Key” e copie o “API ID” (aqui, o ID do aplicativo) e a “Access API key” (a chave da API)."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicie sessão no portal SenseCAP e abra «Security → Access API keys». Escolha «Create Access Key» e copie o «API ID» (aqui, o ID da aplicação) e a «Access API key» (a chave da API)."
           }
         }
       }
@@ -9604,6 +9926,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hora"
+          }
+        }
+      }
+    },
+    "To connect, you need three things from your SenseCAP account. Finding them takes a couple of minutes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour vous connecter, il vous faut trois informations de votre compte SenseCAP. Les trouver ne prend que quelques minutes."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Verbinden brauchst du drei Angaben aus deinem SenseCAP-Konto. Sie zu finden dauert nur ein paar Minuten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para conectarte, necesitas tres datos de tu cuenta de SenseCAP. Encontrarlos lleva un par de minutos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per collegarti ti servono tre informazioni dal tuo account SenseCAP. Trovarle richiede un paio di minuti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om verbinding te maken heb je drie gegevens uit je SenseCAP-account nodig. Die vind je in een paar minuten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para se conectar, você precisa de três informações da sua conta SenseCAP. Encontrá-las leva só alguns minutos."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para se ligar, precisa de três dados da sua conta SenseCAP. Encontrá-los demora apenas alguns minutos."
           }
         }
       }
@@ -10813,6 +11181,52 @@
         }
       }
     },
+    "Welcome to SenseCAP Weather" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bienvenue dans SenseCAP Weather"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Willkommen bei SenseCAP Weather"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te damos la bienvenida a SenseCAP Weather"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benvenuto in SenseCAP Weather"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welkom bij SenseCAP Weather"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boas-vindas ao SenseCAP Weather"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bem-vindo ao SenseCAP Weather"
+          }
+        }
+      }
+    },
     "Wettest day" : {
       "localizations" : {
         "fr" : {
@@ -11408,6 +11822,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A temperatura, o vento e a chuva mais recentes da sua estação SenseCAP."
+          }
+        }
+      }
+    },
+    "Your credentials are kept on your own devices, and only sent to SenseCAP to fetch your station's readings." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos identifiants restent sur vos propres appareils et ne sont envoyés qu’à SenseCAP, pour récupérer les relevés de votre station."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Zugangsdaten bleiben auf deinen eigenen Geräten und werden nur an SenseCAP gesendet, um die Messwerte deiner Station abzurufen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus credenciales se guardan en tus propios dispositivos y solo se envían a SenseCAP para obtener las lecturas de tu estación."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue credenziali restano sui tuoi dispositivi e vengono inviate solo a SenseCAP per recuperare le letture della tua stazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je inloggegevens blijven op je eigen apparaten en worden alleen naar SenseCAP gestuurd om de metingen van je station op te halen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas credenciais ficam nos seus próprios dispositivos e só são enviadas à SenseCAP para buscar as leituras da sua estação."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As suas credenciais ficam nos seus próprios dispositivos e só são enviadas à SenseCAP para obter as leituras da sua estação."
+          }
+        }
+      }
+    },
+    "Your station needs to be added to your SenseCAP account, using the SenseCAP Mate app. If its readings already show in the SenseCAP Portal, you're ready." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre station doit être ajoutée à votre compte SenseCAP, avec l’app SenseCAP Mate. Si ses relevés s’affichent déjà dans le portail SenseCAP, tout est prêt."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Station muss mit der App SenseCAP Mate zu deinem SenseCAP-Konto hinzugefügt sein. Wenn ihre Messwerte schon im SenseCAP-Portal erscheinen, kann es losgehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu estación debe estar añadida a tu cuenta de SenseCAP con la app SenseCAP Mate. Si sus lecturas ya aparecen en el portal de SenseCAP, todo está listo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua stazione deve essere aggiunta al tuo account SenseCAP con l’app SenseCAP Mate. Se le sue letture compaiono già nel portale SenseCAP, sei pronto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je station moet met de SenseCAP Mate-app aan je SenseCAP-account zijn toegevoegd. Staan de metingen al in het SenseCAP-portaal, dan ben je klaar."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua estação precisa estar adicionada à sua conta SenseCAP, pelo app SenseCAP Mate. Se as leituras dela já aparecem no portal SenseCAP, está tudo pronto."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua estação tem de estar adicionada à sua conta SenseCAP, através da app SenseCAP Mate. Se as leituras já aparecem no portal SenseCAP, está tudo pronto."
+          }
+        }
+      }
+    },
+    "Your station's 16-character ID, such as 2CF7F1C0XXXXXXXX. It's printed on the label on your station, and listed with your device in the SenseCAP Portal and the SenseCAP Mate app." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’identifiant de 16 caractères de votre station, par exemple 2CF7F1C0XXXXXXXX. Il est imprimé sur l’étiquette de la station et indiqué avec votre appareil dans le portail SenseCAP et l’app SenseCAP Mate."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die 16-stellige Kennung deiner Station, zum Beispiel 2CF7F1C0XXXXXXXX. Sie steht auf dem Etikett der Station und bei deinem Gerät im SenseCAP-Portal und in der App SenseCAP Mate."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El identificador de 16 caracteres de tu estación, por ejemplo 2CF7F1C0XXXXXXXX. Está impreso en la etiqueta de la estación y aparece junto a tu dispositivo en el portal de SenseCAP y en la app SenseCAP Mate."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’identificativo di 16 caratteri della tua stazione, ad esempio 2CF7F1C0XXXXXXXX. È stampato sull’etichetta della stazione e indicato con il tuo dispositivo nel portale SenseCAP e nell’app SenseCAP Mate."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De ID van 16 tekens van je station, bijvoorbeeld 2CF7F1C0XXXXXXXX. Die staat op het label van het station en bij je apparaat in het SenseCAP-portaal en de SenseCAP Mate-app."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O identificador de 16 caracteres da sua estação, por exemplo 2CF7F1C0XXXXXXXX. Ele está impresso na etiqueta da estação e aparece com o seu dispositivo no portal SenseCAP e no app SenseCAP Mate."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O identificador de 16 caracteres da sua estação, por exemplo 2CF7F1C0XXXXXXXX. Está impresso na etiqueta da estação e aparece junto do seu dispositivo no portal SenseCAP e na app SenseCAP Mate."
           }
         }
       }

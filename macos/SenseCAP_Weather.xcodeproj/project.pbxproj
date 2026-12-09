@@ -58,6 +58,7 @@
 		610C8CD7E13B94EAC1404799 /* ForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7197F6F679D50DA5C22643CA /* ForecastView.swift */; };
 		638A664BD4121EA0E1BAF2EB /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF8C650ED07E373F344A26C /* KeychainStore.swift */; };
 		6417B214DA466269FAACBBA5 /* NWSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14672A4AFB8A2CE7538D88AF /* NWSClient.swift */; };
+		661DE358EF60A54A268C13B6 /* SetupGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */; };
 		66C07C08C83CDBC7AB0DAA3F /* StationCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B44A1647FB1BABC96D7EA36 /* StationCards.swift */; };
 		683451FC0AD3CBFC385547C4 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AF11DCD8624574C9207363 /* AppTheme.swift */; };
 		686E7FCABAEAE6135D08873A /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF44095B9EFBCEAA612F3BA9 /* LocationProvider.swift */; };
@@ -239,6 +240,7 @@
 		EB03D2688B4C86B46032B9A9 /* DerivedValuesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DerivedValuesTests.swift; sourceTree = "<group>"; };
 		EC5491D98F7ED508F727662F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		ED7068E0D8AB8B0546E2F9C5 /* TileOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileOrderTests.swift; sourceTree = "<group>"; };
+		EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuideView.swift; sourceTree = "<group>"; };
 		F047F87806D183303197C71C /* RadarTilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarTilesTests.swift; sourceTree = "<group>"; };
 		F5A8749FBB255714942871C9 /* ForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastServiceTests.swift; sourceTree = "<group>"; };
 		F6B52B604B9D464792CBD814 /* UnitConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversionTests.swift; sourceTree = "<group>"; };
@@ -347,6 +349,7 @@
 				A9A2AF122BA7C575965FD9AB /* OnboardingView.swift */,
 				5A7BFA9295B63890C7A74D3B /* RadarCard.swift */,
 				3C28DC2146B17E3E35ACD720 /* SettingsView.swift */,
+				EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */,
 				6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */,
 				3B44A1647FB1BABC96D7EA36 /* StationCards.swift */,
 				CC8B1FD32DBFCABB9E650357 /* TileMetrics.swift */,
@@ -660,6 +663,7 @@
 				D41F336932A0EA8CCBBF4413 /* SenseCAPModels.swift in Sources */,
 				9ADA05E7C24AEEF9E9C7B92F /* SenseCAP_WeatherApp.swift in Sources */,
 				CF6B8E42B8EDAFB1C45EC7AC /* SettingsView.swift in Sources */,
+				661DE358EF60A54A268C13B6 /* SetupGuideView.swift in Sources */,
 				215F9F830AD3CA038629D03C /* Severity.swift in Sources */,
 				08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */,
 				66C07C08C83CDBC7AB0DAA3F /* StationCards.swift in Sources */,

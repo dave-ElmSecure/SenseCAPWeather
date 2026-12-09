@@ -100,6 +100,7 @@
 		64103DD54B5B49D68098084A /* StationStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737DC0555DC56914831ECD85 /* StationStatus.swift */; };
 		6417B214DA466269FAACBBA5 /* NWSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14672A4AFB8A2CE7538D88AF /* NWSClient.swift */; };
 		646EA6CAA76B70D01F9D91E2 /* SenseCAPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62553F7F4140EF1A3253ADA9 /* SenseCAPClient.swift */; };
+		661DE358EF60A54A268C13B6 /* SetupGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */; };
 		66C07C08C83CDBC7AB0DAA3F /* StationCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B44A1647FB1BABC96D7EA36 /* StationCards.swift */; };
 		6779455770E21E0C581E271B /* WidgetConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43DA6B5AB231C009BFB05A44 /* WidgetConfig.swift */; };
 		683451FC0AD3CBFC385547C4 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52AF11DCD8624574C9207363 /* AppTheme.swift */; };
@@ -431,6 +432,7 @@
 		EBCD10EE87AEBC044893B2A7 /* NWSAlertsClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSAlertsClientTests.swift; sourceTree = "<group>"; };
 		EC5491D98F7ED508F727662F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		ED7068E0D8AB8B0546E2F9C5 /* TileOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileOrderTests.swift; sourceTree = "<group>"; };
+		EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuideView.swift; sourceTree = "<group>"; };
 		F03FBA3489D751D8B4E5347F /* WatchConnectivityManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManagerTests.swift; sourceTree = "<group>"; };
 		F047F87806D183303197C71C /* RadarTilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarTilesTests.swift; sourceTree = "<group>"; };
 		F08D1D41562DC82CA14A8324 /* DerivedRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DerivedRowView.swift; sourceTree = "<group>"; };
@@ -657,6 +659,7 @@
 				A9A2AF122BA7C575965FD9AB /* OnboardingView.swift */,
 				5A7BFA9295B63890C7A74D3B /* RadarCard.swift */,
 				3C28DC2146B17E3E35ACD720 /* SettingsView.swift */,
+				EED9C23EED1DEA76ACE56006 /* SetupGuideView.swift */,
 				6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */,
 				3B44A1647FB1BABC96D7EA36 /* StationCards.swift */,
 				CC8B1FD32DBFCABB9E650357 /* TileMetrics.swift */,
@@ -1211,6 +1214,7 @@
 				D41F336932A0EA8CCBBF4413 /* SenseCAPModels.swift in Sources */,
 				9ADA05E7C24AEEF9E9C7B92F /* SenseCAP_WeatherApp.swift in Sources */,
 				CF6B8E42B8EDAFB1C45EC7AC /* SettingsView.swift in Sources */,
+				661DE358EF60A54A268C13B6 /* SetupGuideView.swift in Sources */,
 				215F9F830AD3CA038629D03C /* Severity.swift in Sources */,
 				08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */,
 				66C07C08C83CDBC7AB0DAA3F /* StationCards.swift in Sources */,

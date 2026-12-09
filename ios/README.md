@@ -33,11 +33,15 @@ provisioning").
    changing project structure/settings.
 2. Open `SenseCAP_Weather.xcodeproj` and run on a simulator or device running
    iOS 26.0+.
-3. On first launch, the app prompts for your device's EUI, SenseCAP
+3. On first launch, the app shows a welcome guide (`Views/SetupGuideView.swift`)
+   explaining where to find each credential, then prompts for your device's EUI, SenseCAP
    Application ID, and API Key (same credentials as
    `apache/config/config.ini`'s `[sensecap]` section — from the SenseCAP
    Portal: *Security → Access API keys*). It verifies them with a live
-   request before saving, then never asks again.
+   request before saving, then never asks again. The guide is shown once
+   (`hasSeenSetupGuide` in UserDefaults); the credentials form's "How do I
+   find these?" link reopens it as a sheet. User-facing setup and feature
+   notes are in the repo's [USING.md](../USING.md).
 
 ## Signing and deployment
 

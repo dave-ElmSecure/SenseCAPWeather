@@ -22,6 +22,11 @@ struct OnboardingView: View {
     @State private var isVerifying = false
     /// Message to show if the last verify attempt failed, or nil.
     @State private var errorMessage: String?
+    /// Whether the first-run SetupGuideView has been shown and dismissed;
+    /// until it has, this view shows the guide instead of the form.
+    @AppStorage(SetupGuideView.seenKey) private var hasSeenSetupGuide = false
+    /// Whether the guide is open as a sheet from the form's "How do I find these?" link.
+    @State private var showingGuide = false
 
     /// Whether all three fields have non-blank content, enabling the submit button.
     private var canSubmit: Bool {
@@ -31,6 +36,16 @@ struct OnboardingView: View {
     }
 
     var body: some View {
+        if hasSeenSetupGuide {
+            form
+        } else {
+            SetupGuideView(buttonTitle: "Continue") { hasSeenSetupGuide = true }
+        }
+    }
+
+    /// The credentials form: Device EUI, Application ID and API Key, verified
+    /// with a live SenseCAP request before they're saved.
+    private var form: some View {
         NavigationStack {
             Form {
                 Section {
@@ -39,6 +54,8 @@ struct OnboardingView: View {
                     Text("Found in the SenseCAP Portal under your device, and under Security → Access API keys.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    Button("How do I find these?") { showingGuide = true }
+                        .font(.footnote)
                 }
                 .listRowBackground(Color.clear)
 
@@ -81,6 +98,9 @@ struct OnboardingView: View {
             }
             .formStyle(.grouped)
             .navigationTitle("SenseCAP Weather")
+            .sheet(isPresented: $showingGuide) {
+                SetupGuideView(buttonTitle: "Done") { showingGuide = false }
+            }
         }
         .frame(minWidth: 420, minHeight: 480)
     }

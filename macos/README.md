@@ -89,7 +89,9 @@ only covers what's different about running as a Mac app.
    changing project structure/settings.
 2. Open `SenseCAP_Weather.xcodeproj` and run (⌘R) — no simulator/device
    destination to pick, it just runs on your Mac.
-3. On first launch, the app prompts for your device's EUI, SenseCAP
+3. On first launch, the app shows the same welcome guide as iOS
+   (`Views/SetupGuideView.swift`, reopened from the form's "How do I find
+   these?" link), then prompts for your device's EUI, SenseCAP
    Application ID, and API Key (same credentials as
    `apache/config/config.ini`'s `[sensecap]` section, and the iOS app's
    onboarding — from the SenseCAP Portal: *Security → Access API keys*). It
