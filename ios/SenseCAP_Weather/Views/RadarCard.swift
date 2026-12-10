@@ -25,6 +25,9 @@ struct RadarCard: View {
     @State private var shownFrame: RainViewerClient.Frame?
     /// Set when the frame list couldn't be loaded and there's nothing to show.
     @State private var failed = false
+    /// Whether the map is waiting for radar data, reported by the map; shows
+    /// `RadarWaitingBanner` over it.
+    @State private var waiting = false
 
     /// How often the frame list is reloaded. RainViewer adds a frame every
     /// 10 minutes and drops frames older than about 2 hours, so a card left
@@ -46,10 +49,15 @@ struct RadarCard: View {
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
-                RadarMapView(position: position, maps: maps, playing: playing) { frame in
+                RadarMapView(position: position, maps: maps, playing: playing,
+                             onWaitingChanged: { waiting = $0 }) { frame in
                     shownFrame = frame
                 }
                 .frame(height: 300)
+                .overlay(alignment: .top) {
+                    if waiting { RadarWaitingBanner() }
+                }
+                .animation(.easeInOut(duration: 0.2), value: waiting)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Link("Weather data by RainViewer", destination: URL(string: "https://www.rainviewer.com/")!)
                     .font(.caption2)
@@ -82,6 +90,26 @@ struct RadarCard: View {
     }
 }
 
+/// The banner across the top of the radar map while it's waiting for radar
+/// data from RainViewer: the frame list hasn't loaded yet, or the frame on
+/// screen is missing tiles (still loading, failed and waiting to retry, or
+/// held back by RainViewer's rate limit).
+private struct RadarWaitingBanner: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text("Waiting for radar data from RainViewer…")
+        }
+        .font(.caption)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+        .padding(8)
+        .accessibilityElement(children: .combine)
+        .transition(.opacity)
+    }
+}
+
 /// One radar tile's address: frame template plus Web Mercator z/x/y.
 struct RadarTileKey: Hashable, Sendable {
     /// The frame's tile URL template.
@@ -105,10 +133,34 @@ struct RadarTileKey: Hashable, Sendable {
 /// radar renderer (which draws from it) and the map coordinator (which
 /// prefetches every frame and asks which are complete). Thread-safe: the
 /// renderer draws on MapKit's background queues.
+///
+/// Failed fetches back off rather than retry at once. The renderer asks
+/// for every missing tile each time it redraws, and redraws whenever a fetch
+/// ends, so an immediate retry made a loop: fail, redraw, fetch, fail...
+/// RainViewer allows 500 tile requests a minute per IP address (the
+/// iPhone, Mac and anything else at home share one). Once it answered 429,
+/// that loop kept the limit exceeded, and the radar blank, for as long as the
+/// map was on screen. So a failed tile waits `retryDelay` before it's
+/// fetched again, and a 429 pauses every fetch for its Retry-After.
 final class RadarTileStore: @unchecked Sendable {
     /// Most tiles kept; past this the oldest-fetched are dropped. 13 frames
     /// of a zoomed-in 3×3 neighbourhood fit several times over.
     static let capacity = 600
+
+    /// Seconds a tile whose fetch failed (any reason but a 429) waits before
+    /// it's fetched again. Meanwhile it counts as done, so the frame it's
+    /// in still plays with a gap rather than holding the animation back.
+    static let retryDelay: TimeInterval = 30
+
+    /// Seconds every fetch pauses after a 429 that has no usable
+    /// Retry-After header. RainViewer's limit is per 60-second window, and
+    /// its 429s say `retry-after: 60`.
+    static let rateLimitPause: TimeInterval = 60
+
+    /// Where tiles are fetched from (a stub session in tests).
+    private let session: URLSession
+    /// The current time (a hand-moved clock in tests).
+    private let now: @Sendable () -> Date
 
     /// Guards everything below.
     private let lock = NSLock()
@@ -118,9 +170,20 @@ final class RadarTileStore: @unchecked Sendable {
     private var order: [RadarTileKey] = []
     /// Tiles being fetched.
     private var inFlight: Set<RadarTileKey> = []
-    /// Tiles whose fetch failed (counted as done, so one missing tile can't
-    /// hold a frame back forever; retried on the next prefetch).
-    private var failed: Set<RadarTileKey> = []
+    /// Tiles whose fetch failed, each with when it may be fetched again.
+    /// They count as done, so one missing tile can't hold a frame back
+    /// forever, and are fetched again on the first request after that time.
+    private var failed: [RadarTileKey: Date] = [:]
+    /// Until when every fetch is paused after a 429, or nil.
+    private var pausedUntil: Date?
+
+    /// - Parameters:
+    ///   - session: The session tiles are fetched with.
+    ///   - now: Returns the current time.
+    init(session: URLSession = .shared, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.session = session
+        self.now = now
+    }
 
     /// The decoded tile, if cached.
     func image(_ key: RadarTileKey) -> CGImage? {
@@ -129,45 +192,86 @@ final class RadarTileStore: @unchecked Sendable {
         return images[key]
     }
 
+    /// Whether every key's tile is loaded (none missing, in flight or failed).
+    ///
+    /// - Parameter keys: The tiles to check.
+    /// - Returns: True if all are in memory (also true for no keys).
+    func hasAll(_ keys: [RadarTileKey]) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return keys.allSatisfy { images[$0] != nil }
+    }
+
     /// Whether every key has been fetched (or has failed), and at least one
     /// succeeded.
     func isComplete(_ keys: [RadarTileKey]) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return keys.contains { images[$0] != nil }
-            && keys.allSatisfy { images[$0] != nil || failed.contains($0) }
+            && keys.allSatisfy { images[$0] != nil || failed[$0] != nil }
     }
 
-    /// Starts fetching a tile unless it's cached or already in flight.
+    /// Starts fetching a tile, unless it's cached, already in flight,
+    /// waiting out `retryDelay` after a failure, or fetches are paused after
+    /// a 429. A skipped call does nothing, and never calls `done`.
     ///
     /// - Parameter done: Called on the main queue when this fetch ends.
     func fetch(_ key: RadarTileKey, done: @escaping @MainActor @Sendable () -> Void) {
+        let time = now()
         lock.lock()
-        let skip = images[key] != nil || inFlight.contains(key)
+        let waiting = (failed[key].map { time < $0 } ?? false) || (pausedUntil.map { time < $0 } ?? false)
+        let skip = images[key] != nil || inFlight.contains(key) || waiting
         if !skip {
             inFlight.insert(key)
-            failed.remove(key)
+            failed[key] = nil
         }
         lock.unlock()
         guard !skip, let url = key.url else { return }
-        URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+        session.dataTask(with: url) { [weak self] data, response, _ in
+            let http = response as? HTTPURLResponse
             var image: CGImage?
-            if let data, (response as? HTTPURLResponse)?.statusCode == 200,
+            if let data, http?.statusCode == 200,
                let source = CGImageSourceCreateWithData(data as CFData, nil) {
                 image = CGImageSourceCreateImageAtIndex(source, 0, nil)
             }
-            self?.finish(key, image: image)
+            let rateLimited = http?.statusCode == 429
+            let pause = rateLimited ? Self.retryAfter(http?.value(forHTTPHeaderField: "Retry-After")) : nil
+            self?.finish(key, image: image, pause: pause)
             DispatchQueue.main.async { MainActor.assumeIsolated { done() } }
         }.resume()
     }
 
+    /// Seconds to pause after a 429, from its Retry-After header: a whole
+    /// number of seconds, 1…3600, else `rateLimitPause`. (The HTTP-date
+    /// form isn't used by RainViewer and falls back to the default too.)
+    ///
+    /// - Parameter header: The Retry-After header's value, or nil.
+    /// - Returns: The pause in seconds, 1…3600.
+    static func retryAfter(_ header: String?) -> TimeInterval {
+        guard let seconds = header.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }),
+              (1...3600).contains(seconds) else { return rateLimitPause }
+        return TimeInterval(seconds)
+    }
+
     /// Records a finished fetch, evicting the oldest tiles past `capacity`.
-    private func finish(_ key: RadarTileKey, image: CGImage?) {
+    ///
+    /// - Parameters:
+    ///   - key: The tile fetched.
+    ///   - image: The decoded tile, or nil if the fetch failed.
+    ///   - pause: For a 429, how many seconds to pause every fetch; nil otherwise.
+    private func finish(_ key: RadarTileKey, image: CGImage?, pause: TimeInterval?) {
+        let time = now()
         lock.lock()
         defer { lock.unlock() }
         inFlight.remove(key)
         guard let image else {
-            failed.insert(key)
+            if let pause {
+                let until = time.addingTimeInterval(pause)
+                pausedUntil = max(pausedUntil ?? until, until)
+                failed[key] = until
+            } else {
+                failed[key] = time.addingTimeInterval(Self.retryDelay)
+            }
             return
         }
         images[key] = image
@@ -320,6 +424,9 @@ struct RadarMapView: UIViewRepresentable {
     let maps: RainViewerClient.Maps?
     /// Whether to cycle through the frames.
     let playing: Bool
+    /// Told when the map starts or stops waiting for radar data (see
+    /// `Coordinator.isWaiting`), for the card's banner.
+    let onWaitingChanged: (Bool) -> Void
     /// Told which frame is on screen, for the card's time label.
     let onFrameShown: (RainViewerClient.Frame) -> Void
 
@@ -351,6 +458,7 @@ struct RadarMapView: UIViewRepresentable {
 
     func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.onFrameShown = onFrameShown
+        context.coordinator.onWaitingChanged = onWaitingChanged
         context.coordinator.update(maps: maps, playing: playing)
     }
 
@@ -364,8 +472,20 @@ struct RadarMapView: UIViewRepresentable {
         /// Step between frames, like the web page.
         static let frameInterval: TimeInterval = 0.7
 
+        /// Seconds the map has to keep waiting for radar data before the
+        /// banner appears, so normal loading (well under a second) after a
+        /// pan or zoom doesn't flash it.
+        static let bannerDelay: TimeInterval = 1
+
+        /// Seconds between checks while waiting: each updates the banner and
+        /// asks again for tiles whose retry time has passed. Nothing else
+        /// would ask while the animation is paused and the map is still.
+        static let checkInterval: TimeInterval = 1
+
         /// Reports the frame on screen.
         var onFrameShown: ((RainViewerClient.Frame) -> Void)?
+        /// Reports when waiting for radar data starts and stops.
+        var onWaitingChanged: ((Bool) -> Void)?
 
         /// The map (weak: the view owns the coordinator).
         private weak var map: MKMapView?
@@ -387,11 +507,22 @@ struct RadarMapView: UIViewRepresentable {
         private var timer: Timer?
         /// Whether the frames are cycling.
         private var playing = true
+        /// The waiting state last reported through `onWaitingChanged`.
+        private var reportedWaiting = false
+        /// Reports waiting once `bannerDelay` has passed, if still waiting.
+        private var pendingWaiting: Task<Void, Never>?
+        /// Runs `check()` every `checkInterval`.
+        private var checkTimer: Timer?
 
-        /// Adds the overlay to a new map.
+        /// Adds the overlay to a new map, and starts the waiting checks.
         func attach(to map: MKMapView) {
             self.map = map
             map.addOverlay(overlay, level: .aboveRoads)
+            let t = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.check() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            checkTimer = t
         }
 
         /// Applies a new frame list and play state.
@@ -417,10 +548,62 @@ struct RadarMapView: UIViewRepresentable {
             if !playing || current == nil { showNewestReady() }
         }
 
-        /// Stops the animation (the map is going away).
+        /// Stops the animation and the checks (the map is going away).
         func stop() {
             timer?.invalidate()
             timer = nil
+            checkTimer?.invalidate()
+            checkTimer = nil
+            pendingWaiting?.cancel()
+            pendingWaiting = nil
+        }
+
+        /// Whether the map is waiting for radar data: no frame is on screen
+        /// yet (the frame list or its first tiles are still coming), or the
+        /// frame on screen is missing some of its tiles (loading, failed and
+        /// waiting to retry, or held back by RainViewer's rate limit).
+        private var isWaiting: Bool {
+            guard let current else { return true }
+            return !store.hasAll(neededTiles(current))
+        }
+
+        /// Brings the banner up to date: hides it at once when nothing's
+        /// missing, and shows it if waiting lasts `bannerDelay`.
+        private func updateWaiting() {
+            guard isWaiting else {
+                pendingWaiting?.cancel()
+                pendingWaiting = nil
+                report(waiting: false)
+                return
+            }
+            guard !reportedWaiting, pendingWaiting == nil else { return }
+            pendingWaiting = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Self.bannerDelay))
+                guard let self, !Task.isCancelled else { return }
+                self.pendingWaiting = nil
+                if self.isWaiting { self.report(waiting: true) }
+            }
+        }
+
+        /// Tells the card about a change in waiting. Deferred to the next
+        /// main-queue turn, because this can run during a SwiftUI view
+        /// update (via `update(maps:playing:)`), where changing the card's
+        /// state isn't allowed.
+        private func report(waiting: Bool) {
+            guard waiting != reportedWaiting else { return }
+            reportedWaiting = waiting
+            DispatchQueue.main.async { [weak self] in self?.onWaitingChanged?(waiting) }
+        }
+
+        /// Every `checkInterval`: updates the banner and, while waiting,
+        /// asks again for missing tiles (the store skips any still in
+        /// flight or waiting out a retry delay or rate-limit pause).
+        private func check() {
+            if isWaiting {
+                prefetch()
+                renderer?.setNeedsDisplay()
+            }
+            updateWaiting()
         }
 
         /// A frame's template.
@@ -456,6 +639,7 @@ struct RadarMapView: UIViewRepresentable {
         /// the newest frame.
         private func tileArrived() {
             if current == nil || !playing { showNewestReady() }
+            updateWaiting()
         }
 
         /// Shows the newest frame whose tiles are complete.
@@ -482,17 +666,27 @@ struct RadarMapView: UIViewRepresentable {
             current = index
             renderer?.show(template: template(index))
             onFrameShown?(frames[index])
+            updateWaiting()
         }
 
-        /// MapKit is drawing at a new zoom: refetch for it.
+        /// MapKit is drawing at a new zoom. The first time (the map's first
+        /// draw), prefetches every frame for it. Later changes don't, since a
+        /// pinch passes through several zooms, and fetching all 13 frames at
+        /// each one is a burst of hundreds of tiles against RainViewer's 500
+        /// a minute. The renderer fetches the frame on screen as it draws,
+        /// and `regionDidChangeAnimated` prefetches the rest once the
+        /// gesture ends.
         private func zoomChanged(_ z: Int) {
+            let first = zoom == nil
             zoom = z
-            prefetch()
+            if first { prefetch() }
             if current == nil { showNewestReady() }
+            updateWaiting()
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
             prefetch()
+            updateWaiting()
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {

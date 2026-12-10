@@ -142,6 +142,7 @@
 		92F1DE66613A24494C85C08D /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C4CEB6045C1811427D240E0 /* AppTheme.swift */; };
 		933EFA1B659BDE49841FE7C8 /* Trend.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3BFF57199BEAB3EBC082655 /* Trend.swift */; };
 		94B64CB59FD197548C1CE1DB /* NWSAlertViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70028FA6BAD57078840F50A /* NWSAlertViews.swift */; };
+		9686482986DAB07B11120C43 /* RadarTileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 963ACE09CBB5050CF57EDEB5 /* RadarTileStoreTests.swift */; };
 		9ADA05E7C24AEEF9E9C7B92F /* SenseCAP_WeatherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7BE01AC315180E7A3A07A88 /* SenseCAP_WeatherApp.swift */; };
 		9BE3599DCFF9DA6830B7A200 /* StationStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88E6A0CD8815B95CD77A799 /* StationStatus.swift */; };
 		9C601176A81C7DE86E2CC728 /* AstronomyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B49E6716D2D55C985985220B /* AstronomyTests.swift */; };
@@ -393,6 +394,7 @@
 		894566C3909F22C742826FBD /* TileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileView.swift; sourceTree = "<group>"; };
 		93025FBFA54B2D82CF673232 /* NWSAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSAlert.swift; sourceTree = "<group>"; };
 		93160B36C7130141D98083DF /* MeasurementInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementInfoTests.swift; sourceTree = "<group>"; };
+		963ACE09CBB5050CF57EDEB5 /* RadarTileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarTileStoreTests.swift; sourceTree = "<group>"; };
 		96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMeteoForecastClient.swift; sourceTree = "<group>"; };
 		977188432EF5E6FD758B9AB9 /* SenseCAPModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SenseCAPModels.swift; sourceTree = "<group>"; };
 		97CD3A6169011E6486152489 /* FeelsLike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeelsLike.swift; sourceTree = "<group>"; };
@@ -793,6 +795,7 @@
 			isa = PBXGroup;
 			children = (
 				F047F87806D183303197C71C /* RadarTilesTests.swift */,
+				963ACE09CBB5050CF57EDEB5 /* RadarTileStoreTests.swift */,
 				4396E68864E798F186E1CC51 /* WindRoseCardDisplayTests.swift */,
 			);
 			path = Views;
@@ -1267,6 +1270,7 @@
 				74EDAD8C8D037DBA44C021E8 /* NWSAlertsClientTests.swift in Sources */,
 				F0444B313D23179D59EADDAF /* NWSClientTests.swift in Sources */,
 				263950824990269397074097 /* OpenMeteoForecastClientTests.swift in Sources */,
+				9686482986DAB07B11120C43 /* RadarTileStoreTests.swift in Sources */,
 				CDB5C8150029999AA1F4E490 /* RadarTilesTests.swift in Sources */,
 				0099268D635C15375B58C3A5 /* RainAccumulationTests.swift in Sources */,
 				097BEE2637C3060EEB7C1931 /* ReadingTests.swift in Sources */,

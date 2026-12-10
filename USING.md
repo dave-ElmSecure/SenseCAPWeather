@@ -156,7 +156,10 @@ Below the tiles are cards that make more of your station's data:
 - **Wind Rose:** which directions the wind has come from, and how strongly,
   over 24 hours, 7 days or 30 days.
 - **Radar:** an animated rain radar map centred on your station, from
-  RainViewer.
+  RainViewer. RainViewer limits how often its maps can be fetched, shared
+  by every device on your network, so zooming around a lot can briefly use
+  that up. While the map is waiting for radar data, a "Waiting for radar
+  data from RainViewer…" banner shows over it.
 
 ## Widgets and complications
 
