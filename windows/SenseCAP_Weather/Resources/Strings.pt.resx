@@ -9,7 +9,6 @@
   <data name="1 Month" xml:space="preserve"><value>1 mês</value></data>
   <data name="1 Week" xml:space="preserve"><value>1 semana</value></data>
   <data name="24 Hours" xml:space="preserve"><value>24 horas</value></data>
-  <data name="24 hours" xml:space="preserve"><value>24 horas</value></data>
   <data name="30 days" xml:space="preserve"><value>30 dias</value></data>
   <data name="7 days" xml:space="preserve"><value>7 dias</value></data>
   <data name="7-Day Forecast" xml:space="preserve"><value>Previsão de 7 dias</value></data>
@@ -159,7 +158,6 @@
   <data name="Soil Temperature" xml:space="preserve"><value>Temperatura do solo</value></data>
   <data name="Strongest gust ({0})" xml:space="preserve"><value>Rajada mais forte ({0})</value></data>
   <data name="System" xml:space="preserve"><value>Sistema</value></data>
-  <data name="TEMPERATURE" xml:space="preserve"><value>TEMPERATURA</value></data>
   <data name="TILE ORDER" xml:space="preserve"><value>ORDEM DOS MOSAICOS</value></data>
   <data name="Temperature" xml:space="preserve"><value>Temperatura</value></data>
   <data name="The dashboard's tiles will appear here once its readings have loaded." xml:space="preserve"><value>Os mosaicos do painel aparecerão aqui quando as leituras tiverem sido carregadas.</value></data>
@@ -181,7 +179,6 @@
   <data name="Very High" xml:space="preserve"><value>Muito alto</value></data>
   <data name="Very Unhealthy" xml:space="preserve"><value>Muito insalubre</value></data>
   <data name="W" xml:space="preserve"><value>O</value></data>
-  <data name="WIND SPEED" xml:space="preserve"><value>VELOCIDADE DO VENTO</value></data>
   <data name="WNW" xml:space="preserve"><value>ONO</value></data>
   <data name="WSW" xml:space="preserve"><value>OSO</value></data>
   <data name="Waning Crescent" xml:space="preserve"><value>Lua minguante</value></data>
