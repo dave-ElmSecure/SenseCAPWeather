@@ -6,7 +6,7 @@ import SwiftUI
 /// iOS-only inline title style.
 struct AboutView: View {
     /// The project's GitHub repository, opened by "View the Source on GitHub".
-    static let repositoryURL = URL(string: "https://github.com/dave-ElmSecure/SenseCAPWeather")!
+    static let repositoryURL = URL(string: "https://github.com/dewmercer/SenseCAPWeather")!
 
     /// The marketing version (CFBundleShortVersionString, e.g. "1.0.0"),
     /// or "?" if the Info.plist has none.
