@@ -284,6 +284,14 @@ xcodebuild -exportArchive -archivePath build/SenseCAP_Weather-macOS.xcarchive \
 then upload the `.pkg` with Transporter. Raise `CURRENT_PROJECT_VERSION`
 in `project.yml` for every upload. Mac screenshots are needed too: `scripts/app_store_screenshots/take_screenshots.sh mac`.
 
+## GitHub releases
+
+Outside the App Store, the app is released on GitHub as a notarized,
+Developer ID–signed `.dmg`, built by `scripts/release/build_release.sh`
+(see [its README](../scripts/release/README.md)). It's the same app,
+exported with `ExportOptions-DeveloperID.plist` instead of the App Store
+options. Notarization is why both targets set `ENABLE_HARDENED_RUNTIME`.
+
 ## Unit tests
 
 `AstronomyTests`, `DerivedValuesTests`, `WindRoseTests` and

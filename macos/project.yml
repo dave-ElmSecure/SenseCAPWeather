@@ -76,6 +76,11 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 439DFSB44F
+        # The hardened runtime: Apple only notarizes apps built with it, and
+        # the GitHub release's Developer ID build has to be notarized for
+        # macOS to open it (see scripts/release/). The sandbox already
+        # covers everything the app does, so it needs no runtime exceptions.
+        ENABLE_HARDENED_RUNTIME: true
         # Not generated: Xcode would override CFBundleName (the menu-bar name) with PRODUCT_NAME.
         GENERATE_INFOPLIST_FILE: false
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -130,6 +135,8 @@ targets:
         SKIP_INSTALL: true
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 439DFSB44F
+        # Hardened runtime, for notarization (see the app target).
+        ENABLE_HARDENED_RUNTIME: true
 
   SenseCAP_WeatherTests:
     type: bundle.unit-test

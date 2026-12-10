@@ -34,29 +34,63 @@ namespace SenseCAP_Weather.Support;
 public static class Loc
 {
     /// <summary>
-    /// The compiled string tables. Lookups are case-sensitive ("24 Hours"
-    /// and "24 hours" are different keys); XAML's all-caps section headers
-    /// ("TEMPERATURE") have all-caps keys of their own.
+    /// The compiled string tables, looked up case-sensitively first.
     /// </summary>
     private static readonly ResourceManager Strings =
         new("SenseCAP_Weather.Resources.Strings", typeof(Loc).Assembly);
+
+    /// <summary>
+    /// The same tables, looked up ignoring case: <see cref="T"/>'s fallback
+    /// for keys stored in another case. A .resx can't hold two keys that
+    /// differ only in case: the compiler keeps the first and drops the
+    /// other with warning MSB3568. So each such pair is stored once:
+    /// "24 Hours" serves "24 hours" too, and the mixed-case "Temperature" and
+    /// "Wind Speed" serve XAML's all-caps section headers ("TEMPERATURE",
+    /// "WIND SPEED"), whose translations <see cref="T"/> capitalizes.
+    /// </summary>
+    private static readonly ResourceManager StringsIgnoringCase =
+        new("SenseCAP_Weather.Resources.Strings", typeof(Loc).Assembly) { IgnoreCase = true };
 
     /// <summary>
     /// Translates <paramref name="english"/> into the current UI language.
     /// </summary>
     /// <param name="english">The English text, exactly as it appears as a key in Strings.resx.</param>
     /// <returns>The translation, or <paramref name="english"/> itself when there is none (English UI, or a key that isn't in the tables).</returns>
+    /// <remarks>
+    /// A key with no exact match is looked up again ignoring case (see
+    /// <see cref="StringsIgnoringCase"/>). If that only finds the English
+    /// original in another case (an English UI, or a language with no
+    /// translations), <paramref name="english"/> is returned as written.
+    /// For an all-caps <paramref name="english"/> (a section header), the
+    /// translation is capitalized in the UI language, e.g. "TEMPERATURE"
+    /// becomes "TEMPÉRATURE" in French, from the key "Temperature".
+    /// </remarks>
     public static string T(string english)
     {
+        var culture = CultureInfo.CurrentUICulture;
         try
         {
-            return Strings.GetString(english, CultureInfo.CurrentUICulture) ?? english;
+            if (Strings.GetString(english, culture) is { } exact)
+                return exact;
+            var other = StringsIgnoringCase.GetString(english, culture);
+            if (other is null || string.Equals(other, english, StringComparison.OrdinalIgnoreCase))
+                return english;
+            return IsAllCaps(english) ? other.ToUpper(culture) : other;
         }
         catch (MissingManifestResourceException)
         {
             return english;
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> has letters and all of them are
+    /// capitals, like the settings section header "WIND SPEED".
+    /// </summary>
+    /// <param name="text">The text to check.</param>
+    /// <returns>True for all-caps text; false if any letter is lower case, or there are no letters.</returns>
+    private static bool IsAllCaps(string text) =>
+        text.Any(char.IsLetter) && !text.Any(char.IsLower);
 
     /// <summary>
     /// Translates a composite format string and fills in its placeholders,

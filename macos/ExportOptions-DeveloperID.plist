@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Export options for the Mac app downloaded from GitHub Releases rather than
+  the App Store. Used by scripts/release/build_release.sh.
+
+  method "developer-id" re-signs the app and its widget extension with the
+  "Developer ID Application" certificate, which Gatekeeper accepts for apps
+  from outside the App Store once Apple has notarized them (the release
+  script notarizes the .dmg it puts the app in). Automatic signing creates
+  any Developer ID provisioning profiles it needs, with
+  -allowProvisioningUpdates.
+-->
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>developer-id</string>
+	<key>destination</key>
+	<string>export</string>
+	<key>teamID</key>
+	<string>439DFSB44F</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+</dict>
+</plist>

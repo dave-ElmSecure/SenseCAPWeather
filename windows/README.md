@@ -268,9 +268,16 @@ fallback and no in-app picker.
   gets European Portuguese rather than English.
 - Keys are the English text, with .NET `{0}` placeholders.
   `Support/Loc.cs`'s `Loc.T("Sunrise")` translates a string and
-  `Loc.F("As of {0}", time)` a format string. Lookups are
-  case-sensitive, so XAML's all-caps headers ("TEMPERATURE") have keys of
-  their own.
+  `Loc.F("As of {0}", time)` a format string.
+- **Keys that differ only in case.** A `.resx` can't hold two keys that
+  differ only in case: the compiler keeps the first and drops the other,
+  with warning MSB3568. So store each such text once.
+  - When a lookup finds no exact match, `Loc.T` looks the key up again
+    ignoring case. "24 Hours" therefore also serves "24 hours".
+  - For all-caps text, `Loc.T` capitalizes the translation. XAML's
+    all-caps headers ("TEMPERATURE") use the mixed-case key
+    ("Temperature"); in French, for example, the header becomes
+    "TEMPÉRATURE".
 - XAML stays in English: each window and control calls
   `Loc.TranslateTree(this)` right after `InitializeComponent()`, which
   translates its titles, text, content, headers and tooltips, keeping any
@@ -282,6 +289,15 @@ fallback and no in-app picker.
   culture to en-US, since the tests assert English text.
 - Not translated: National Weather Service forecast and alert text. Dates
   and times follow the culture; other numbers keep a decimal point.
+
+## GitHub releases
+
+`scripts/release/build_release.sh windows` publishes the app (from this Mac
+or any machine with the .NET 8 SDK) as a self-contained single-file
+`SenseCAP Weather.exe`, so it runs without a .NET install, for `win-x64`
+and `win-arm64`, and zips each one for a GitHub release. See
+[its README](../scripts/release/README.md). The `.exe` isn't code-signed,
+so SmartScreen warns on first run.
 
 ## Unit tests
 

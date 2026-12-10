@@ -9,7 +9,6 @@
   <data name="1 Month" xml:space="preserve"><value>1 maand</value></data>
   <data name="1 Week" xml:space="preserve"><value>1 week</value></data>
   <data name="24 Hours" xml:space="preserve"><value>24 uur</value></data>
-  <data name="24 hours" xml:space="preserve"><value>24 uur</value></data>
   <data name="30 days" xml:space="preserve"><value>30 dagen</value></data>
   <data name="7 days" xml:space="preserve"><value>7 dagen</value></data>
   <data name="7-Day Forecast" xml:space="preserve"><value>7-daagse verwachting</value></data>
@@ -159,7 +158,6 @@
   <data name="Soil Temperature" xml:space="preserve"><value>Bodemtemperatuur</value></data>
   <data name="Strongest gust ({0})" xml:space="preserve"><value>Sterkste windstoot ({0})</value></data>
   <data name="System" xml:space="preserve"><value>Systeem</value></data>
-  <data name="TEMPERATURE" xml:space="preserve"><value>TEMPERATUUR</value></data>
   <data name="TILE ORDER" xml:space="preserve"><value>TEGELVOLGORDE</value></data>
   <data name="Temperature" xml:space="preserve"><value>Temperatuur</value></data>
   <data name="The dashboard's tiles will appear here once its readings have loaded." xml:space="preserve"><value>De tegels van het dashboard verschijnen hier zodra de metingen zijn geladen.</value></data>
@@ -181,7 +179,6 @@
   <data name="Very High" xml:space="preserve"><value>Zeer hoog</value></data>
   <data name="Very Unhealthy" xml:space="preserve"><value>Zeer ongezond</value></data>
   <data name="W" xml:space="preserve"><value>W</value></data>
-  <data name="WIND SPEED" xml:space="preserve"><value>WINDSNELHEID</value></data>
   <data name="WNW" xml:space="preserve"><value>WNW</value></data>
   <data name="WSW" xml:space="preserve"><value>WZW</value></data>
   <data name="Waning Crescent" xml:space="preserve"><value>Afnemende sikkel</value></data>
