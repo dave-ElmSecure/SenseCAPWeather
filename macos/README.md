@@ -270,7 +270,9 @@ What's in place for the Mac:
   signs the app and the Mac Installer Distribution ("3rd Party Mac
   Developer Installer") certificate the `.pkg`. Both are in the keychain.
 
-To make a build (or Product → Archive, then Distribute App in Xcode):
+`bash scripts/testflight/upload_to_testflight.sh mac` archives and uploads
+it to TestFlight (see [its README](../scripts/testflight/README.md)). To
+make a build by hand (or Product → Archive, then Distribute App in Xcode):
 ```
 xcodebuild -project macos/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather \
   -configuration Release -destination 'generic/platform=macOS' \
