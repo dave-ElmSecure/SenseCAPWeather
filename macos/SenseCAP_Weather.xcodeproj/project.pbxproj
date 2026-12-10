@@ -11,6 +11,7 @@
 		0099268D635C15375B58C3A5 /* RainAccumulationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23269540937A6D27EF09DA91 /* RainAccumulationTests.swift */; };
 		0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9BA64E7767E52474456942 /* AirQuality.swift */; };
 		065221286C40FC813F27A3EF /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */; };
+		066E375E74D662AF8B0CA3B8 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 738C412AE0E900FAA2EF6B86 /* AboutView.swift */; };
 		06B8233179EAB1E74EA14336 /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */; };
 		083D453BF4FAC5910DC0A4C4 /* WindRoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43EC4FCA4852D8F451533F8 /* WindRoseTests.swift */; };
 		08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */; };
@@ -206,6 +207,7 @@
 		6FF177349EF36D20FCED9BC3 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		7197F6F679D50DA5C22643CA /* ForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastView.swift; sourceTree = "<group>"; };
 		72A399DB111D34A1CCD2843F /* CredentialsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsTests.swift; sourceTree = "<group>"; };
+		738C412AE0E900FAA2EF6B86 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		79D53EC7F72BE6B8B49E9BDA /* NWSAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWSAlertTests.swift; sourceTree = "<group>"; };
 		7F16C728733C4D87768C0E41 /* ForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForecastService.swift; sourceTree = "<group>"; };
 		7F470996DED3F9ACD5DB3A2A /* StationStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationStatusTests.swift; sourceTree = "<group>"; };
@@ -341,6 +343,7 @@
 		83C058A66133F1BE71BF94C6 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				738C412AE0E900FAA2EF6B86 /* AboutView.swift */,
 				1AEED6FB9C8121A13BE94C3E /* AirQualityTileView.swift */,
 				6FF177349EF36D20FCED9BC3 /* DashboardView.swift */,
 				F8903C4555CF73C5BF8C9E9F /* ForecastCards.swift */,
@@ -632,6 +635,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				066E375E74D662AF8B0CA3B8 /* AboutView.swift in Sources */,
 				0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */,
 				A25CF9D5071AC857C126A3F4 /* AirQualityClient.swift in Sources */,
 				394195B49C7D7B4DDF914526 /* AirQualityTileView.swift in Sources */,
