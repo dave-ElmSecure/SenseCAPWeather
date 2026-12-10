@@ -14,6 +14,7 @@
 		0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9BA64E7767E52474456942 /* AirQuality.swift */; };
 		05755ABBC0F582B5186172FE /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DE222D409AA52F0270089C /* DashboardView.swift */; };
 		065221286C40FC813F27A3EF /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */; };
+		066E375E74D662AF8B0CA3B8 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 738C412AE0E900FAA2EF6B86 /* AboutView.swift */; };
 		06B8233179EAB1E74EA14336 /* OpenMeteoForecastClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A108AE52A38F4BEACE9A0F /* OpenMeteoForecastClient.swift */; };
 		083D453BF4FAC5910DC0A4C4 /* WindRoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43EC4FCA4852D8F451533F8 /* WindRoseTests.swift */; };
 		08C71F728E5454DB5A04BADE /* SeverityBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638161AEAD4D74D1F834CE5 /* SeverityBadge.swift */; };
@@ -375,6 +376,7 @@
 		729B26F30A8FBAF6C39D984C /* DevicePositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePositionTests.swift; sourceTree = "<group>"; };
 		72A399DB111D34A1CCD2843F /* CredentialsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsTests.swift; sourceTree = "<group>"; };
 		737DC0555DC56914831ECD85 /* StationStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationStatus.swift; sourceTree = "<group>"; };
+		738C412AE0E900FAA2EF6B86 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		739DB34C98A519B42D09AC58 /* ReadingRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingRowView.swift; sourceTree = "<group>"; };
 		75532594EC987657D887AE85 /* SenseCAP_Weather Watch AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "SenseCAP_Weather Watch AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7620AD578C9C994F284116A8 /* AirQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirQuality.swift; sourceTree = "<group>"; };
@@ -654,6 +656,7 @@
 		83C058A66133F1BE71BF94C6 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				738C412AE0E900FAA2EF6B86 /* AboutView.swift */,
 				0869B81E81D908F9243E7FDF /* AddIndicatorView.swift */,
 				1AEED6FB9C8121A13BE94C3E /* AirQualityTileView.swift */,
 				6FF177349EF36D20FCED9BC3 /* DashboardView.swift */,
@@ -1187,6 +1190,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				066E375E74D662AF8B0CA3B8 /* AboutView.swift in Sources */,
 				82C21B7C5F9F0B252CFCC665 /* AddIndicatorView.swift in Sources */,
 				0412C05BCA23753B32BC904D /* AirQuality.swift in Sources */,
 				A25CF9D5071AC857C126A3F4 /* AirQualityClient.swift in Sources */,

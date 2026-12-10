@@ -56,6 +56,13 @@ struct SettingsView: View {
                         Label("Change Device / Credentials", systemImage: "gearshape")
                     }
                 }
+                Section {
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        Label("About", systemImage: "info.circle")
+                    }
+                }
             }
             .navigationTitle("Settings")
             .toolbar {

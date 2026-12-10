@@ -187,6 +187,11 @@ On iPhone and iPad, tap the **⋯** button on the dashboard.
 - **Change Device / Credentials:** clears the saved credentials so you can
   enter new ones, for example to switch to a different station. It also
   resets the widgets.
+- **About:** the app's version and build number, and a link to its source
+  code on GitHub. SenseCAP Weather is open source, under the MIT License.
+
+The Mac app has the same Settings, from the **⋯** button in its toolbar
+(apart from Add SenseCAP Indicator).
 
 ## The SenseCAP Indicator
 
