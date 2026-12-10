@@ -741,6 +741,28 @@ station position, no wind data yet, and so on). The views are in
   zooms draw upscaled crops of the zoom-7 tile (`RadarTiles.source`), and
   the radar stays visible when zoomed in.
 
+  **Rate limit.** RainViewer allows 500 tile requests a minute per IP
+  address. Every device on the same home network shares that allowance, and
+  over it, RainViewer answers `429` with `Retry-After: 60`.
+  - **Failed tiles wait.** A tile whose fetch fails waits
+    `RadarTileStore.retryDelay` (30 s) before it's fetched again.
+  - **A 429 pauses everything.** After a 429, every fetch pauses for the
+    Retry-After time.
+  - **Why the wait matters.** The renderer fetches missing tiles each time it
+    draws, and redraws when a fetch ends. Retrying at once therefore made a
+    loop, which kept the limit exceeded and the radar blank after a zoom
+    while the map stayed on screen.
+  - **Fewer requests while zooming.** A zoom no longer prefetches all 13
+    frames at every zoom level a pinch passes through. The frame on screen
+    loads as it's drawn, and the other frames are prefetched once the
+    gesture ends.
+  - **Waiting banner.** While the frame on screen is missing tiles (still
+    loading, waiting to retry, or paused by a 429), a "Waiting for radar
+    data from RainViewer…" banner shows across the top of the map. It shows
+    only after a second of waiting, so normal loading doesn't flash it, and
+    the map checks every second, asking again for any tile whose wait is
+    over.
+
 ## Widgets
 
 `Widgets/Shared/WeatherWidget.swift` is one WidgetKit widget, compiled into
