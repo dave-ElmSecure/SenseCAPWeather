@@ -119,8 +119,11 @@ What's in place:
   for iPad multitasking), translated name and permission prompts, and
   version `1.0.0` build `1`.
 
-To make a build (Xcode's Product → Archive, then Distribute App → App Store
-Connect, does the same):
+To upload both apps to TestFlight in one go, run
+`bash scripts/testflight/upload_to_testflight.sh` (see
+[its README](../scripts/testflight/README.md)); it picks a new build number
+each time. To make a build by hand (Xcode's Product → Archive, then
+Distribute App → App Store Connect, does the same):
 ```
 xcodebuild -project ios/SenseCAP_Weather.xcodeproj -scheme SenseCAP_Weather \
   -configuration Release -destination 'generic/platform=iOS' \
