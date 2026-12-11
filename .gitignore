@@ -28,4 +28,4 @@ daemons/publishers/pwsweather/installer/config.ini
 daemons/publishers/pwsweather/config.ini
 daemons/publishers/windy/installer/config.ini
 daemons/publishers/windy/config.ini
-.DS_Store
+**/.DS_Store
