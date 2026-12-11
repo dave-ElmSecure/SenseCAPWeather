@@ -14,7 +14,8 @@ No third-party dependencies — .NET 8's own base class libraries
 (`HttpClient`, `System.Text.Json`), WPF (part of the .NET Windows Desktop
 runtime), and `Windows.Devices.Geolocation` (the WinRT projection of the
 Windows SDK that ships with the .NET SDK itself) are all that's used. This
-matches the rest of this repo's no-third-party-packages approach, with the
+matches this repo's no-third-party-packages approach
+(Android aside: see [android/README.md](../android/README.md)), with the
 same one-exception shape the iOS app documents for `ESPProvision`: nothing
 here needed an equivalent exception, since Windows' own frameworks already
 covered everything (HTTP, JSON, geolocation, secret storage, a themeable

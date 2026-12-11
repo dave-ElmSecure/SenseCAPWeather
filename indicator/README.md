@@ -490,6 +490,14 @@ cannot catch) — this one has too, now.
 
 ## Credential provisioning
 
+> **Android too.** The Android app (`android/`) pairs an Indicator with exactly
+> the same protocol and payload as the iOS flow described below — Espressif's
+> `esp-idf-provisioning-android` library, Security 1 with the same
+> proof-of-possession, the `sensecap-creds` endpoint first, then Wi-Fi — so the
+> firmware needs nothing extra for it. See
+> `android/app/src/main/java/org/davemercer/sensecapweather/indicator/IndicatorProvisioningClient.kt`.
+> Android-side pairing hasn't yet been tested against real hardware.
+
 The device needs five secrets/settings to get running from a completely
 fresh state: Wi-Fi SSID, Wi-Fi password, device EUI, SenseCAP Application
 ID, and API Key — none of which it has any way to obtain on its own.

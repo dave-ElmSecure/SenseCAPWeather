@@ -1,12 +1,14 @@
 #!/bin/bash
-# Builds the downloads for a GitHub release of the Mac and Windows apps and
-# the SenseCAP Indicator firmware, into build/release/<version>/:
+# Builds the downloads for a GitHub release of the Mac, Windows and Android
+# apps and the SenseCAP Indicator firmware, into build/release/<version>/:
 #
 #   SenseCAP-Weather-<version>-macOS.dmg        the Mac app and its widget,
 #                                               Developer ID signed (and
 #                                               notarized, see below)
 #   SenseCAP-Weather-<version>-Windows-x64.zip  the Windows app for Intel/AMD PCs
 #   SenseCAP-Weather-<version>-Windows-arm64.zip  ... and for ARM PCs
+#   SenseCAP-Weather-<version>-Android.apk      the Android app, signed with
+#                                               the release key
 #   SenseCAP-Weather-<version>-Indicator-full.bin  the Indicator firmware as
 #                                               one image for a first install
 #                                               (flash at 0x0; also wipes the
@@ -19,14 +21,20 @@
 # It doesn't publish anything; see scripts/release/README.md for creating
 # the GitHub release from these.
 #
-# Usage: bash scripts/release/build_release.sh [mac] [windows] [indicator]
-#   With none, builds all three.
+# Usage: bash scripts/release/build_release.sh [mac] [windows] [android] [indicator]
+#   With none, builds all four.
 #
 # Notarization: set NOTARY_PROFILE to the name of a notarytool keychain
 # profile (created once with `xcrun notarytool store-credentials`) and the
 # .dmg is notarized by Apple and stapled. Without it the .dmg is still
 # signed but not notarized, and macOS refuses to open the app from it
 # ("Apple could not verify..."); fine for testing, not for a release.
+#
+# Android: needs the Android SDK (android/local.properties or ANDROID_HOME)
+# and a JDK (JAVA_HOME, default Android Studio's bundled one), and the
+# release key described in android/keystore.properties (gitignored; see
+# android/README.md's "Release signing"). Without that file it stops rather
+# than ship a debug-signed APK.
 #
 # Indicator: needs ESP-IDF (IDF_PATH, default ~/esp/esp-idf) and Seeed's
 # SenseCAP_Indicator_ESP32 board-support repo (SENSECAP_INDICATOR_BSP_DIR,
@@ -38,8 +46,8 @@
 # environment was installed for, set IDF_PYTHON to that older python3.
 #
 # The version is MARKETING_VERSION in macos/project.yml, which must match
-# <Version> in windows/SenseCAP_Weather/SenseCAP_Weather.csproj and
-# PROJECT_VER in indicator/CMakeLists.txt.
+# <Version> in windows/SenseCAP_Weather/SenseCAP_Weather.csproj, versionName
+# in android/app/build.gradle.kts and PROJECT_VER in indicator/CMakeLists.txt.
 
 set -euo pipefail
 
@@ -50,14 +58,14 @@ usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 PLATFORMS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        mac|windows|indicator) PLATFORMS+=("$1"); shift ;;
+        mac|windows|android|indicator) PLATFORMS+=("$1"); shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
     esac
 done
-[[ ${#PLATFORMS[@]} -gt 0 ]] || PLATFORMS=(mac windows indicator)
+[[ ${#PLATFORMS[@]} -gt 0 ]] || PLATFORMS=(mac windows android indicator)
 
-# The version, from all three projects, which have to agree.
+# The version, from all four projects, which have to agree.
 MAC_VERSION=$(grep -m1 'MARKETING_VERSION:' "$REPO/macos/project.yml" | sed -E 's/.*"([^"]+)".*/\1/')
 WIN_VERSION=$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' "$REPO/windows/SenseCAP_Weather/SenseCAP_Weather.csproj")
 if [[ "$MAC_VERSION" != "$WIN_VERSION" ]]; then
@@ -67,6 +75,11 @@ fi
 INDICATOR_VERSION=$(sed -nE 's/^set\(PROJECT_VER "([^"]+)"\).*/\1/p' "$REPO/indicator/CMakeLists.txt")
 if [[ "$MAC_VERSION" != "$INDICATOR_VERSION" ]]; then
     echo "Version mismatch: macos/project.yml says $MAC_VERSION, indicator/CMakeLists.txt says $INDICATOR_VERSION." >&2
+    exit 1
+fi
+ANDROID_VERSION=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' "$REPO/android/app/build.gradle.kts")
+if [[ "$MAC_VERSION" != "$ANDROID_VERSION" ]]; then
+    echo "Version mismatch: macos/project.yml says $MAC_VERSION, android/app/build.gradle.kts says $ANDROID_VERSION." >&2
     exit 1
 fi
 VERSION=$MAC_VERSION
@@ -177,6 +190,37 @@ build_windows() {
     build_windows_one win-arm64
 }
 
+# Builds the Android APK from clean, signed with the release key from
+# android/keystore.properties, and checks its signer and version.
+build_android() {
+    echo "== Android $VERSION"
+    [[ -f "$REPO/android/keystore.properties" ]] \
+        || { echo "No android/keystore.properties; a release APK must be signed with the release key (see android/README.md)." >&2; exit 1; }
+    local jbr="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    if [[ -z "${JAVA_HOME:-}" && -d "$jbr" ]]; then export JAVA_HOME="$jbr"; fi
+    (cd "$REPO/android" && ./gradlew --quiet clean assembleRelease) >"$WORK/android-build.log" 2>&1 \
+        || { grep -E '^e: |error|FAILED' "$WORK/android-build.log" | sed 's/^/  /' >&2; echo "Build failed; full log: $WORK/android-build.log" >&2; exit 1; }
+    local apk="$REPO/android/app/build/outputs/apk/release/app-release.apk"
+    # The SDK's newest build-tools, for apksigner and aapt2.
+    local sdk="${ANDROID_HOME:-$(sed -nE 's/^sdk\.dir=(.*)/\1/p' "$REPO/android/local.properties" 2>/dev/null)}"
+    local tools
+    tools=$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)
+    [[ -n "$tools" ]] || { echo "No Android build-tools under $sdk (set ANDROID_HOME)." >&2; exit 1; }
+    # Each tool's output is captured before grepping: under pipefail, `tool | grep -q`
+    # fails when grep exits early and the tool dies of SIGPIPE.
+    local certs badging
+    certs=$("$tools/apksigner" verify --print-certs "$apk" 2>/dev/null) \
+        || { echo "The APK's signature doesn't verify." >&2; exit 1; }
+    if grep -q "Signer #1 certificate DN: CN=Android Debug" <<<"$certs"; then
+        echo "The APK is signed with the debug key, not the release key." >&2; exit 1
+    fi
+    badging=$("$tools/aapt2" dump badging "$apk")
+    grep -q "versionName='$VERSION'" <<<"$badging" \
+        || { echo "The built APK doesn't report version $VERSION." >&2; exit 1; }
+    cp "$apk" "$OUT/$NAME-Android.apk"
+    echo "  $OUT/$NAME-Android.apk"
+}
+
 # Builds the Indicator firmware from scratch and writes the two .bin files:
 # the full image (bootloader, partition table and app merged from 0x0, with
 # the NVS partition between them left blank) and the app on its own.
@@ -223,6 +267,7 @@ for platform in "${PLATFORMS[@]}"; do
     case "$platform" in
         mac) build_mac ;;
         windows) build_windows ;;
+        android) build_android ;;
         indicator) build_indicator ;;
     esac
 done
