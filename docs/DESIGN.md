@@ -1,8 +1,8 @@
 # SenseCAP Weather — Multi-Platform Design & Maintenance Reference
 
-**Rev. 2026-08-31**
+**Rev. 2026-12-11**
 
-One weather-station data set, eight independent clients and a set of server-side
+One weather-station data set, nine independent clients and a set of server-side
 daemons. This document explains how each one is built, what they share, what they
 deliberately don't, and what a maintainer needs to keep any of them running.
 
@@ -10,7 +10,7 @@ deliberately don't, and what a maintainer needs to keep any of them running.
 |---|---|
 | **Status** | All targets feature-complete |
 | **Data source** | SenseCAP Portal HTTP API |
-| **Third-party deps** | Effectively none (two documented exceptions on iOS only) |
+| **Third-party deps** | None on most platforms; two documented exceptions on iOS; the Android app uses open-source libraries by design (§09) |
 | **Repo** | `SenseCAPWeather` |
 
 This file is a companion to — not a replacement for — the per-platform `README.md`
@@ -30,10 +30,11 @@ files, each of which carries the full detail for its target. See also
 - [06 · watchOS companion](#06--watchos-companion)
 - [07 · macOS app](#07--macos-app)
 - [08 · Windows app](#08--windows-app)
-- [09 · SenseCAP Indicator firmware](#09--sensecap-indicator-firmware)
-- [10 · Server daemons](#10--server-daemons)
-- [11 · Build / test reference](#11--build--test-reference)
-- [12 · Maintenance playbook](#12--maintenance-playbook)
+- [09 · Android app](#09--android-app)
+- [10 · SenseCAP Indicator firmware](#10--sensecap-indicator-firmware)
+- [11 · Server daemons](#11--server-daemons)
+- [12 · Build / test reference](#12--build--test-reference)
+- [13 · Maintenance playbook](#13--maintenance-playbook)
 
 ---
 
@@ -59,17 +60,21 @@ position on SenseCAP*, never a separate configured coordinate.
 3. Every endpoint documented at `device_data.html` is implemented.
 4. Application ID and API key are read from config / secure storage — **never
    hardcoded**.
-5. No third-party packages, on any platform, with two documented exceptions on iOS
-   only (Espressif's `ESPProvision` BLE SDK and its transitive `SwiftProtobuf`).
+5. No third-party packages, with two documented exceptions on iOS (Espressif's
+   `ESPProvision` BLE SDK and its transitive `SwiftProtobuf`) and one platform-wide
+   exception: the **Android** app deliberately uses open-source libraries (OkHttp,
+   osmdroid, Espressif's `esp-idf-provisioning-android` and their dependencies),
+   because Android has no built-in map view, BLE provisioning client or modern HTTP
+   client. Each is listed with its licence in `android/README.md` and in the app.
 
 ### How the pieces relate
 
-There is **no shared server and no shared runtime** between any of the eight
+There is **no shared server and no shared runtime** between any of the nine
 clients. Each is an independent client of SenseCAP (and NWS / Open-Meteo). Two of
 them are companions rather than independent targets: the **watchOS** app (an
 embedded target inside the iOS Xcode project, credentialed over WatchConnectivity)
 and the **SenseCAP Indicator** firmware (a separate ESP32-S3 device, credentialed
-over BLE pairing initiated by the iOS app). The server **daemons** are a separate
+over BLE pairing initiated by the iOS or Android app). The server **daemons** are a separate
 concern again: a producer/consumer pipeline on one host, connected only by a
 shared file.
 
@@ -96,6 +101,7 @@ flowchart LR
         WOS[watchOS - paired]
         MAC[macOS app]
         WIN[Windows app]
+        AND[Android app]
         IND[Indicator firmware]
     end
     IOS -. WatchConnectivity .-> WOS
@@ -104,9 +110,9 @@ flowchart LR
     NWS[National Weather Service<br/>api.weather.gov — US only]
     OM[Open-Meteo<br/>air quality + forecast fallback]
 
-    AP & IOS & MAC & WIN & IND -->|HTTPS + Basic auth<br/>App ID : API key| SC
-    AP & IOS & MAC & WIN & IND -->|dashboard clients only| NWS
-    AP & IOS & MAC & WIN & IND -->|dashboard clients only| OM
+    AP & IOS & MAC & WIN & AND & IND -->|HTTPS + Basic auth<br/>App ID : API key| SC
+    AP & IOS & MAC & WIN & AND & IND -->|dashboard clients only| NWS
+    AP & IOS & MAC & WIN & AND & IND -->|dashboard clients only| OM
 
     subgraph daemons["Server daemons — separate host, producer/consumer via one file"]
         POLL[Poller]
@@ -123,7 +129,7 @@ flowchart LR
 ```
 
 Every client authenticates to SenseCAP itself with the station's App ID / API key
-over HTTP Basic. Dashboard clients (Apache, iOS, macOS, Windows, Indicator)
+over HTTP Basic. Dashboard clients (Apache, iOS, macOS, Windows, Android, Indicator)
 additionally call NWS and Open-Meteo directly. The daemons run on their own host
 and never touch a client; the poller is the only daemon that calls SenseCAP.
 
@@ -134,12 +140,14 @@ flowchart LR
     AP[Apache CGI<br/>Python 3, reference logic] -->|re-expressed across languages| IOS[iOS app<br/>SwiftUI, canonical app]
     IOS -->|port: 3 one-line diffs| MAC[macOS app]
     MAC -->|port: type-for-type C#| WIN[Windows app / WPF]
+    IOS -->|port: file-for-file Kotlin| AND[Android app<br/>Compose]
     IOS -. reduced-scope companion .-> WOS[watchOS<br/>one screen, no charts]
     IOS -. reduced-scope companion .-> IND[Indicator firmware<br/>ESP-IDF / C / LVGL]
 ```
 
 Solid arrows are near-verbatim ports (**macOS** differs from iOS by three one-line
-comments/strings; **Windows** is a type-for-type C# translation of macOS). Dashed
+comments/strings; **Windows** is a type-for-type C# translation of macOS;
+**Android** is a file-for-file Kotlin translation of iOS). Dashed
 arrows are deliberately trimmed companions. Only the Apache → iOS step is a genuine
 re-design across languages. **None of these arrows is a runtime call.**
 
@@ -149,9 +157,10 @@ Every client re-implements the same domain logic — measurement labels, unit
 conversions, the Air Quality location rule, the rolling-24h rain total, the NWS
 period-pairing — rather than calling a shared library or backend. This is
 intentional: it keeps each target buildable and shippable on its own toolchain
-with no cross-repo coupling, and it is the reason the platform table can say "no
-third-party dependencies" everywhere. The cost is real: **a change to shared
-behaviour must be applied in up to eight places.** Section 12 lists those places
+with no cross-repo coupling, and it is the reason most platforms need no third-party dependencies (Android's
+libraries replace missing *platform* pieces, never shared logic). The cost is real:
+**a change to shared behaviour must be applied in up to nine places.** Section 13
+lists those places
 for the common change types.
 
 ---
@@ -162,7 +171,8 @@ These concepts appear, in near-identical form, in every client. The canonical
 Python lives in `apache/cgi-bin/_measurements.py` and `_weather_readings.py`; the
 Swift mirror is `Models/Measurement.swift` / `Formatting/`; the C mirror is
 `indicator/main/format/`; the C# mirror is
-`windows/SenseCAP_Weather/Models` and `Formatting`.
+`windows/SenseCAP_Weather/Models` and `Formatting`; the Kotlin mirror is
+`android/app/src/main/java/org/davemercer/sensecapweather/models/` and `formatting/`.
 
 ### Measurement IDs
 
@@ -281,12 +291,14 @@ Very High, else Extreme.
 | Apache | `apache/config/config.ini` `[sensecap]` — gitignored, never committed | (same file) |
 | iOS / macOS / watchOS | UserDefaults | Keychain (`KeychainStore.swift`, Security.framework) |
 | Windows | `%LOCALAPPDATA%\SenseCAP_Weather\settings.json` | Windows Credential Manager (`CredentialManagerStore.cs`, P/Invoke) |
+| Android | `shared_prefs/credentials.xml` (app-private) | Same file, AES-GCM encrypted under an Android Keystore key (`models/CredentialsStore.kt`) |
 | Indicator | NVS (`storage/credentials_store.c`) | NVS; Wi-Fi creds in the driver's own NVS store |
 | Daemons | `/etc/sensecap-weather/*.ini`, owned by the unprivileged `sensecap` account | (same file) |
 
 Native apps **verify credentials with a live request during onboarding** before
 saving. watchOS and Indicator have no onboarding UI — they receive credentials
-from the iOS app (WatchConnectivity / BLE respectively).
+from the iOS app (WatchConnectivity / BLE respectively; the Android app can also
+pair an Indicator).
 
 ---
 
@@ -580,7 +592,50 @@ dotnet test windows/SenseCAP_WeatherTests/SenseCAP_WeatherTests.csproj   # MSTes
 
 ---
 
-## 09 · SenseCAP Indicator firmware
+## 09 · Android app
+
+| | |
+|---|---|
+| **Location** | `android/` |
+| **Stack** | Kotlin, Jetpack Compose, Material 3; minSdk 29, target/compile 37; AGP + Gradle Kotlin DSL (`gradle/libs.versions.toml`) |
+| **Relationship** | file-for-file Kotlin translation of `ios/SenseCAP_Weather/` (`models/`, `networking/`, `formatting/`, `ui/`, `widget/`, `indicator/`) |
+| **Project** | Gradle is the source of truth — no generation step |
+| **Output** | an APK (not an App Bundle), release-signed from the gitignored `android/keystore.properties` |
+| **Third-party** | OkHttp, osmdroid, `esp-idf-provisioning-android` (+ protobuf-javalite, Tink, Gson, EventBus), kotlinx, AndroidX — table in `android/README.md` |
+
+### Platform substitutions
+
+| Apple concept | Android equivalent | File |
+|---|---|---|
+| SF Symbols | Material Symbols | `ui/Icons.kt` |
+| Keychain | Android Keystore AES-GCM key + app-private SharedPreferences | `models/CredentialsStore.kt` |
+| UserDefaults / `@AppStorage` | SharedPreferences, same key names, exposed as `StateFlow` | `models/Settings.kt` |
+| Core Location | `LocationManagerCompat.getCurrentLocation` (coarse only; no Play services) | `ui/LocationProvider.kt` |
+| Swift Charts | hand-drawn Compose `Canvas` (Catmull-Rom, pinch/pan, visible-window callback) | `ui/LineChart.kt`, `ui/ChartViewport.kt` |
+| MapKit + `RadarOverlay` | osmdroid (OSM tiles) + custom `Overlay` over a RainViewer tile store | `ui/RadarCard.kt`, `ui/RadarTiles.kt` |
+| WidgetKit | Jetpack Glance widget + WorkManager 15-minute refresh (same process: no credential hand-over) | `widget/` |
+| ESPProvision | `esp-idf-provisioning-android` (same Security 1 / `sensecap-creds` protocol) | `indicator/IndicatorProvisioningClient.kt` |
+| `TabView(.page)` | `HorizontalPager`; sheets → `ModalBottomSheet` | `ui/HomeScreen.kt` |
+| String Catalogs | `res/values-*/strings.xml`, names derived from the English text | `res/` |
+
+> **Release-build gotcha** — release APKs are shrunk by R8. Anything reached by
+> reflection (kotlinx.serialization, EventBus `@Subscribe`, the ESP SDK's protobuf
+> messages, Tink) needs a rule in `app/proguard-rules.pro`; always test the
+> *release* APK after a dependency change. The ESP SDK's QR-scanner dependencies
+> (ML Kit, Play services, Firebase data-transport, CameraX, ZXing) are excluded in
+> `app/build.gradle.kts` to keep telemetry and closed-source code out — don't let
+> them back in.
+
+```
+cd android && export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+./gradlew assembleRelease            # → app/build/outputs/apk/release/app-release.apk
+./gradlew testDebugUnitTest          # JUnit 4 on the JVM (+ MockWebServer, TranslationsTest)
+./gradlew connectedDebugAndroidTest  # emulator: the real Keystore credential store
+```
+
+---
+
+## 10 · SenseCAP Indicator firmware
 
 | | |
 |---|---|
@@ -653,7 +708,7 @@ idf.py -p <PORT> flash monitor    # ESP32-S3 port = the CH340 1A86:7523 bridge, 
 
 ---
 
-## 10 · Server daemons
+## 11 · Server daemons
 
 | | |
 |---|---|
@@ -746,7 +801,7 @@ SENSECAP_POLLER_CONFIG=/path/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log \
 
 ---
 
-## 11 · Build / test reference
+## 12 · Build / test reference
 
 | Target | Regenerate project | Compile-check | Tests |
 |---|---|---|---|
@@ -755,6 +810,7 @@ SENSECAP_POLLER_CONFIG=/path/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log \
 | watchOS | `cd ios && xcodegen generate` | `xcodebuild -target "SenseCAP_Weather Watch App" -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO build` | `xcodebuild -scheme "SenseCAP_Weather Watch App" -destination 'platform=watchOS Simulator,…' test` |
 | macOS | `cd macos && xcodegen generate` | `xcodebuild -target SenseCAP_Weather -sdk macosx CODE_SIGNING_ALLOWED=NO build` | `xcodebuild -scheme SenseCAP_Weather -sdk macosx test` |
 | Windows | — (plain `.csproj`) | `dotnet build windows/SenseCAP_Weather/SenseCAP_Weather.csproj` | `dotnet test windows/SenseCAP_WeatherTests/SenseCAP_WeatherTests.csproj` |
+| Android | — (Gradle) | `cd android && ./gradlew assembleRelease` | `./gradlew testDebugUnitTest`; `./gradlew connectedDebugAndroidTest` (emulator) |
 | Indicator | `idf.py set-target esp32s3` | `idf.py build` | — (verified on hardware; `-Wall -Wextra` clean on touched files) |
 | Daemons | — | `python3 -m py_compile daemons/**/src/*.py` | `unittest discover` per component (include, poller, WU, CWOP) |
 
@@ -764,7 +820,7 @@ SENSECAP_POLLER_CONFIG=/path/poller.ini SENSECAP_POLLER_LOG_DIR=/tmp/log \
 
 ---
 
-## 12 · Maintenance playbook
+## 13 · Maintenance playbook
 
 Because logic is duplicated, a behaviour change touches many files. The lists below
 are the "apply everywhere" checklists.
@@ -776,6 +832,7 @@ are the "apply everywhere" checklists.
 | Apache | `_measurements.py` (`MEASUREMENT_LABELS`, `_PRIORITY`, `ICON_KEYS`) |
 | iOS / macOS / watchOS | `Models/Measurement.swift` (`all`, `priority`) |
 | Windows | `Models/MeasurementInfo.cs` |
+| Android | `models/Measurement.kt` (+ an icon in `ui/Icons.kt`, a label in all eight `strings.xml`) |
 | Indicator | `format/measurement.c` (`kKnownMeasurements`) |
 | Daemons (if publishable) | `publishers/*/src/unit_conversion.py` mapping tables |
 
@@ -789,10 +846,13 @@ are the "apply everywhere" checklists.
   resolves.
 - Windows: `Formatting/UnitPreferences.cs` + `UnitConversion.cs` +
   `Views/SettingsWindow.xaml`.
+- Android: `formatting/UnitPreferences.kt` + `formatting/UnitConversion.kt` +
+  `UnitsScreen` in `ui/SettingsScreens.kt` + the unit's name in all eight
+  `strings.xml`.
 - Indicator: `format/unit_conversion.c` + `format/unit_preferences.c` + a row in
   `ui/settings_screen.c` + NVS enum in `storage/unit_preferences_store.c`.
 - Forecast cards honour Temperature + Wind only — update `ForecastUnitConversion`
-  (Swift) / `Forecast.cs` too.
+  (Swift) / `Forecast.cs` / `models/Forecast.kt` too.
 
 ### Recurring hazards
 
@@ -806,6 +866,8 @@ are the "apply everywhere" checklists.
 | Indicator boot order | display → onboard sensor → network stack → connect. `idle_screen_init()` after the dashboard loads. HTTPS on an 8 KB task. |
 | Indicator buffers | PSRAM (`heap_caps_malloc`), not `static` — internal DRAM is shared with mbedTLS. |
 | Windows theme | Palette in code, per-`Window` `Background` attribute. Never an implicit Window style. |
+| Android release build | R8 strips what reflection needs: test the release APK; keep rules in `proguard-rules.pro`. Debug and release are signed differently, so switching needs an uninstall (which clears credentials). |
+| Android signing | `android/keystore.properties` + keystore are gitignored and irreplaceable: a different key means phones refuse the update. |
 | Daemon data file | Fixed path, no env override, atomic write, world-readable. Publishers read only. |
 | Daemon uninstall | Removes only its own files; shared account/dirs go only when no sibling `sensecap-*.service` remains. |
 

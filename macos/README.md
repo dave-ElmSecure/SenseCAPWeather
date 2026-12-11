@@ -12,8 +12,9 @@ it talks to the SenseCAP API directly, with no server in between (see the
 root [CLAUDE.md](../CLAUDE.md)'s "Architecture").
 
 No third-party dependencies — only Apple frameworks (SwiftUI, Charts,
-Security, Foundation), matching the rest of this repo's no-third-party-packages
-approach.
+Security, Foundation), matching this repo's no-third-party-packages
+approach (the Android app is the one platform that deliberately uses
+third-party libraries; see [android/README.md](../android/README.md)).
 
 ## Relationship to the iOS app
 

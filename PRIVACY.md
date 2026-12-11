@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **SenseCAP Weather**
-Effective date: December 9, 2026
+Effective date: December 11, 2026
 
 SenseCAP Weather shows readings from your own SenseCAP weather station,
 along with forecasts, weather alerts, air quality and radar. This policy
@@ -14,7 +14,8 @@ tracking. The app talks directly to SenseCAP and to a small number of public
 weather services to fetch weather data, and nothing it sends reaches us.
 
 This policy covers the SenseCAP Weather apps for iPhone and iPad, Apple
-Watch, Mac and Windows, their widgets, and the SenseCAP Indicator firmware.
+Watch, Mac, Windows and Android, their widgets, and the SenseCAP Indicator
+firmware.
 The self-hosted components in this project (the web server pages and the
 background services) are covered at the end.
 
@@ -30,8 +31,10 @@ To work, the app keeps a few things on your own devices:
 
 - **Your SenseCAP credentials:** your station's device EUI, and the
   Application ID and API key you created in the SenseCAP portal. On iPhone,
-  iPad, Apple Watch and Mac they're stored in the system Keychain, and on
-  Windows in Windows Credential Manager. On the SenseCAP Indicator, they're
+  iPad, Apple Watch and Mac they're stored in the system Keychain, on
+  Windows in Windows Credential Manager, and on Android in the app's private
+  storage, with the Application ID and API key encrypted by a key held in
+  the Android Keystore that never leaves the phone. On the SenseCAP Indicator, they're
   stored in the device's own flash memory.
 - **Your settings:** units, theme, and the order of the dashboard tiles.
 - **Station records:** a daily summary of your station's highs, lows, rain
@@ -42,12 +45,15 @@ To work, the app keeps a few things on your own devices:
 
 The iPhone app passes your credentials and settings to its own widgets and
 to the Apple Watch app (over Apple's WatchConnectivity), and the Mac app
-passes them to its widgets. The iPhone app also sends your Wi-Fi network
-name and password, your SenseCAP credentials and your language to a
-SenseCAP Indicator, over an encrypted Bluetooth connection, only when you
-choose to pair one. None of this leaves your devices for anywhere else.
+passes them to its widgets. The Android widget is part of the app itself,
+so nothing is passed to it. The iPhone and Android apps also send your
+Wi-Fi network name and password, your SenseCAP credentials and your
+language to a SenseCAP Indicator, over an encrypted Bluetooth connection,
+only when you choose to pair one. None of this leaves your devices for
+anywhere else.
 
-Deleting the app removes its settings, records and cached data. Keychain
+Deleting the app removes its settings, records and cached data (on
+Android, its credentials too). Keychain
 and Credential Manager items can outlive the app; to remove your
 credentials, use the app's **Reset** button before deleting it, or delete
 them in Keychain Access (Mac) or Credential Manager (Windows).
@@ -65,7 +71,7 @@ receive.
 | [National Weather Service](https://www.weather.gov) (US) | Forecasts and weather alerts | A location: your station's, or yours for the Local forecast |
 | [Open-Meteo](https://open-meteo.com) | Air quality, and forecasts outside the US | A location: your station's, or yours for the Local forecast |
 | [RainViewer](https://www.rainviewer.com) | Radar images | The map area being shown |
-| Map tiles: Apple Maps (iPhone, iPad, Mac) or [OpenStreetMap](https://www.openstreetmap.org) (Windows, web) | The map behind the radar | The map area being shown |
+| Map tiles: Apple Maps (iPhone, iPad, Mac) or [OpenStreetMap](https://www.openstreetmap.org) (Windows, Android, web) | The map behind the radar | The map area being shown (the Android app also sends its name and version as the user agent, as OpenStreetMap's tile policy asks) |
 
 The locations sent to the National Weather Service and Open-Meteo are
 coordinates only; no name, account or device identifier goes with them.
@@ -79,9 +85,32 @@ Open-Meteo. It is not stored, not tracked in the background and not sent
 anywhere else. If you don't grant permission, everything else in the app
 still works.
 
+On Android, the app asks only for your *approximate* location, and only
+when you first open the Local forecast page.
+
 On iPhone, the app also declares a camera permission because a component it
 uses for SenseCAP Indicator pairing contains a QR-code scanner. The app
-never uses the camera, and the permission prompt can never appear.
+never uses the camera, and the permission prompt can never appear. The
+Android app leaves that scanner (and the Google ML Kit, Play services and
+Firebase components it would bring) out entirely, and has no camera
+permission.
+
+## Bluetooth
+
+The iPhone and Android apps use Bluetooth only on the **Add SenseCAP
+Indicator** screen, to find and pair an Indicator. On Android 12 and later
+this is the "Nearby devices" permission, which the app declares it doesn't
+use to work out your location. On Android 10 and 11, Android itself requires
+location permission for any Bluetooth scan; the app uses it only for that
+scan.
+
+## Third-party code in the Android app
+
+The Android app is built with open-source libraries (listed, with their
+licences, under Settings → About → Third-Party Licences and in the
+project's `android/README.md`). None of them is an analytics, advertising
+or tracking library, and none sends anything anywhere except the requests
+listed above.
 
 ## Self-hosted components
 

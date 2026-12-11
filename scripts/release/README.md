@@ -1,4 +1,4 @@
-# GitHub releases of the Mac and Windows apps and the Indicator firmware
+# GitHub releases of the Mac, Windows and Android apps and the Indicator firmware
 
 `build_release.sh` builds the downloads for a release. It doesn't publish
 anything. You publish them, with the release notes in `notes/`, as below.
@@ -8,14 +8,27 @@ anything. You publish them, with the release notes in `notes/`, as below.
 | `SenseCAP-Weather-<version>-macOS.dmg` | The Mac app and its widget, signed with the Developer ID certificate and notarized, in a disk image with an Applications shortcut |
 | `SenseCAP-Weather-<version>-Windows-x64.zip` | The Windows app as one self-contained `.exe` (no .NET install needed), for Intel/AMD PCs |
 | `SenseCAP-Weather-<version>-Windows-arm64.zip` | The same, for ARM PCs |
+| `SenseCAP-Weather-<version>-Android.apk` | The Android app (Android 10 or later), signed with the release key from `android/keystore.properties`. Install it by opening it on the phone, or with `adb install` |
 | `SenseCAP-Weather-<version>-Indicator-full.bin` | The SenseCAP Indicator firmware as one image for a first install, flashed at `0x0`. It also blanks the NVS partition, wiping the device's Wi-Fi settings, SenseCAP credentials and records |
 | `SenseCAP-Weather-<version>-Indicator-app.bin` | Just the Indicator app, flashed at `0x10000`, to update a device already running it without losing its settings |
 | `SHA256SUMS.txt` | Their checksums |
 
 They're written to `build/release/<version>/`, which is gitignored. The
 version is `MARKETING_VERSION` in `macos/project.yml`, and the script
-stops if `<Version>` in the Windows `.csproj` or `PROJECT_VER` in
+stops if `<Version>` in the Windows `.csproj`, `versionName` in
+`android/app/build.gradle.kts` or `PROJECT_VER` in
 `indicator/CMakeLists.txt` doesn't match it.
+
+## One-time setup: the Android release key
+
+The APK must be signed with the same key in every release, or phones refuse
+to install it as an update. Create the key and `android/keystore.properties`
+once, as in [android/README.md](../../android/README.md)'s "Release
+signing", and back both up somewhere safe. Both are gitignored. The script
+stops if `keystore.properties` is missing, and checks that the APK isn't
+debug-signed and reports the release version. It needs the Android SDK
+(`android/local.properties` or `ANDROID_HOME`) and a JDK (`JAVA_HOME`,
+defaulting to Android Studio's bundled one).
 
 ## One-time setup: the Indicator toolchain
 
@@ -60,7 +73,9 @@ in `macos/project.yml`), which notarization requires. The export uses
 
 1. Set the new version in `macos/project.yml` (`MARKETING_VERSION`, both
    targets), `ios/project.yml`, `windows/SenseCAP_Weather/SenseCAP_Weather.csproj`
-   (`<Version>`) and `indicator/CMakeLists.txt` (`PROJECT_VER`), and commit.
+   (`<Version>`), `android/app/build.gradle.kts` (`versionName`, and raise
+   `versionCode` by one) and `indicator/CMakeLists.txt` (`PROJECT_VER`), and
+   commit.
 2. Write `notes/v<version>.md`.
 3. Build:
 
@@ -68,7 +83,7 @@ in `macos/project.yml`), which notarization requires. The export uses
    NOTARY_PROFILE=sensecap-notary bash scripts/release/build_release.sh
    ```
 
-   Pass `mac`, `windows` or `indicator` to build only those. Without `NOTARY_PROFILE`, the
+   Pass `mac`, `windows`, `android` or `indicator` to build only those. Without `NOTARY_PROFILE`, the
    `.dmg` is signed but not notarized, and macOS won't open the app from it.
    That's fine for a test build, but not for a release.
 4. Tag the commit and create the release with the downloads (from the repo

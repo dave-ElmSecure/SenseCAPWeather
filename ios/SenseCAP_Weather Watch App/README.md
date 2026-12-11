@@ -18,8 +18,9 @@ port — see "Scope" below for what's deliberately left out, and "Pairing"
 for the one real architectural difference from `ios/`/`macos/`.
 
 No third-party dependencies — only Apple frameworks (SwiftUI,
-WatchConnectivity, Security, Foundation), matching the rest of this repo's
-no-third-party-packages approach.
+WatchConnectivity, Security, Foundation), matching this repo's
+no-third-party-packages approach (the Android app is the one platform that deliberately uses
+third-party libraries; see [android/README.md](../../android/README.md)).
 
 ## App icon — required for real installs, not just for looks
 

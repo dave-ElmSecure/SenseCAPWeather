@@ -3,7 +3,7 @@
 SenseCAP Weather shows the readings from your own
 [SenseCAP](https://www.seeedstudio.com/sensecap) weather station, such as
 the SenseCAP S2120 8-in-1, alongside forecasts, weather alerts, air quality
-and radar. It runs on iPhone and iPad, Apple Watch, Mac, Windows, a
+and radar. It runs on iPhone and iPad, Apple Watch, Mac, Windows, Android, a
 SenseCAP Indicator display, and as a web page on your own server.
 
 This guide covers what you need, how to set each one up, and what the app
@@ -40,7 +40,7 @@ from free public services.
 
 ## Finding your credentials
 
-The iPhone, iPad and Mac apps walk you through this on first launch, and
+The iPhone, iPad, Mac and Android apps walk you through this on first launch, and
 the credentials screen has a **How do I find these?** link that brings the
 guide back.
 
@@ -84,9 +84,20 @@ also has desktop and Notification Center widgets.
 The first launch asks for the same three credentials, checks them, and
 saves them in Windows Credential Manager.
 
+### Android
+
+You need Android 10 or later. Download `SenseCAP-Weather-<version>-Android.apk`
+from the project's [GitHub releases](https://github.com/dewmercer/SenseCAPWeather/releases)
+on your phone and open it. Android asks you to allow installing apps from
+your browser or file manager the first time. (The app isn't on Google Play
+yet.) Then it's the same as iPhone: a welcome guide, then the credentials
+form. The credentials are encrypted with a key kept in the phone's secure
+hardware.
+
 ### SenseCAP Indicator
 
-The Indicator has no keyboard, so your iPhone sets it up over Bluetooth.
+The Indicator has no keyboard, so your iPhone or Android phone sets it up
+over Bluetooth.
 See [The SenseCAP Indicator](#the-sensecap-indicator) below.
 
 ### Web page
@@ -129,11 +140,12 @@ reading.
 ## Forecasts
 
 - **Station forecast.** A 7-day forecast for your station's location. Tap a
-  day for its hour-by-hour breakdown. On iPhone, swipe left from the
-  dashboard to reach it; on Mac it's a tab.
+  day for its hour-by-hour breakdown. On iPhone and Android, swipe left
+  from the dashboard to reach it; on Mac it's a tab.
 - **Local forecast.** The same, but for wherever you are right now, using
-  your device's location. Swipe left again on iPhone, or use its tab on Mac.
-  It asks for location permission the first time; everything else works
+  your device's location. Swipe left again on iPhone or Android, or use its
+  tab on Mac. It asks for location permission the first time you open it
+  (Android asks for approximate location only); everything else works
   without it.
 
 In the US, forecasts come from the National Weather Service. Elsewhere,
@@ -170,13 +182,18 @@ Below the tiles are cards that make more of your station's data:
 - **Mac:** desktop and Notification Center widgets (small and medium).
   Right-click the desktop, choose **Edit Widgets**, and search for
   SenseCAP Weather.
+- **Android:** a resizable home-screen widget. At its smallest it shows
+  temperature, humidity and wind; widen it to add rain, pressure, UV and
+  sunrise and sunset. Touch and hold the home screen, choose **Widgets**,
+  and search for SenseCAP Weather.
 
 Widgets refresh about every 15 minutes, which is as often as the system
 allows. Open the app for the very latest reading.
 
 ## Settings
 
-On iPhone and iPad, tap the **⋯** button on the dashboard.
+On iPhone and iPad, tap the **⋯** button on the dashboard. On Android, tap
+the gear button.
 
 - **Appearance:** light, dark, or follow the system.
 - **Units:** temperature (°C or °F), pressure (hPa, inHg or mmHg) and wind
@@ -184,14 +201,19 @@ On iPhone and iPad, tap the **⋯** button on the dashboard.
   speed can also be shown in smoots per fortnight, the smoot being the
   height of an MIT student whose classmates used him to measure a bridge
   in 1958. The watch and widgets follow the iPhone's choices.
-- **Tile Order:** drag tiles into the order you want, and switch off any
-  you don't need. **Reset to Default** brings them all back.
-- **Add SenseCAP Indicator:** pair an Indicator display (iPhone only).
+- **Tile Order:** drag tiles into the order you want (on Android, move them
+  with the up and down arrows), and switch off any you don't need. **Reset
+  to Default** brings them all back.
+- **Add SenseCAP Indicator:** pair an Indicator display (iPhone and
+  Android).
 - **Change Device / Credentials:** clears the saved credentials so you can
   enter new ones, for example to switch to a different station. It also
   resets the widgets.
 - **About:** the app's version and build number, and a link to its source
   code on GitHub. SenseCAP Weather is open source, under the MIT License.
+  On Android, About also lists the open-source libraries the app is built
+  with and the map, radar and forecast services it uses, with their
+  licences.
 
 The Mac app has the same Settings, from the **⋯** button in its toolbar
 (apart from Add SenseCAP Indicator).
@@ -208,11 +230,12 @@ To set it up:
 1. On first start, the Indicator offers a choice of setup methods. Choose
    **Pair with Phone**.
 2. On your iPhone, open SenseCAP Weather, tap **⋯**, then **Add SenseCAP
-   Indicator**.
+   Indicator**. On Android, tap the gear button, then **Add SenseCAP
+   Indicator**, and allow **Nearby devices** when asked.
 3. Pick the Indicator from the list, then enter the Wi-Fi network and
    password it should use.
 
-The iPhone sends the Wi-Fi details, your SenseCAP credentials and your
+The phone sends the Wi-Fi details, your SenseCAP credentials and your
 language to the Indicator over an encrypted Bluetooth connection. The
 Indicator then joins Wi-Fi and fetches your station's data itself.
 
@@ -226,8 +249,9 @@ built-in sensors.
 The apps are available in English, French, German, Spanish, Italian,
 Dutch, Brazilian Portuguese and European Portuguese. They follow your
 device's language, with no setting to change. The web page follows your
-browser's language, and the Indicator uses the language of the iPhone that
-paired it. Forecast and alert text from the National Weather Service stays
+browser's language, and the Indicator uses the language of the phone that
+paired it. On Android 13 and later you can also pick a language for just
+this app, in the system Settings → Apps → SenseCAP Weather → Language. Forecast and alert text from the National Weather Service stays
 in English.
 
 ## Good to know
@@ -241,7 +265,8 @@ in English.
 - **Outside the US**, there are no National Weather Service alerts, and
   forecasts come from Open-Meteo instead. Everything else works the same.
 - **Several devices.** Each app is set up independently (apart from the
-  watch and the Indicator, which get their settings from the iPhone), so
+  watch, which gets its settings from the iPhone, and the Indicator, which
+  gets them from the phone that paired it), so
   you can use the same credentials on every device you own.
 - **Sharing your weather.** This project also includes background services
   for a Linux machine that send your station's readings to Weather
