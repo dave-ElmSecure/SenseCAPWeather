@@ -731,7 +731,11 @@ showing no data:
     truncation-detection logging was added. Fixed by measuring real
     response sizes directly (via `curl`-equivalent test calls against the
     live API with real credentials) and sizing both buffers with
-    headroom (40KB/24KB) instead of guessing.
+    headroom (40KB/24KB) instead of guessing. The SenseCAP buffer later
+    grew to 96KB: once Rain Accumulation's fetch gained a 24h lead-in
+    (48h, limit=576, ~47KB), 40KB truncated every rain response
+    ("malformed JSON ... likely truncated" each refresh, so no rain
+    history at all).
 11. **That fix's own side effect: enlarging those buffers as `static`
     arrays starved mbedTLS.** A plain `static char buf[N]` lands in
     scarce internal DRAM by default, not the 8MB of PSRAM — at the sizes
@@ -1219,7 +1223,15 @@ and checks the same reference values as the Swift and C# suites:
 bash indicator/host_tests/run.sh
 ```
 
-Status: builds clean; **not yet flashed** to hardware.
+Status: flashed to and verified on hardware. The first flash crashed on
+every refresh while building the Wind Rose card: its band legend formatted
+a `double` with `%.0f` through `lv_label_set_text_fmt()`, but LVGL's own
+printf is built without float support (`CONFIG_LV_SPRINTF_USE_FLOAT` off),
+so the following `%s` read half the double as a pointer (a LoadStoreError
+panic). The legend now formats with libc `snprintf()`. Never pass floats to
+`lv_label_set_text_fmt()`/`lv_snprintf()` in this firmware. The card pages
+also start 48 px down (`PAGE_TOP_INSET`), below the floating date/time box
+and settings button, which otherwise covered the card titles.
 
 ## Translations
 

@@ -16,6 +16,11 @@
 #define ROSE_SIZE 170
 // Moon disc canvas size, pixels (square). Fixed.
 #define MOON_SIZE 40
+// Top padding of each card page, pixels: clears the dashboard's floating
+// date/time box (top-left, y 4 to ~32) and settings button (top-right,
+// y 4 to 44), which otherwise sit over the card titles. Fixed; must stay
+// at least 44 (the settings button's bottom edge) plus a small gap.
+#define PAGE_TOP_INSET 48
 // Fraction of each 22.5° sector the rose's wedges fill (the rest is a
 // gap between neighbours). Fixed.
 #define ROSE_WEDGE_FILL 0.85
@@ -70,6 +75,7 @@ static lv_obj_t *create_page(lv_obj_t *tileview, int column)
     lv_obj_t *page = lv_tileview_add_tile(tileview, column, 0, LV_DIR_HOR);
     lv_obj_set_flex_flow(page, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_all(page, 4, 0);
+    lv_obj_set_style_pad_top(page, PAGE_TOP_INSET, 0);
     lv_obj_set_style_pad_column(page, 4, 0);
     return page;
 }
@@ -343,7 +349,13 @@ static bool add_wind_rose(lv_obj_t *page, const station_cards_data_t *d)
         const char *unit;
         unit_preferences_apply("4105", WIND_ROSE_BAND_EDGES_MPS[b], "m/s", &v, &unit);
         lv_obj_t *swatch = lv_label_create(legend);
-        lv_label_set_text_fmt(swatch, "%s%.0f%s", b == WIND_ROSE_BANDS - 1 ? ">" : "", v, b == WIND_ROSE_BANDS - 1 ? unit : "+");
+        // libc snprintf, not lv_label_set_text_fmt: LVGL's own printf is
+        // built without float support (CONFIG_LV_SPRINTF_USE_FLOAT off), so
+        // "%.0f" there skips the double and the following "%s" reads half
+        // of it as a pointer — a LoadStoreError panic on every refresh.
+        char edge[24];
+        snprintf(edge, sizeof(edge), "%s%.0f%s", b == WIND_ROSE_BANDS - 1 ? ">" : "", v, b == WIND_ROSE_BANDS - 1 ? unit : "+");
+        lv_label_set_text(swatch, edge);
         lv_obj_set_style_text_color(swatch, lv_color_hex(BAND_COLORS[b]), 0);
     }
     return true;
