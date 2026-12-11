@@ -803,7 +803,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Widgets;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -831,7 +831,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac";
 				PRODUCT_MODULE_NAME = SenseCAP_Weather;
 				PRODUCT_NAME = "SenseCAP Weather";
 				SDKROOT = macosx;
@@ -853,7 +853,7 @@
 					"@loader_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.tests";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac.tests";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP Weather.app/Contents/MacOS/SenseCAP Weather";
@@ -874,7 +874,7 @@
 					"@loader_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.tests";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac.tests";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SenseCAP Weather.app/Contents/MacOS/SenseCAP Weather";
@@ -901,7 +901,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac";
 				PRODUCT_MODULE_NAME = SenseCAP_Weather;
 				PRODUCT_NAME = "SenseCAP Weather";
 				SDKROOT = macosx;
@@ -992,7 +992,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "org.davemercer.sensecap-weather.mac.widgets";
 				PRODUCT_NAME = SenseCAP_Weather_Widgets;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;

@@ -208,7 +208,7 @@ shoot_mac() {
     mkdir -p "$OUT/$DEVICE_DIR"
     echo "Mac:"
     # The installed app shares the Debug build's bundle ID; quit it so only one runs.
-    osascript -e 'quit app id "org.davemercer.sensecap-weather"' 2>/dev/null || true
+    osascript -e 'quit app id "org.davemercer.sensecap-weather.mac"' 2>/dev/null || true
     # quit returns before the app has gone; wait (up to 10 s) until it has.
     local i
     for i in {1..20}; do
