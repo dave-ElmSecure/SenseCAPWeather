@@ -13,7 +13,9 @@
 // the Swift and C copies, same as every other platform pair in this repo
 // (see root CLAUDE.md's "Architecture"). Valid indices: 0 ..
 // KNOWN_MEASUREMENT_COUNT - 1. Order here has no display significance —
-// see kPriorityOrder below for that.
+// see kPriorityOrder below for that. One deliberate difference: "4113"
+// is "mm" here, not "mm/hour", because the longer unit was cut off on
+// the left edge of the history chart's y-axis on this 480 px screen.
 static const measurement_info_t kKnownMeasurements[] = {
     {"4097", "Temperature", "\xc2\xb0" "C"},
     {"4098", "Humidity", "%"},
@@ -24,7 +26,7 @@ static const measurement_info_t kKnownMeasurements[] = {
     {"4103", "Soil Moisture", "%"},
     {"4104", "Wind Direction", "\xc2\xb0"},
     {"4105", "Wind Speed", "m/s"},
-    {"4113", "Rainfall (hourly)", "mm/hour"},
+    {"4113", "Rainfall (hourly)", "mm"},
     {"4124", "Water Temperature", "\xc2\xb0" "C"},
     {"4190", "UV Index", ""},
     {"4191", "Peak Wind Gust", "m/s"},
