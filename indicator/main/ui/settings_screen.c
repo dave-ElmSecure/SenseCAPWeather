@@ -416,6 +416,19 @@ void settings_screen_show(void)
 
     add_category(s_screen, "Appearance", kAppearanceLabels, APPEARANCE_OPTION_COUNT, s_appearance_buttons,
                  appearance_btn_cb);
+    // "Tile Order": a single button opening its own page (a list doesn't
+    // fit the one-row-of-options shape add_category() builds). Placed
+    // right under Appearance, as requested, rather than at the bottom.
+    lv_obj_t *order_section = lv_obj_create(s_screen);
+    lv_obj_set_size(order_section, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_border_width(order_section, 0, 0);
+    lv_obj_set_flex_flow(order_section, LV_FLEX_FLOW_COLUMN);
+    lv_obj_t *order_label = lv_label_create(order_section);
+    lv_label_set_text(order_label, tr("Dashboard"));
+    lv_obj_set_style_text_font(order_label, &sensecap_latin_14, 0);
+    lv_obj_t *order_btn = lv_btn_create(order_section);
+    lv_obj_add_event_cb(order_btn, tile_order_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_label_set_text_fmt(lv_label_create(order_btn), "%s " LV_SYMBOL_RIGHT, tr("Tile Order"));
     add_category(s_screen, "Temperature", kTemperatureLabels, TEMPERATURE_OPTION_COUNT, s_temperature_buttons,
                  temperature_btn_cb);
     add_category(s_screen, "Pressure", kPressureLabels, PRESSURE_OPTION_COUNT, s_pressure_buttons, pressure_btn_cb);
@@ -428,19 +441,6 @@ void settings_screen_show(void)
     // Screen Timeout Off) — see ui/night_dim.h.
     add_category(s_screen, "Night Dimming", kNightDimLabels, NIGHT_DIM_OPTION_COUNT, s_night_dim_buttons,
                  night_dim_btn_cb);
-
-    // "Tile Order": a single button opening its own page (a list doesn't
-    // fit the one-row-of-options shape add_category() builds).
-    lv_obj_t *order_section = lv_obj_create(s_screen);
-    lv_obj_set_size(order_section, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_border_width(order_section, 0, 0);
-    lv_obj_set_flex_flow(order_section, LV_FLEX_FLOW_COLUMN);
-    lv_obj_t *order_label = lv_label_create(order_section);
-    lv_label_set_text(order_label, tr("Dashboard"));
-    lv_obj_set_style_text_font(order_label, &sensecap_latin_14, 0);
-    lv_obj_t *order_btn = lv_btn_create(order_section);
-    lv_obj_add_event_cb(order_btn, tile_order_btn_cb, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text_fmt(lv_label_create(order_btn), "%s " LV_SYMBOL_RIGHT, tr("Tile Order"));
 
     // Sync each category's button styling to the currently-saved
     // preference — without this, a returning user would see no option

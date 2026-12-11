@@ -41,14 +41,19 @@ static const char *HOST = "https://sensecap.seeed.cc/openapi";
 // (see indicator/README.md's "Fixed after first hardware test").
 // Size in bytes of the heap_caps_malloc()'d buffer each fetch function
 // below reads its raw HTTP response body into. Meaning/range: large
-// enough to hold the biggest response this app ever requests (a full 24h/
-// limit=288 list_telemetry_data response measured ~23.7KB) plus
-// headroom; a response that would exceed this is silently truncated by
+// enough to hold the biggest response this app ever requests plus
+// headroom. That's Rain Accumulation's 48h/limit=576 fetch (24h charted
+// plus a 24h lead-in — see net/history_cache.c's
+// fetch_rain_trailing_totals()), about 47KB at the measured ~82 bytes per
+// point of a 24h/limit=288 response (~23.7KB). The old 40KB size predated
+// that lead-in and truncated every rain fetch on hardware ("malformed JSON
+// ... likely truncated" each refresh, so no rain chart or 24h total). Lives
+// in PSRAM, so the size costs no internal DRAM; a response that would exceed this is silently truncated by
 // http_event_handler() below (detected and logged, not crashed on, by
 // fetch_history()'s malformed-JSON path). Must be large enough for
 // perform_request()'s NUL terminator too (accounted for by the "- 1" in
 // http_event_handler() below).
-#define RESPONSE_BUF_SIZE 40960
+#define RESPONSE_BUF_SIZE 98304
 
 // Growable-response bookkeeping passed as user_data to
 // esp_http_client's event handler while a request is in flight.
