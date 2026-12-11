@@ -1,19 +1,26 @@
 #!/bin/bash
-# Builds the downloads for a GitHub release of the Mac and Windows apps,
-# into build/release/<version>/:
+# Builds the downloads for a GitHub release of the Mac and Windows apps and
+# the SenseCAP Indicator firmware, into build/release/<version>/:
 #
 #   SenseCAP-Weather-<version>-macOS.dmg        the Mac app and its widget,
 #                                               Developer ID signed (and
 #                                               notarized, see below)
 #   SenseCAP-Weather-<version>-Windows-x64.zip  the Windows app for Intel/AMD PCs
 #   SenseCAP-Weather-<version>-Windows-arm64.zip  ... and for ARM PCs
-#   SHA256SUMS.txt                              checksums of the three
+#   SenseCAP-Weather-<version>-Indicator-full.bin  the Indicator firmware as
+#                                               one image for a first install
+#                                               (flash at 0x0; also wipes the
+#                                               device's settings/credentials)
+#   SenseCAP-Weather-<version>-Indicator-app.bin   just the app, to update a
+#                                               device running it (flash at
+#                                               0x10000; keeps its settings)
+#   SHA256SUMS.txt                              checksums of all of these
 #
 # It doesn't publish anything; see scripts/release/README.md for creating
 # the GitHub release from these.
 #
-# Usage: bash scripts/release/build_release.sh [mac] [windows]
-#   With neither, builds both.
+# Usage: bash scripts/release/build_release.sh [mac] [windows] [indicator]
+#   With none, builds all three.
 #
 # Notarization: set NOTARY_PROFILE to the name of a notarytool keychain
 # profile (created once with `xcrun notarytool store-credentials`) and the
@@ -21,8 +28,18 @@
 # signed but not notarized, and macOS refuses to open the app from it
 # ("Apple could not verify..."); fine for testing, not for a release.
 #
+# Indicator: needs ESP-IDF (IDF_PATH, default ~/esp/esp-idf) and Seeed's
+# SenseCAP_Indicator_ESP32 board-support repo (SENSECAP_INDICATOR_BSP_DIR,
+# default: cloned beside this repo); see indicator/README.md's "Toolchain".
+# The firmware is built from scratch in build/release/<version>/work, with
+# an sdkconfig generated from the committed indicator/sdkconfig.defaults,
+# never your local indicator/sdkconfig, so a release can be reproduced from
+# its tag. If your default python3 is newer than the one ESP-IDF's Python
+# environment was installed for, set IDF_PYTHON to that older python3.
+#
 # The version is MARKETING_VERSION in macos/project.yml, which must match
-# <Version> in windows/SenseCAP_Weather/SenseCAP_Weather.csproj.
+# <Version> in windows/SenseCAP_Weather/SenseCAP_Weather.csproj and
+# PROJECT_VER in indicator/CMakeLists.txt.
 
 set -euo pipefail
 
@@ -33,18 +50,23 @@ usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 PLATFORMS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        mac|windows) PLATFORMS+=("$1"); shift ;;
+        mac|windows|indicator) PLATFORMS+=("$1"); shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
     esac
 done
-[[ ${#PLATFORMS[@]} -gt 0 ]] || PLATFORMS=(mac windows)
+[[ ${#PLATFORMS[@]} -gt 0 ]] || PLATFORMS=(mac windows indicator)
 
-# The version, from both projects, which have to agree.
+# The version, from all three projects, which have to agree.
 MAC_VERSION=$(grep -m1 'MARKETING_VERSION:' "$REPO/macos/project.yml" | sed -E 's/.*"([^"]+)".*/\1/')
 WIN_VERSION=$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' "$REPO/windows/SenseCAP_Weather/SenseCAP_Weather.csproj")
 if [[ "$MAC_VERSION" != "$WIN_VERSION" ]]; then
     echo "Version mismatch: macos/project.yml says $MAC_VERSION, the Windows .csproj says $WIN_VERSION." >&2
+    exit 1
+fi
+INDICATOR_VERSION=$(sed -nE 's/^set\(PROJECT_VER "([^"]+)"\).*/\1/p' "$REPO/indicator/CMakeLists.txt")
+if [[ "$MAC_VERSION" != "$INDICATOR_VERSION" ]]; then
+    echo "Version mismatch: macos/project.yml says $MAC_VERSION, indicator/CMakeLists.txt says $INDICATOR_VERSION." >&2
     exit 1
 fi
 VERSION=$MAC_VERSION
@@ -155,11 +177,53 @@ build_windows() {
     build_windows_one win-arm64
 }
 
+# Builds the Indicator firmware from scratch and writes the two .bin files:
+# the full image (bootloader, partition table and app merged from 0x0, with
+# the NVS partition between them left blank) and the app on its own.
+build_indicator() {
+    echo "== Indicator $VERSION"
+    local idf="${IDF_PATH:-$HOME/esp/esp-idf}"
+    [[ -f "$idf/export.sh" ]] || { echo "No ESP-IDF at $idf (set IDF_PATH)." >&2; exit 1; }
+    local bsp="${SENSECAP_INDICATOR_BSP_DIR:-$REPO/../SenseCAP_Indicator_ESP32/components}"
+    [[ -d "$bsp" ]] || { echo "No SenseCAP_Indicator_ESP32 components at $bsp (set SENSECAP_INDICATOR_BSP_DIR)." >&2; exit 1; }
+
+    local build="$WORK/indicator-build"
+    rm -rf "$build"
+    mkdir -p "$build"
+    # A subshell, so export.sh's environment doesn't leak into the rest of
+    # this script (and its unset variables don't trip `set -u`).
+    (
+        set +u
+        if [[ -n "${IDF_PYTHON:-}" ]]; then
+            mkdir -p "$build/python"
+            ln -sf "$IDF_PYTHON" "$build/python/python3"
+            ln -sf "$IDF_PYTHON" "$build/python/python"
+            PATH="$build/python:$PATH"
+        fi
+        # shellcheck disable=SC1091
+        source "$idf/export.sh" >"$WORK/indicator-export.log" 2>&1 \
+            || { echo "ESP-IDF's export.sh failed; see $WORK/indicator-export.log" >&2; exit 1; }
+        export SENSECAP_INDICATOR_BSP_DIR="$bsp"
+        echo "Building (a few minutes)..."
+        idf.py -C "$REPO/indicator" -B "$build" -D SDKCONFIG="$build/sdkconfig" build \
+            >"$WORK/indicator-build.log" 2>&1 \
+            || { grep -E 'error' "$WORK/indicator-build.log" | sed 's/^/  /' >&2; echo "Build failed; full log: $WORK/indicator-build.log" >&2; exit 1; }
+        cd "$build"
+        python -m esptool --chip esp32s3 merge_bin -o "$OUT/$NAME-Indicator-full.bin" @flash_args >/dev/null
+        python -m esptool image_info --version 2 sensecap_weather_indicator.bin | grep -q "App version: $VERSION" \
+            || { echo "The built app doesn't report version $VERSION." >&2; exit 1; }
+    )
+    cp "$build/sensecap_weather_indicator.bin" "$OUT/$NAME-Indicator-app.bin"
+    echo "  $OUT/$NAME-Indicator-full.bin"
+    echo "  $OUT/$NAME-Indicator-app.bin"
+}
+
 mkdir -p "$OUT" "$WORK"
 for platform in "${PLATFORMS[@]}"; do
     case "$platform" in
         mac) build_mac ;;
         windows) build_windows ;;
+        indicator) build_indicator ;;
     esac
 done
 
