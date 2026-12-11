@@ -89,9 +89,9 @@ changes. One App Store Connect app record covers the iOS app, its watch app
 and both widget extensions, all under bundle ID
 `org.davemercer.sensecap-weather.ios` (the watch app and widgets are
 `.ios.watchkitapp`, `.ios.widgets` and `.ios.watchkitapp.widgets`). The Mac
-app is a separate record with its own ID, `org.davemercer.sensecap-weather`,
-which is registered in the developer account as macOS-only, so the two
-can't share one record (no universal purchase). The keychain access group
+app is a separate record with its own ID,
+`org.davemercer.sensecap-weather.mac`, so the two don't share one record
+(no universal purchase). The keychain access group
 the iOS targets share keeps its original name,
 `org.davemercer.sensecap-weather.shared`, so credentials saved before the
 iOS ID changed are still found.

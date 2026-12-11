@@ -246,9 +246,11 @@ apps.
 ## App Store and TestFlight
 
 The Mac app has its own App Store Connect record, for bundle ID
-`org.davemercer.sensecap-weather` (registered as a macOS-only App ID; the
+`org.davemercer.sensecap-weather.mac` (its widget is `.mac.widgets`; the
 iOS app uses `org.davemercer.sensecap-weather.ios`, so the two are separate
-listings, not a universal purchase). See [ios/README.md](../ios/README.md)'s
+listings, not a universal purchase). The App Group the app and widget share
+keeps its original name, `439DFSB44F.org.davemercer.sensecap-weather`: a
+group's name doesn't have to match either bundle ID. See [ios/README.md](../ios/README.md)'s
 "App Store and TestFlight" for the checklist both records need (privacy policy, App Privacy,
 export compliance, review credentials, the "SenseCAP" name).
 
@@ -262,7 +264,7 @@ What's in place for the Mac:
   store), and its keychain items. A copy installed before the sandbox kept
   its settings, Records history and credentials outside the container, so
   the first sandboxed build starts fresh unless those are copied in (to
-  `~/Library/Containers/org.davemercer.sensecap-weather/Data/Library/`).
+  `~/Library/Containers/org.davemercer.sensecap-weather.mac/Data/Library/`).
 - **Privacy manifest.** `Privacy/PrivacyInfo.xcprivacy` (a copy of the iOS
   one) is built into the app and the widget.
 - **Distribution signing.** `ExportOptions-AppStore.plist` exports for App

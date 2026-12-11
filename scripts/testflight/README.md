@@ -14,7 +14,7 @@ bash scripts/testflight/upload_to_testflight.sh --build 7 mac   # choose the bui
 | Upload | App Store Connect record | Contains |
 |---|---|---|
 | iOS | `org.davemercer.sensecap-weather.ios` | the iPhone/iPad app, its Home and Lock Screen widgets, the Apple Watch app and its complications |
-| Mac | `org.davemercer.sensecap-weather` | the Mac app and its desktop widget |
+| Mac | `org.davemercer.sensecap-weather.mac` | the Mac app and its desktop widget |
 
 **Build numbers.** Every upload needs a build number higher than the last
 one for that app. The script gives every target the same build number,
