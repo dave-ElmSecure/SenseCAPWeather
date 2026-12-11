@@ -198,6 +198,15 @@ avoids). `CMakeLists.txt` also disables warnings-as-errors project-wide
 pre-existing format-string warning that ESP-IDF's default `-Werror=all`
 turns fatal, not something this project's own code can fix.
 
+**Release downloads.** `scripts/release/build_release.sh indicator` builds
+the firmware from scratch (with an `sdkconfig` generated from
+`sdkconfig.defaults`, not your local one) into two GitHub release files:
+`SenseCAP-Weather-<version>-Indicator-full.bin` for a first install
+(flashed at `0x0`, which also blanks NVS and so the device's Wi-Fi
+settings, credentials and records) and `-Indicator-app.bin` for updates
+(flashed at `0x10000`, which keeps them). See
+[its README](../scripts/release/README.md).
+
 ## Scope for v1
 
 In:
